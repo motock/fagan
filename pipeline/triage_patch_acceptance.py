@@ -251,10 +251,9 @@ def _apply_rewrite(ctx, manifest, action, rewritten_source, diagnosis) -> str:
     if story is not manifest_story:
         manifest_story["triage_attempts"] = 0
 
-    try:
-        from .server import PIPELINE_AUTONOMY as mode
-    except ImportError:  # unresolved mode falls back to gated
-        mode = "gated"
+    from . import config as _config
+
+    mode = _config.PIPELINE_AUTONOMY
     _record_execution(
         ctx.plan_name,
         story_key,

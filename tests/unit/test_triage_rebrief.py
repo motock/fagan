@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 import pipeline.server as p
+from pipeline import config as _owner_config
 from pipeline import persistence as ppers
 from pipeline import plan_approval, triage
 from pipeline import triage_rebrief as tr
@@ -460,7 +461,7 @@ def test_executors_are_inert_in_shadow_mode(plan_dir, notices, live, monkeypatch
 def execute_mode(monkeypatch):
     """Route rulings the way a live ``PIPELINE_TRIAGE_MODE=execute`` sweep does."""
     monkeypatch.setenv("PIPELINE_TRIAGE_MODE", "execute")
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
 
 
 @pytest.fixture

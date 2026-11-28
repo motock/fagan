@@ -16,6 +16,7 @@ The implementation does not exist yet, so this file is expected to be RED
 import pytest
 
 import pipeline.triage
+from pipeline import config as _owner_config
 from pipeline import triage as triage_mod
 
 # ---------------------------------------------------------------------------
@@ -184,9 +185,8 @@ class TestApplyRulingForMode:
     def test_dry_run_returns_dry_run_and_leaves_status(
         self, monkeypatch, story, ruling, manifest, manifest_path
     ):
-        from pipeline import server
 
-        monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "dry-run")
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
         original_status = story["status"]
 
         # execute_ruling must NEVER be called in dry-run.
@@ -205,9 +205,8 @@ class TestApplyRulingForMode:
     def test_dry_run_notifies_user_with_recommendation(
         self, monkeypatch, story, ruling, manifest, manifest_path, _patch_notify
     ):
-        from pipeline import server
 
-        monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "dry-run")
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
         ruling["action"] = "escalate_model"
         ruling["rationale"] = "the suite is red"
 
@@ -224,9 +223,8 @@ class TestApplyRulingForMode:
     def test_full_calls_execute_ruling_once_and_returns_its_value(
         self, monkeypatch, story, ruling, manifest, manifest_path
     ):
-        from pipeline import server
 
-        monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full")
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
 
         calls = []
 
@@ -248,9 +246,8 @@ class TestApplyRulingForMode:
     def test_gated_calls_execute_ruling(
         self, monkeypatch, story, ruling, manifest, manifest_path
     ):
-        from pipeline import server
 
-        monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "gated")
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
 
         calls = []
 
@@ -270,9 +267,8 @@ class TestApplyRulingForMode:
     def test_dry_run_does_not_change_status_when_already_parked(
         self, monkeypatch, story, ruling, manifest, manifest_path
     ):
-        from pipeline import server
 
-        monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "dry-run")
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
         story["status"] = "parked"
         story["parked_reason"] = "pre-existing"
 

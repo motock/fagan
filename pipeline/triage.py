@@ -300,7 +300,7 @@ def _apply_ruling_for_mode(plan_name, story_key, story, ruling, manifest) -> str
     # Lazy import to avoid circular dependency
     from .autonomy_settings import effective_autonomy
     from .ci import context_from_manifest
-    from .server import PIPELINE_AUTONOMY
+    from . import config as _config
 
     # Snapshot the prior state BEFORE any executor mutates the story dict.
     prior_status = story.get("status")
@@ -310,7 +310,7 @@ def _apply_ruling_for_mode(plan_name, story_key, story, ruling, manifest) -> str
         _notify_user(plan_name, f"{story_key} triage shadow: {action} - {ruling.get('rationale', '')}")
         _record_execution(plan_name, story_key, action, "shadow", "shadow", prior_status, prior_parked_reason)
         return "shadow"
-    autonomy = effective_autonomy(PIPELINE_AUTONOMY, context_from_manifest(manifest))
+    autonomy = effective_autonomy(_config.PIPELINE_AUTONOMY, context_from_manifest(manifest))
     if autonomy == "dry-run":
         # Notify but do not act
         rationale = ruling.get("rationale", "")
@@ -331,7 +331,7 @@ def _apply_ruling_for_mode(plan_name, story_key, story, ruling, manifest) -> str
     # digests); pop the sentinel so the ruling is never recorded twice.
     if story.pop("_patch_acceptance_recorded", None):
         return result
-    _record_execution(plan_name, story_key, action, result, PIPELINE_AUTONOMY,
+    _record_execution(plan_name, story_key, action, result, _config.PIPELINE_AUTONOMY,
                       prior_status, prior_parked_reason, **extra)
     return result
 

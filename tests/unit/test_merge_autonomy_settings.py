@@ -25,9 +25,9 @@ import pytest
 
 from pipeline import autonomy_settings
 from pipeline import ci as ci_mod
+from pipeline import config as _owner_config
 from pipeline import config as config_mod
 from pipeline import merge as merge_mod
-from pipeline import server as server_mod
 from pipeline.ci import SettingsContext
 from pipeline.policy_settings import SETTINGS_ERROR_KEY
 
@@ -37,8 +37,8 @@ APPROVED = {"review_verdict": "APPROVE", "risk": "low"}
 @pytest.fixture(autouse=True)
 def _environment_baseline(monkeypatch):
     """Baseline: gated autonomy at the ``low`` threshold, like production."""
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(config_mod, "PIPELINE_AUTO_MERGE", True)
 
 
@@ -168,7 +168,7 @@ def test_a_lower_layer_may_not_turn_the_environment_auto_merge_back_on(monkeypat
 
 
 def test_an_unaccepted_environment_autonomy_is_not_turned_into_dry_run(monkeypatch):
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "bogus")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "bogus")
     _pin_plan(monkeypatch, _context())
     _pin_layers(monkeypatch, {})
 
@@ -176,7 +176,7 @@ def test_an_unaccepted_environment_autonomy_is_not_turned_into_dry_run(monkeypat
 
 
 def test_an_unaccepted_environment_autonomy_does_not_hide_a_layer(monkeypatch):
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "bogus")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "bogus")
     _pin_plan(monkeypatch, _context())
     _pin_layers(monkeypatch, {"team": {"autonomy": "dry-run"}})
 
@@ -212,7 +212,7 @@ def test_without_a_plan_the_store_is_not_read(monkeypatch):
 
 
 def test_without_a_plan_the_environment_dry_run_still_parks(monkeypatch):
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "dry-run")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
     attempts = _forbid_layers(monkeypatch)
 
     assert _decision(plan_name=None) == {"action": "park", "reason": "dry-run"}
@@ -256,7 +256,7 @@ def test_the_risk_threshold_still_comes_from_the_environment(monkeypatch):
 
 
 def test_the_risk_threshold_still_comes_from_the_environment_when_raised(monkeypatch):
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "medium")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "medium")
     _pin_plan(monkeypatch, _context())
     _pin_layers(monkeypatch, {})
     story = {"review_verdict": "APPROVE", "risk": "medium"}

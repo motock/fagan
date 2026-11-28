@@ -63,6 +63,7 @@ import pytest
 
 import pipeline.server as p
 from pipeline import concurrency as pcon
+from pipeline import config as _owner_config
 from pipeline import persistence as ppers
 from pipeline import worktree_patch
 from pipeline.server import PipelineService
@@ -504,7 +505,7 @@ def test_full_autonomy_tick_never_applies_a_pending_patch(
     apply`` was never reached.
     """
     monkeypatch.setenv("PIPELINE_AUTONOMY", "full")
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     # Hermeticity: the failure-triage sweep is a separate concern and would
     # otherwise make model calls when an operator has opted in via the env.
     monkeypatch.delenv("PIPELINE_AUTO_TRIAGE", raising=False)

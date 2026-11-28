@@ -18,11 +18,11 @@ import pytest
 # import cycle (see tests/unit/test_triage_cap_silent_skip.py).
 import pipeline.server  # noqa: F401
 from app import dashboard_routes, role_registry
+from pipeline import config as _owner_config
 from pipeline import merge as merge_mod
 from pipeline import overlord as overlord_mod
 from pipeline import persistence as persistence_mod
 from pipeline import ruling_snapshot as snap
-from pipeline import server as server_mod
 from pipeline import triage as triage_mod
 from pipeline import triage_outcomes as outcomes_mod
 from pipeline import triage_readiness as readiness_mod
@@ -297,8 +297,8 @@ GARBAGE_REPLY = "I am not following the format at all"
 class _MergeHarness:
     def __init__(self, monkeypatch, reply):
         self.decisions = []
-        monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-        monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
         monkeypatch.setattr(
             overlord_mod,
             "_invoke_overlord",

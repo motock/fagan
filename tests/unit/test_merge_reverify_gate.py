@@ -36,6 +36,7 @@ import pytest
 import pipeline.ci as _pipeline_ci
 import pipeline.server  # noqa: F401 - pre-existing import cycle, import first
 from pipeline import advance_merge, merge_reverify
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 
 PLAN = "go"
@@ -143,8 +144,8 @@ def _install_seams(monkeypatch, *, detached=True, decision=None, ci_state="pass"
         monkeypatch.setattr(
             advance_merge, f"{name}_merge_reverify", seams[name], raising=False
         )
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "_rebase_and_push_for_merge", seams["rebase"])
     monkeypatch.setattr(_pr_owner, "_merge_pr", seams["merge_pr"])
     monkeypatch.setattr(

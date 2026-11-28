@@ -31,6 +31,7 @@ from pathlib import Path
 
 import pytest
 
+from pipeline import config as _owner_config
 from pipeline import persistence as ppers
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -94,7 +95,7 @@ def _stub_tick(
 
     Returns ``(fake_backend, dispatched, interrupted)`` recorder lists.
     """
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     # 0 == no cap, so the dispatch section never interferes with the story
     # under test (which is in_progress and therefore never "ready" anyway).
     monkeypatch.setattr(p, "MAX_CONCURRENT_AGENTS", 0)

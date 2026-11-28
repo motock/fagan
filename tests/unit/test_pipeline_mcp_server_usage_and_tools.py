@@ -8,6 +8,7 @@ from pathlib import Path
 import pipeline.ci as _pipeline_ci
 from app import backend
 from pipeline import ci as pci
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 from pipeline import rebase as _owner_rebase
 from pipeline import server as p
@@ -45,8 +46,8 @@ def test_advance_pipeline_push_failure_blocks_merge(plan_dir, monkeypatch, tmp_p
     # _ci_status and _merge_pr: otherwise the remote HEAD stays stale and the
     # gate squashes pre-rebase code. It counts against merge_attempts and leaves
     # the story pr_open for retry.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     wt = tmp_path / "wt"
     wt.mkdir()
@@ -112,8 +113,8 @@ def test_advance_pipeline_rebase_conflict_retries_within_budget(plan_dir, monkey
     # counts against merge_attempts and leaves the story pr_open for retry.
     # This is the legacy path: conflict rework ships on by default (RC-02), so
     # pin it off here to keep exercising retry-then-park unchanged.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     monkeypatch.setenv("PIPELINE_REWORK_ON_CONFLICT", "0")
     _write_manifest(plan_dir, "rbconflict", {
@@ -139,8 +140,8 @@ def test_advance_pipeline_rebase_conflict_retries_within_budget(plan_dir, monkey
 def test_advance_pipeline_rebase_conflict_exhausts_budget(plan_dir, monkeypatch):
     # Once the budget is spent on repeated rebase conflicts, the story fails
     # for human intervention rather than retrying forever.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "rbgiveup", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
@@ -161,8 +162,8 @@ def test_advance_pipeline_rebase_conflict_exhausts_budget(plan_dir, monkeypatch)
 def test_advance_pipeline_ci_fail_blocks_merge(plan_dir, monkeypatch):
     # A failing CI check blocks the merge and counts against the budget; the
     # reviewer APPROVE alone is not sufficient to land a red PR.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "cifail", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
@@ -190,8 +191,8 @@ def test_advance_pipeline_ci_fail_routes_to_rework_when_opted_in(plan_dir, monke
     # the acceptance-scoped reviewer) is handed back to the implementer as
     # rework feedback instead of silently retrying the unchanged branch.
     seed_merge_gate(rework_on_ci_fail=True)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     monkeypatch.setattr(p, "REWORK_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "cifailrework", {
@@ -223,8 +224,8 @@ def test_advance_pipeline_ci_fail_rework_sets_ci_rework_flag(plan_dir, monkeypat
     # it the rework round keeps the oracle-green bar and re-fails CI on the same
     # assertion (the gpt-oss token_bucket loop).
     seed_merge_gate(rework_on_ci_fail=True)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "cireworkflag", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
@@ -255,8 +256,8 @@ def test_advance_pipeline_ci_fail_rework_feedback_uses_wired_helper(plan_dir, mo
     # (it instead says "an incorrect assertion"), so this assertion fails on
     # an unwired/inline merge-gate and passes only when the helper is wired.
     seed_merge_gate(rework_on_ci_fail=True)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "cireworkwired", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
@@ -282,8 +283,8 @@ def test_advance_pipeline_ci_fail_stays_terminal_without_opt_in(plan_dir, monkey
     # Without the flag, a definitive CI failure keeps today's exact behavior:
     # merge_attempts increments and the story terminal-fails at the cap - no
     # rework routing.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 1)
     _write_manifest(plan_dir, "cifailnorework", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
@@ -308,8 +309,8 @@ def test_advance_pipeline_ci_fail_rework_exhausted_falls_to_terminal_fail(plan_d
     # reached MERGE_MAX_ATTEMPTS), a further CI fail must not loop forever on
     # rework - it falls through to the existing terminal-fail path.
     seed_merge_gate(rework_on_ci_fail=True)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     monkeypatch.setattr(p, "REWORK_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "cifailexhausted", {
@@ -342,8 +343,8 @@ def test_advance_pipeline_ci_fail_rework_counter_survives_review_approve(plan_di
     # 1->2->3 across rework -> review APPROVE -> merge-gate cycles, then
     # terminal-fail instead of looping forever.
     seed_merge_gate(rework_on_ci_fail=True)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     monkeypatch.setattr(p, "REWORK_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "cicycle", {
@@ -400,8 +401,8 @@ def test_advance_pipeline_transient_push_failure_not_routed_to_rework(plan_dir, 
     # A push/network failure is not a CI verdict at all - it must never
     # consume rework budget even with the opt-in flag set.
     seed_merge_gate(rework_on_ci_fail=True)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     monkeypatch.setattr(p, "REWORK_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "cipushfail", {
@@ -432,8 +433,8 @@ def test_advance_pipeline_ci_pending_not_routed_to_rework(plan_dir, monkeypatch,
     # A pending CI result is not a definitive failure - it must keep retrying
     # via the ordinary merge_attempts path, never rework, even with the flag on.
     seed_merge_gate(rework_on_ci_fail=True)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     monkeypatch.setattr(p, "REWORK_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "cipendingrework", {
@@ -462,8 +463,8 @@ def test_advance_pipeline_cancelled_ci_not_routed_to_rework(plan_dir, monkeypatc
     # A cancelled-only CI result (after its one auto-rerun) carries no
     # code-quality signal - it must fall to the ordinary retry path, not rework.
     seed_merge_gate(rework_on_ci_fail=True)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     monkeypatch.setattr(p, "REWORK_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "cicancelrework", {
@@ -487,8 +488,8 @@ def test_advance_pipeline_cancelled_ci_not_routed_to_rework(plan_dir, monkeypatc
 
 def test_advance_pipeline_ci_pending_blocks_merge(plan_dir, monkeypatch):
     # Pending CI must not merge yet; it retries within budget instead.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "cipending", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
@@ -514,8 +515,8 @@ def test_advance_pipeline_ci_pending_blocks_merge(plan_dir, monkeypatch):
 def test_advance_pipeline_rebase_and_ci_ok_merges(plan_dir, monkeypatch):
     # The happy path: rebase ok + CI pass -> merge proceeds and clears the
     # attempt counter, exactly like a pre-gate merge.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     _write_manifest(plan_dir, "rbok", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x", "merge_attempts": 1},
@@ -539,8 +540,8 @@ def test_advance_pipeline_ci_gate_disabled_skips_ci(plan_dir, monkeypatch, seed_
     # short-circuits to pass without ever calling gh, so a rebase-ok branch
     # merges even if checks would have failed. Prove gh is not consulted by
     # making any subprocess.run raise.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     seed_merge_gate(merge_ci_gate=False)
     # Not under test here, but _advance_pipeline_locked unconditionally
     # resolves the review-role resource gate before reaching the merge/CI
@@ -580,8 +581,8 @@ def test_advance_pipeline_ci_gate_disabled_skips_ci(plan_dir, monkeypatch, seed_
 def test_advance_pipeline_cancelled_ci_triggers_one_rerun_then_merges(plan_dir, monkeypatch):
     # A cancelled-only CI result is worth exactly one automatic rerun before
     # falling back to the ordinary fail/retry path - not an immediate park.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     _write_manifest(plan_dir, "cicancel", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
@@ -614,8 +615,8 @@ def test_advance_pipeline_cancelled_ci_second_time_does_not_rerun_again(plan_dir
     # ci_rerun_attempted, once set, bounds the auto-rerun to exactly once per
     # story - a second cancelled result must fall straight to the ordinary
     # fail/retry path instead of rerunning indefinitely.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "cicancel2", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",

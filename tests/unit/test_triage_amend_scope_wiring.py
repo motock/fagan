@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from pipeline import server, triage
+from pipeline import config as _owner_config
+from pipeline import triage
 from pipeline.parsers import _parse_ruling
 
 PLAN = "plan-a"
@@ -50,7 +51,7 @@ def test_amend_scope_ruling_reaches_executor_with_arguments(monkeypatch):
 
 
 def test_dry_run_does_not_execute_amend_scope(monkeypatch, records):
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "dry-run")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
     monkeypatch.setattr(
         triage, "_execute_amend_scope", lambda *a: pytest.fail("must not execute")
     )
@@ -91,7 +92,7 @@ def test_evidence_includes_recorded_scope_conflict_paths():
 def test_amend_scope_writes_exactly_one_record_with_mode_and_paths(
     monkeypatch, records, tmp_path, mode
 ):
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", mode)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", mode)
     monkeypatch.setattr(
         "pipeline.triage_scope_actions._is_green_at_head", lambda story: False
     )

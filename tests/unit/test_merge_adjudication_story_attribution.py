@@ -54,6 +54,7 @@ from pipeline import persistence as persistence_mod
 # integration-grade tests below.
 from pipeline import advance as advance_mod
 import pipeline.ci as _pipeline_ci
+from pipeline import config as _owner_config
 
 
 @pytest.fixture(autouse=True)
@@ -84,8 +85,8 @@ def _records(plan_dir):
 
 def _full_autonomy(monkeypatch):
     """Full autonomy + a low threshold, so a high-risk story is adjudicated."""
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
     monkeypatch.setattr(
         persistence_mod,
         "_plan_role_config",

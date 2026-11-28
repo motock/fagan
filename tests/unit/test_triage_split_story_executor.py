@@ -48,7 +48,7 @@ import pytest
 
 import pipeline.server
 import pipeline.triage
-from pipeline import server
+from pipeline import config as _owner_config
 from pipeline import triage as triage_mod
 
 REPO_ROOT = Path(pipeline.triage.__file__).resolve().parents[1]
@@ -653,7 +653,7 @@ class TestExecutionRecordChildren:
     def test_record_children_lists_the_two_child_keys(
         self, parent_story, split_ruling, manifest, manifest_path, patched, monkeypatch
     ):
-        monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full", raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
         calls = _capture_appends(monkeypatch)
 
         triage_mod._apply_ruling_for_mode(
@@ -667,7 +667,7 @@ class TestExecutionRecordChildren:
     def test_record_children_empty_for_repo_issue(
         self, parent_story, repo_ruling, manifest, manifest_path, patched, monkeypatch
     ):
-        monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full", raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
         calls = _capture_appends(monkeypatch)
 
         triage_mod._apply_ruling_for_mode(
@@ -681,7 +681,7 @@ class TestExecutionRecordChildren:
         self, parent_story, split_ruling, manifest, manifest_path, patched, monkeypatch
     ):
         parent_story["parked_reason"] = "prior reason"
-        monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full", raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
         calls = _capture_appends(monkeypatch)
 
         triage_mod._apply_ruling_for_mode(

@@ -34,6 +34,7 @@ import contextlib
 import pytest
 
 import pipeline.ci as _pipeline_ci
+from pipeline import config as _owner_config
 from pipeline import config as config_mod
 from pipeline import merge as merge_mod
 from pipeline import plan_completion as plan_completion_mod
@@ -57,8 +58,8 @@ DISABLED_PARK = {"action": "park", "reason": DISABLED_REASON}
 @pytest.fixture(autouse=True)
 def _gated_autonomy(monkeypatch):
     """Baseline: gated autonomy at the ``low`` threshold, like production."""
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
 
 
 def _story(**overrides):
@@ -95,7 +96,7 @@ def test_flag_off_parks_approved_low_risk_gated_story(monkeypatch):
 # --------------------------------------------------------------------------
 def test_flag_off_parks_high_risk_full_autonomy_without_adjudicating(monkeypatch):
     _set_flag(monkeypatch, OFF)
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
 
     calls = []
     records = []

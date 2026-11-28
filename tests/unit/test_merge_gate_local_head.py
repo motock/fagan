@@ -27,6 +27,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server  # noqa: F401 - pre-existing import cycle, import first
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 from pipeline import review_merge_binding
 from pipeline.review_merge_binding import check
@@ -590,8 +591,8 @@ def _install_scheduler_seams(monkeypatch, head):
         "merge_pr": _Recorder(None),
         "notify": _Recorder(None),
     }
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "full")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(
         p, "_rebase_and_push_for_merge", lambda *a, **k: seams["rebase"](*a, **k)
     )

@@ -606,17 +606,17 @@ def _merge_decision(
     to the plan bound by ``merge_adjudication_plan``, so the gate reads the
     plan's settings whichever way it is called.
     """
+    from . import config as _config
     from .autonomy_settings import (
         effective_auto_merge,
         effective_autonomy,
         effective_triage_mode,
     )
     from .config import PIPELINE_AUTO_MERGE
-    from .server import _RISK_ORDER, PIPELINE_AUTONOMY, PIPELINE_RISK_THRESHOLD
 
     plan_name = plan_name or _adjudication_plan_name.get()
     context = settings_for_plan(plan_name) if plan_name else None
-    autonomy = effective_autonomy(PIPELINE_AUTONOMY, context)
+    autonomy = effective_autonomy(_config.PIPELINE_AUTONOMY, context)
     auto_merge = effective_auto_merge(PIPELINE_AUTO_MERGE, context)
 
     if story.get("review_verdict") != "APPROVE":
@@ -631,10 +631,10 @@ def _merge_decision(
         )
         return {"action": "park", "reason": reason}
 
-    risk_rank = _RISK_ORDER.get(
-        (story.get("risk") or "low").lower(), _RISK_ORDER["high"]
+    risk_rank = _config._RISK_ORDER.get(
+        (story.get("risk") or "low").lower(), _config._RISK_ORDER["high"]
     )
-    if risk_rank >= _RISK_ORDER["high"]:
+    if risk_rank >= _config._RISK_ORDER["high"]:
         if autonomy == "full":
             decision = _adjudicate_high_risk_merge(story, plan_name)
             legacy = (
@@ -673,15 +673,15 @@ def _merge_decision(
     if autonomy == "full":
         return {"action": "merge", "reason": "autonomy=full"}
 
-    threshold = _RISK_ORDER.get(PIPELINE_RISK_THRESHOLD, _RISK_ORDER["low"])
+    threshold = _config._RISK_ORDER.get(_config.PIPELINE_RISK_THRESHOLD, _config._RISK_ORDER["low"])
     if risk_rank <= threshold:
         return {
             "action": "merge",
-            "reason": f"risk <= threshold {PIPELINE_RISK_THRESHOLD}",
+            "reason": f"risk <= threshold {_config.PIPELINE_RISK_THRESHOLD}",
         }
     return {
         "action": "park",
-        "reason": f"risk above threshold {PIPELINE_RISK_THRESHOLD}",
+        "reason": f"risk above threshold {_config.PIPELINE_RISK_THRESHOLD}",
     }
 
 

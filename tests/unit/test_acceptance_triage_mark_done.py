@@ -28,6 +28,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from pipeline import config as _owner_config
 from pipeline import git_ops, parsers, server, triage, triage_story_actions
 
 _POLICY = Path(__file__).resolve().parents[2] / "overlord-policy.md"
@@ -397,7 +398,7 @@ def test_execution_record_captures_prior_state_before_mutation(harness, monkeypa
     # _apply_ruling_for_mode - which snapshots the priors BEFORE the mutation
     # and records with the real autonomy mode - not by the private executor
     # (recording in both places wrote two records per ruling).
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "gated", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated", raising=False)
     triage._apply_ruling_for_mode(
         "plan-a",
         story["key"],
@@ -422,7 +423,7 @@ def test_execution_record_is_written_for_the_pr_url_path(harness, monkeypatch):
     harness.state["suite"] = ""
     story = _story(harness, pr_url="https://github.com/o/r/pull/9")
 
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "gated", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated", raising=False)
     triage._apply_ruling_for_mode(
         "plan-a",
         story["key"],

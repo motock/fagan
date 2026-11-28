@@ -560,7 +560,7 @@ class TestRecordAttempt:
         the sweep does not re-rule the same story every tick."""
         monkeypatch.setenv("PIPELINE_AUTO_TRIAGE", "1")
         # Force dry-run mode so _apply_ruling_for_mode withholds action.
-        monkeypatch.setattr("pipeline.server.PIPELINE_AUTONOMY", "dry-run")
+        monkeypatch.setattr("pipeline.config.PIPELINE_AUTONOMY", "dry-run")
         manifest = {
             "paused": False,
             "stories": {

@@ -7,6 +7,7 @@ import subprocess
 
 from app import backend
 from pipeline import checkpoint as pcheckpoint
+from pipeline import config as _owner_config
 from pipeline import server as p
 from pipeline import ticketing as pt
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -107,7 +108,7 @@ def test_interrupt_story_not_dispatched_returns_error(plan_dir):
 def test_advance_pipeline_retries_review_for_orphaned_tests_passed_story(plan_dir, monkeypatch):
     """A story stuck at tests_passed (e.g. review_story crashed mid-tick on
     a prior run) must be retried on the next tick, not silently ignored."""
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     _write_manifest(plan_dir, "orphan", {
         "S1": {"summary": "thing", "status": "tests_passed",
                "worktree": "/x", "risk": "low"},

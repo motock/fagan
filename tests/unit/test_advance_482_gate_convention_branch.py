@@ -62,6 +62,7 @@ import pytest
 import pipeline.ci as _pipeline_ci
 import pipeline.merge as merge_mod
 import pipeline.server as p
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 from pipeline.server import _advance_pipeline_locked
 
@@ -193,8 +194,8 @@ def _stub_tick_env(plan_dir, repo, monkeypatch):
         ci_calls.append((branch, sha))
         return {"state": "success", "error": ""}
 
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", ci_once)
     monkeypatch.setattr(
         _pipeline_ci, "_ci_status",

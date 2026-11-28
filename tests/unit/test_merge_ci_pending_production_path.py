@@ -31,6 +31,7 @@ import pytest
 import pipeline.ci as _pipeline_ci
 import pipeline.ci as pci
 import pipeline.server as p
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 
 # ---------------------------------------------------------------------------
@@ -83,8 +84,8 @@ def _patch_merge_boundaries_production(monkeypatch, ci_state="pending"):
     rev-parse``) ``_ci_status_once`` uses the ``gh pr checks <branch>`` path,
     whose output is a JSON list of ``{"name", "bucket"}`` entries.
     """
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
 
     # The blocking variant must NEVER be called on the production path once the
     # fix lands. We fail loudly if it is, which also documents the contract.

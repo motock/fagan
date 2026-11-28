@@ -58,6 +58,7 @@ from pipeline import pr as pr_mod
 # at the bottom of this file.
 from pipeline import advance as advance_mod
 import pipeline.ci as _pipeline_ci
+from pipeline import config as _owner_config
 
 
 @pytest.fixture(autouse=True)
@@ -134,9 +135,9 @@ class _Harness:
         self.ruling = ruling
         self.exc = exc
         self.resolved_branch = resolved_branch
-        monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", autonomy, raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", autonomy, raising=False)
         monkeypatch.setattr(
-            server_mod, "PIPELINE_RISK_THRESHOLD", threshold, raising=False
+            _owner_config, "PIPELINE_RISK_THRESHOLD", threshold, raising=False
         )
 
         def fake_invoke(prompt, plan_role_config=None):
@@ -435,8 +436,8 @@ def test_gather_resolves_ci_status_once_from_pipeline_server(monkeypatch):
     the helper from anywhere else - the module-documented seam is the
     re-exported binding on ``pipeline.server``.
     """
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
     monkeypatch.setattr(
         overlord_mod,
         "_invoke_overlord",
@@ -540,8 +541,8 @@ def test_gathered_pr_checks_land_in_the_persisted_manifest(plan_dir, monkeypatch
     gather populates the story dict, and the loop's own
     ``_atomic_write_json(manifest_path, manifest)`` must persist it.
     """
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
     monkeypatch.setattr(advance_mod, "_notify_user", lambda *a, **k: None)
     writes = []
 

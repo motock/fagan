@@ -58,6 +58,7 @@ import pipeline.advance as adv
 import pipeline.ci as _pipeline_ci
 import pipeline.escalation as esc
 import pipeline.server as p
+from pipeline import config as _owner_config
 from pipeline import persistence as ppers
 from pipeline import pr as _pr_owner
 from pipeline.server import _advance_pipeline_locked
@@ -196,8 +197,8 @@ def _patch_advance_boundaries(monkeypatch):
     """Stub the advance tick's merge adjudication so the pr_open story takes
     the park branch (decision != merge), which emits a story-scoped
     notification - without consulting CI/rebase boundaries."""
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated", raising=False)
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
     monkeypatch.setattr(
         _pipeline_ci,
         "_ci_status_once",

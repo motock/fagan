@@ -31,6 +31,7 @@ import pytest
 
 import pipeline.advance as adv
 from pipeline import advance_merge, settings_store
+from pipeline import config as _owner_config
 from pipeline import server as p
 from pipeline.ci import settings_for_plan
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -115,8 +116,8 @@ def _harness(monkeypatch, tmp_path, forge, *, merge_raises=None):
     (wt / ".git").mkdir(exist_ok=True)
 
     monkeypatch.setattr(p, "PLAN_DIR", tmp_path, raising=False)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated", raising=False)
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
 
     # The loop's own gates, neutralised.
     monkeypatch.setattr(

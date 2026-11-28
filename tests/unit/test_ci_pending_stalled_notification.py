@@ -30,6 +30,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 from pipeline.server import (
     MERGE_MAX_ATTEMPTS,
@@ -88,8 +89,8 @@ def _patch_merge_boundaries(monkeypatch, ci_once, *, rebase_push=None):
     omitted, a default that reports a successful push of a fixed SHA is
     installed.
     """
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", ci_once)
     # The blocking variant must NEVER be called by the tick.
     monkeypatch.setattr(

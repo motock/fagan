@@ -19,11 +19,11 @@ import pytest
 
 from pipeline import advance_merge, autonomy_settings, settings_store
 from pipeline import ci as ci_mod
+from pipeline import config as _owner_config
 from pipeline import config as config_mod
 from pipeline import merge as merge_mod
 from pipeline import overlord as overlord_mod
 from pipeline import persistence as persistence_mod
-from pipeline import server as server_mod
 from pipeline.ci import SettingsContext, settings_for_plan
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _write_manifest,
@@ -44,8 +44,8 @@ PARK_REPLY = "RULING: park\nRATIONALE: security review is too thin to merge unat
 @pytest.fixture(autouse=True)
 def _environment_baseline(monkeypatch):
     """Baseline: gated autonomy at the ``low`` threshold, like production."""
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(config_mod, "PIPELINE_AUTO_MERGE", True)
 
 

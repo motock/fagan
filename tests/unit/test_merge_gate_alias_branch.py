@@ -44,6 +44,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
+from pipeline import config as _owner_config
 from pipeline import merge
 from pipeline import pr as _pr_owner
 from pipeline.server import _advance_pipeline_locked
@@ -313,8 +314,8 @@ class TestAdvanceMergeGateResolvedAliasBranch:
             ci_calls.append((branch, sha))
             return {"state": "success", "error": ""}
 
-        monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-        monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+        monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
         monkeypatch.setattr(_pipeline_ci, "_ci_status_once", ci_once)
         monkeypatch.setattr(
             _pipeline_ci, "_ci_status",
@@ -406,7 +407,7 @@ class TestApproveMergeManualPathResolvedAliasBranch:
             ci_calls.append((branch, sha))
             return {"state": "success", "error": ""}
 
-        monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+        monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
         monkeypatch.setattr(p, "REPO_ROOT", repo)
         monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
         monkeypatch.setattr(p, "_default_branch", lambda: "master")

@@ -70,9 +70,9 @@ def adjudication_due(story: dict[str, Any], plan_name: str | None) -> bool:
     and the risk must rank high (an unrecognised risk counts as high), in full
     autonomy. The parity is pinned by a test; change both together.
     """
+    from . import config as _config
     from .autonomy_settings import effective_auto_merge, effective_autonomy
     from .config import PIPELINE_AUTO_MERGE
-    from .server import _RISK_ORDER
 
     context = settings_for_plan(plan_name) if plan_name else None
     autonomy = effective_autonomy(PIPELINE_AUTONOMY._value(), context)
@@ -84,10 +84,10 @@ def adjudication_due(story: dict[str, Any], plan_name: str | None) -> bool:
         return False
     if not auto_merge:
         return False
-    risk_rank = _RISK_ORDER.get(
-        (story.get("risk") or "low").lower(), _RISK_ORDER["high"]
+    risk_rank = _config._RISK_ORDER.get(
+        (story.get("risk") or "low").lower(), _config._RISK_ORDER["high"]
     )
-    return risk_rank >= _RISK_ORDER["high"] and autonomy == "full"
+    return risk_rank >= _config._RISK_ORDER["high"] and autonomy == "full"
 
 
 def local_checks_gate(

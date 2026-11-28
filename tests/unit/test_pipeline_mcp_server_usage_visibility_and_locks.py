@@ -9,6 +9,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 from pipeline import ci as pci
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from pipeline import ticketing as pt
@@ -108,8 +109,8 @@ def test_reverify_build_opt_out_restores_none(monkeypatch, tmp_path, seed_merge_
 def test_advance_pipeline_build_reverify_fail_blocks_merge(plan_dir, monkeypatch):
     # A reviewer APPROVE + green CI + passing tests is not sufficient to land
     # a branch whose build, re-run independently right before merge, fails.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "buildfail", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
@@ -134,8 +135,8 @@ def test_advance_pipeline_build_reverify_fail_blocks_merge(plan_dir, monkeypatch
 
 
 def test_advance_pipeline_build_reverify_pass_merges(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     _write_manifest(plan_dir, "buildok", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
@@ -181,8 +182,8 @@ def test_approve_merge_build_reverify_fail_returns_error(plan_dir, monkeypatch):
 def test_advance_pipeline_acceptance_reverify_fail_blocks_merge(plan_dir, monkeypatch):
     # A reviewer APPROVE + green CI is not sufficient to land a branch whose
     # acceptance oracle, re-run independently right before merge, is red.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "accfail", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
@@ -213,8 +214,8 @@ def test_advance_pipeline_full_suite_reverify_fail_blocks_merge(plan_dir, monkey
     # but for the no-acceptance case (which is the common one for real
     # projects; the benchmark tasks all carry oracles and were already
     # covered).
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "fsfail", {
         "P1": {"summary": "approved but rebased-broken", "status": "pr_open",
@@ -239,8 +240,8 @@ def test_advance_pipeline_full_suite_reverify_fail_blocks_merge(plan_dir, monkey
 
 
 def test_advance_pipeline_acceptance_reverify_pass_merges(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     _write_manifest(plan_dir, "accok", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x",
@@ -339,7 +340,7 @@ def test_approve_merge_returns_error_on_merge_failure(plan_dir, monkeypatch):
 def test_advance_pipeline_redispatches_changes_requested(plan_dir, monkeypatch):
     # A story the reviewer sent back must be dispatch-eligible so the next tick
     # picks it up and reworks it - otherwise it freezes forever.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     _write_manifest(plan_dir, "cr", {
         "S1": {"summary": "rework me", "status": "changes_requested",
                "dependencies": [], "worktree": "/x",
@@ -357,7 +358,7 @@ def test_advance_pipeline_dispatch_failure_retries_within_budget(plan_dir, monke
     # A raising dispatch_story (bad git pull, backend hiccup) must not crash the
     # tick: the story keeps its dispatch-eligible status, its attempt counter is
     # bumped, and the user is notified so the next tick retries.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "DISPATCH_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "dispretry", {
         "T1": {"summary": "todo", "status": "todo", "dependencies": []},
@@ -377,7 +378,7 @@ def test_advance_pipeline_dispatch_failure_retries_within_budget(plan_dir, monke
 def test_advance_pipeline_dispatch_failure_exhausts_budget(plan_dir, monkeypatch):
     # A persistently failing launch becomes a hard failure (terminal: failed is
     # not dispatch-eligible) rather than retrying every tick forever.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "DISPATCH_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "dispgiveup", {
         "T1": {"summary": "todo", "status": "todo", "dependencies": [],
@@ -606,7 +607,7 @@ def test_advance_all_plans_does_not_pre_reap_zombies(plan_dir, monkeypatch):
 
 
 def test_advance_pipeline_caps_dispatch_at_max_concurrent_agents(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "MAX_CONCURRENT_AGENTS", 2)
     _write_manifest(plan_dir, "cap1", {
         "T1": {"summary": "one", "status": "todo", "dependencies": []},
@@ -623,7 +624,7 @@ def test_advance_pipeline_caps_dispatch_at_max_concurrent_agents(plan_dir, monke
 
 
 def test_advance_pipeline_cap_accounts_for_already_running_agents(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "MAX_CONCURRENT_AGENTS", 2)
     monkeypatch.setattr(p.os, "kill", lambda pid, sig: None)
     _write_manifest(plan_dir, "cap2", {
@@ -644,7 +645,7 @@ def test_advance_pipeline_cap_accounts_for_already_running_agents(plan_dir, monk
 
 
 def test_advance_pipeline_zero_max_concurrent_agents_means_unlimited(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "MAX_CONCURRENT_AGENTS", 0)
     _write_manifest(plan_dir, "cap3", {
         "T1": {"summary": "one", "status": "todo", "dependencies": []},
@@ -663,7 +664,7 @@ def test_advance_pipeline_not_paused_redispatches_interrupted_stories(
     plan_dir, usage_state_path, monkeypatch,
 ):
     usage_state_path.write_text(json.dumps({"session_pct": 20, "week_pct": 10, "paused": False}))
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     _write_manifest(plan_dir, "resume", {
         "S1": {"summary": "interrupted one", "status": "interrupted",
                "worktree": "/x", "dependencies": []},
@@ -679,8 +680,8 @@ def test_advance_pipeline_plan_paused_skips_dispatch_review_and_merge(plan_dir, 
     # A plan-level pause (pause_plan) must stop a plan from being advanced
     # at all -- unlike the usage gate, it does not even adjudicate merges,
     # since the human asked for this specific plan to stop moving.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     (plan_dir / "halted.manifest.json").write_text(json.dumps({
         "epics": {},
         "paused": True,
@@ -719,7 +720,7 @@ def test_advance_pipeline_plan_paused_skips_dispatch_review_and_merge(plan_dir, 
 
 
 def test_advance_pipeline_plan_paused_with_no_running_story_is_a_pure_noop(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     (plan_dir / "halted2.manifest.json").write_text(json.dumps({
         "epics": {},
         "paused": True,

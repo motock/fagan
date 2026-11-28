@@ -12,6 +12,7 @@ from app import (
     backend,
     role_registry,
 )
+from pipeline import config as _owner_config
 from pipeline import persistence as ppers
 from pipeline import pr as _pr_owner
 from pipeline import server as p
@@ -778,8 +779,8 @@ def test_dispatch_story_records_dispatched_at_timestamp(
 
 def test_advance_pipeline_merge_uses_plan_repo_root(plan_dir, monkeypatch, tmp_path):
     real_repo = tmp_path / "real-repo"
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "REPO_ROOT", p.Path("/wrong/default/repo"))
     _write_manifest(plan_dir, "rrmerge", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",

@@ -48,6 +48,7 @@ import pytest
 # cold-importability (every pipeline module imports cold, see
 # tests/unit/test_hub_satellite_cold_imports.py).
 import pipeline.server  # noqa: F401
+from pipeline import config as _owner_config
 from pipeline import triage
 
 # ---------------------------------------------------------------------------
@@ -218,9 +219,8 @@ def test_dry_run_notification_is_not_stamped(notify_calls, monkeypatch):
     ``_apply_ruling_for_mode`` sends a "triage dry-run" notification and does
     NOT park the story, so it must not carry ``event="story_parked"``.
     """
-    import pipeline.server as server_mod
 
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "dry-run")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
     story = {"status": "failed"}
     ruling = {"action": "escalate_model", "rationale": "needs a bigger model"}
 

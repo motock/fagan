@@ -8,6 +8,7 @@ from app import (
     backend,
     backend_ollama,
 )
+from pipeline import config as _owner_config
 from pipeline import server as p
 from pipeline import ticketing as pt
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -60,7 +61,7 @@ def test_advance_pipeline_dispatches_cloud_story_under_memory_pressure(
     """A :cloud story must dispatch even when local free memory is below the
     floor, while a sibling on-device story is deferred (floor still applies)."""
     _write_manifest(plan_dir, "cloudgate", _cloud_gate_manifest())
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "_role_resource_ok", lambda role, plan_role_config=None: (True, ""))
     monkeypatch.setattr(p.subprocess, "run", lambda cmd, **kw: None)
     monkeypatch.setattr(backend.subprocess, "Popen", lambda cmd, **kw: _FakeProc(1234))
@@ -100,7 +101,7 @@ def test_advance_pipeline_does_not_interrupt_cloud_in_progress_on_memory_pressur
                "worktree": str(tmp_path / "wtb"), "dependencies": [],
                "model": "gemma4:26b-a4b-it-qat", "backend": "ollama"},
     })
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "_role_resource_ok", lambda role, plan_role_config=None: (True, ""))
     monkeypatch.setattr(p, "check_story_status", lambda plan, key: {"status": "running"})
     monkeypatch.setattr(backend.OllamaDriver, "_free_memory_mb", lambda self: 500)
@@ -141,7 +142,7 @@ def test_advance_pipeline_polls_cloud_in_progress_under_downed_blanket_gate(
                "worktree": str(tmp_path / "wtb"), "dependencies": [],
                "model": "gemma4:26b-a4b-it-qat", "backend": "ollama"},
     })
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     # Blanket dispatch gate DOWN for memory pressure: the exact condition under
     # which a cloud story can be dispatched but, pre-fix, was never polled.
     monkeypatch.setattr(
@@ -185,7 +186,7 @@ def test_advance_pipeline_still_gates_cloud_story_when_unreachable(
                "status": "todo", "dependencies": [],
                "model": "deepseek-v4-flash:cloud", "backend": "ollama"},
     })
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "_role_resource_ok", lambda role, plan_role_config=None: (True, ""))
     monkeypatch.setattr(p.subprocess, "run", lambda cmd, **kw: None)
     monkeypatch.setattr(backend.subprocess, "Popen", lambda cmd, **kw: _FakeProc(1234))
@@ -219,7 +220,7 @@ def test_claude_routed_story_gated_by_usage_not_memory(
                "status": "todo", "dependencies": [],
                "risk": "high"},
     })
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "_role_resource_ok", lambda role, plan_role_config=None: (True, ""))
     monkeypatch.setattr(p.subprocess, "run", lambda cmd, **kw: None)
     monkeypatch.setattr(backend.subprocess, "Popen", lambda cmd, **kw: _FakeProc(1234))
@@ -262,7 +263,7 @@ def test_default_model_story_gated_under_memory_pressure(
                "status": "todo", "dependencies": [],
                "backend": "ollama"},
     })
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "_role_resource_ok", lambda role, plan_role_config=None: (True, ""))
     monkeypatch.setattr(p.subprocess, "run", lambda cmd, **kw: None)
     monkeypatch.setattr(backend.subprocess, "Popen", lambda cmd, **kw: _FakeProc(1234))

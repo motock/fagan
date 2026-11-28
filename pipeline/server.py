@@ -122,7 +122,6 @@ from .concurrency import (  # noqa: F401
 from .config import (  # noqa: F401
     _LOCAL_BACKEND_NAMES,
     _LOCAL_SKIP_PERSONAS,
-    _RISK_ORDER,
     DAILY_REQUEST_THRESHOLD,
     DEFAULT_MODEL,
     DISPATCH_MAX_ATTEMPTS,
@@ -132,10 +131,8 @@ from .config import (  # noqa: F401
     INFRA_FAILURE_LOG_SUBSTRING,
     MAX_CONCURRENT_AGENTS,
     MERGE_MAX_ATTEMPTS,
-    PIPELINE_AUTONOMY,
     PIPELINE_LOCAL_MAX_RISK,
     PIPELINE_REVIEWER_AUTO_FIX,
-    PIPELINE_RISK_THRESHOLD,
     REVIEW_INCONCLUSIVE_MAX,
     REVIEWER_AUTO_FIX_MAX_FILES,
     REVIEWER_AUTO_FIX_MAX_LINES,
@@ -300,10 +297,8 @@ from .planner import (  # noqa: F401
     _wait_for_agent_exit,
 )
 
-# PR open / merge helpers. _merge_decision stays in the server (reads
-# PIPELINE_AUTONOMY / PIPELINE_RISK_THRESHOLD / _RISK_ORDER, patched across
-# many functions). _merge_pr reads REPO_ROOT via a lazy import from the
-# server.
+# PR open / merge helpers. _merge_pr reads REPO_ROOT via a lazy import from
+# the server.
 from .pr import (
     _format_review_comment,
 )

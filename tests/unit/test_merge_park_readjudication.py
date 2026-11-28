@@ -59,6 +59,7 @@ from pipeline import pr as pr_mod
 from pipeline import advance as advance_mod
 import pipeline.ci as _pipeline_ci
 from pipeline import pr as _pr_owner
+from pipeline import config as _owner_config
 
 HOLD_REASON = "high risk held for human review"
 PLAN = "PLAN-1"
@@ -150,9 +151,9 @@ class _Harness:
         self.ci_exc = ci_exc
         self.ci_gate_state = ci_gate_state
 
-        monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", autonomy, raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", autonomy, raising=False)
         monkeypatch.setattr(
-            server_mod, "PIPELINE_RISK_THRESHOLD", threshold, raising=False
+            _owner_config, "PIPELINE_RISK_THRESHOLD", threshold, raising=False
         )
 
         # --- the overlord boundary (used only by the real gate) ---

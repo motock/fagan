@@ -16,6 +16,7 @@ credentials and query strings removed) because a reason can embed a URL.
 
 import os
 
+from pipeline import config as _owner_config
 from pipeline import server as p
 from pipeline.advance import sanitise_gate_reason
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -96,7 +97,7 @@ def _stub_tick(monkeypatch, *, blanket_down_reason=None, reasons_by_tag=None):
     ``notes`` collects ``(message, kwargs)`` for every ``_notify_user`` call.
     """
     monkeypatch.setenv("PIPELINE_BACKEND_DISPATCH", "local")
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "MAX_CONCURRENT_AGENTS", 0)
 
     def _role_ok(role, plan_role_config=None, **_kwargs):

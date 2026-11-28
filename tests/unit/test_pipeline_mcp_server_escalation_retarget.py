@@ -8,6 +8,7 @@ import os
 import pytest
 
 import pipeline.ci as _pipeline_ci
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -637,8 +638,8 @@ def test_merge_gate_park_sets_parked_reason(plan_dir, monkeypatch):
         "P1": {"summary": "approved but high risk", "status": "pr_open",
                "review_verdict": "APPROVE", "review_verdict_sha": "stub-head", "risk": "high", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "full")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
 
     # advance_pipeline will adjudicate the merge; high risk -> park.
@@ -675,8 +676,8 @@ def test_scheduler_merge_clears_parked_reason_on_done(plan_dir, monkeypatch):
                "review_verdict": "APPROVE", "review_verdict_sha": "stub-head", "risk": "low", "worktree": "/x",
                "parked_reason": "stale reason from a prior park"},
     })
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "full")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, sha, settings=None: {"state": "pass"})

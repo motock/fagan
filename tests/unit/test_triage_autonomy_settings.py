@@ -23,7 +23,8 @@ import logging
 
 import pytest
 
-from pipeline import autonomy_settings, server, triage
+from pipeline import autonomy_settings, triage
+from pipeline import config as _owner_config
 
 PLAN = "plan-a"
 KEY = "HR-X"
@@ -220,7 +221,7 @@ def test_the_executor_shadows_a_new_action_when_the_plan_is_in_shadow(
     monkeypatch, executor
 ):
     monkeypatch.setenv("PIPELINE_TRIAGE_MODE", "execute")
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     _pin_layers(monkeypatch, {"team": {TRIAGE_MODE: "shadow"}})
     story = _story()
 
@@ -236,7 +237,7 @@ def test_the_executor_dry_runs_when_the_plan_sets_dry_run_autonomy(
     monkeypatch, executor
 ):
     monkeypatch.setenv("PIPELINE_TRIAGE_MODE", "execute")
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     _pin_layers(monkeypatch, {"team": {AUTONOMY: "dry-run"}})
     story = _story()
 
@@ -250,7 +251,7 @@ def test_the_executor_runs_when_the_environment_autonomy_still_applies(
     monkeypatch, executor
 ):
     monkeypatch.setenv("PIPELINE_TRIAGE_MODE", "execute")
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     _pin_layers(monkeypatch, {})
     monkeypatch.setattr(triage, "execute_ruling", lambda *a: "amend_scope")
 
@@ -261,7 +262,7 @@ def test_the_executor_runs_when_the_environment_autonomy_still_applies(
 
 def test_the_executor_dry_runs_when_the_store_cannot_be_read(monkeypatch, executor):
     monkeypatch.setenv("PIPELINE_TRIAGE_MODE", "execute")
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     _pin_layers(monkeypatch, {"error": "settings_store_read_failed"})
 
     result = triage._apply_ruling_for_mode(PLAN, KEY, _story(), _ruling(), MANIFEST)
@@ -272,7 +273,7 @@ def test_the_executor_dry_runs_when_the_store_cannot_be_read(monkeypatch, execut
 
 def test_the_executor_dry_runs_when_the_store_read_raises(monkeypatch, executor):
     monkeypatch.setenv("PIPELINE_TRIAGE_MODE", "execute")
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
 
     def _boom(*args, **kwargs):
         raise RuntimeError("store is down")

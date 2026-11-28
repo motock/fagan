@@ -14,6 +14,7 @@ import pytest
 import pipeline.ci as _pipeline_ci
 import pipeline.ci as pci
 import pipeline.server as p
+from pipeline import config as _owner_config
 from pipeline import merge
 from pipeline import pr as _pr_owner
 from pipeline.ci import context_from_manifest as _context
@@ -140,8 +141,8 @@ def _story(**overrides):
 @pytest.fixture
 def gate_boundaries(monkeypatch):
     merged = []
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance", lambda s, w, k, **kw: {"state": "pass"})
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda w, **kw: {"state": "pass"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key, **kw: merged.append(key) or "merged")

@@ -22,6 +22,7 @@ import pipeline.usage as pusage
 from pipeline import server as p
 import pipeline.ci as _pipeline_ci
 from pipeline import pr as _pr_owner
+from pipeline import config as _owner_config
 
 # Every method the class had before this change; the two new renderers are added
 # after the last of them (__getitem__) and none of these may be removed.
@@ -104,8 +105,8 @@ def test_merge_gate_ci_fail_notice_renders_the_retry_cap(tmp_path, monkeypatch, 
     # Behavioural grading at the real call site: drive the merge-gate CI-fail
     # path the way tests/unit/test_pipeline_mcp_server_usage_and_tools.py does
     # and assert the operator notice shows the cap instead of a memory address.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     monkeypatch.setattr(p, "REWORK_MAX_ATTEMPTS", 3)
     monkeypatch.setattr(pusage, "USAGE_STATE_PATH", tmp_path / "usage_state.json")

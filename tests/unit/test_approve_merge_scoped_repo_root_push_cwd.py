@@ -36,6 +36,7 @@ import subprocess
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
+from pipeline import config as _owner_config
 from pipeline import merge
 from pipeline import pr as _pr_owner
 
@@ -131,7 +132,7 @@ class TestApproveMergePushesToScopedRepoNotDefaultRepoRoot:
             ci_calls.append((branch, sha))
             return {"state": "success", "error": ""}
 
-        monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+        monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
         # The DEFAULT global REPO_ROOT is the decoy - exactly like the
         # pipeline server's own REPO_ROOT env var pointing at its own repo
         # while this plan's manifest names a different repo_root.

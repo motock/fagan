@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from pipeline import plan_approval, server, triage
+from pipeline import config as _owner_config
+from pipeline import plan_approval, triage
 from pipeline import triage_scope_actions as tsa
 from pipeline.triage_scope_actions import _execute_amend_scope, check_scope_amendment
 
@@ -377,7 +378,7 @@ def test_should_leave_approval_untouched_while_gate_is_disabled(env, monkeypatch
 
 def test_dry_run_leaves_guard_evidence_story_untouched(monkeypatch):
     recorded = []
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "dry-run")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
     monkeypatch.setattr(triage, "_append_decision", lambda plan, rec: recorded.append(rec))
     monkeypatch.setattr(triage, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(

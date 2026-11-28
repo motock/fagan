@@ -21,6 +21,7 @@ from app import (
     backend,
     pipeline_mcp_server,  # noqa: F401  backward compat
 )
+from pipeline import config as _owner_config
 from pipeline import dispatch as pdisp
 from pipeline import persistence as ppers
 from pipeline import persona as pper
@@ -433,7 +434,7 @@ def test_advance_pipeline_real_git_fetch_failure_counts_attempt_and_notifies(
         "S1": {"summary": "Do thing", "agent_instructions": "Build it.",
                "status": "todo", "dependencies": []},
     }, repo_root=repo)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     monkeypatch.setattr(p, "DISPATCH_MAX_ATTEMPTS", 3)
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(pt, "plane_request",

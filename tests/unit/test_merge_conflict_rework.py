@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pipeline.advance as adv
 import pipeline.ci as _pipeline_ci
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -61,7 +62,7 @@ def _stub_tick(monkeypatch, *, gate_error=CONFLICT_ERROR, notify_spy=None):
     end.
     """
     monkeypatch.setenv("PIPELINE_BACKEND_DISPATCH", "local")
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "MAX_CONCURRENT_AGENTS", 4)
     monkeypatch.setattr(
         p, "_role_resource_ok",
@@ -347,7 +348,7 @@ def test_conflict_reworked_high_risk_story_is_not_auto_merged(
     merged: list[str] = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda worktree, key: merged.append(key))
     monkeypatch.setattr(config_mod, "PIPELINE_AUTO_MERGE", True)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     _write_manifest(
         plan_dir, "rc02_highrisk", {"P1": _pr_open_story(risk="high")},
     )

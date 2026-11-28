@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app import backend
+from pipeline import config as _owner_config
 from pipeline import server as p
 from pipeline import ticketing as pt
 from pipeline import usage as pusage
@@ -688,8 +689,8 @@ def test_check_usage_clears_blind_state_on_successful_probe(usage_state_path, mo
     ("dry-run", "high", "APPROVE", "low", "park"),
 ])
 def test_merge_decision(monkeypatch, autonomy, threshold, verdict, risk, expected):
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", autonomy)
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", threshold)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", autonomy)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", threshold)
     story = {"review_verdict": verdict, "risk": risk}
     assert p._merge_decision(story)["action"] == expected
 
@@ -860,7 +861,7 @@ def test_advance_pipeline_actually_dispatches_ready_story_not_just_reports_it(
         "S1": {"summary": "Do thing", "agent_instructions": "Build it.",
                "status": "todo", "dependencies": []},
     })
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "_role_resource_ok", lambda role, plan_role_config=None: (True, ""))
     monkeypatch.setattr(p.subprocess, "run", lambda cmd, **kw: None)
     monkeypatch.setattr(backend.subprocess, "Popen", lambda cmd, **kw: _FakeProc(1234))
@@ -888,7 +889,7 @@ def test_advance_pipeline_actually_interrupts_in_progress_when_dispatch_gated(
         "R1": {"summary": "running", "status": "in_progress", "pid": 111,
                "worktree": str(tmp_path / "wt"), "dependencies": []},
     })
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     # Dispatch backend gated -> advance_pipeline interrupts in_progress agents.
     monkeypatch.setattr(p, "_role_resource_ok", lambda role, plan_role_config=None: (False, "gate down"))
     monkeypatch.setattr(p, "check_story_status", lambda plan, key: {"status": "running"})
@@ -926,7 +927,7 @@ def test_advance_pipeline_does_not_interrupt_in_progress_on_memory_pressure_gate
         "R1": {"summary": "running", "status": "in_progress", "pid": 111,
                "worktree": str(tmp_path / "wt"), "dependencies": []},
     })
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(
         p, "_role_resource_ok",
         lambda role, plan_role_config=None: (False, "insufficient free memory (1024mb < 2048mb floor)"),

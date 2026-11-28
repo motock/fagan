@@ -22,6 +22,7 @@ real MCP transport uses.
 
 import json
 
+from pipeline import config as _owner_config
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _clear_caches,
@@ -51,7 +52,7 @@ def test_advance_pipeline_result_is_json_serializable(plan_dir):
 def test_advance_pipeline_dry_run_result_is_json_serializable(plan_dir, monkeypatch):
     """Dry-run branch builds its own dict with the same "autonomy": PIPELINE_AUTONOMY
     line - it must be fixed too, not just the normal-tick summary."""
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "dry-run")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
     _write_manifest(plan_dir, "autonomyplan_dryrun", {})
 
     result = p.advance_pipeline("autonomyplan_dryrun")

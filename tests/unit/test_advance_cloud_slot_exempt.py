@@ -32,6 +32,7 @@ write manifests with _write_manifest, record dispatch_story calls).
 
 import os
 
+from pipeline import config as _owner_config
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _hermetic_ollama_seams,
@@ -71,7 +72,7 @@ def _stub_tick_seams(monkeypatch, max_agents, fail_tags=()):
 
     Returns (dispatched, interrupted, notes) recorder lists.
     """
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "MAX_CONCURRENT_AGENTS", max_agents)
     # Blanket dispatch/review gates pass; the per-story gate is what's under
     # test (and it consults backend.get_backend(...).resource_status itself).

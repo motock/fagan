@@ -31,6 +31,7 @@ import logging
 
 import pytest
 
+from pipeline import config as _owner_config
 from pipeline import merge as merge_mod
 from pipeline import overlord as overlord_mod
 from pipeline import persistence as persistence_mod
@@ -106,8 +107,8 @@ def _high_risk_story(**overrides):
 @pytest.fixture
 def adjudication(monkeypatch):
     """Drive the real high-risk adjudication with a stubbed overlord."""
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
     monkeypatch.setattr(
         persistence_mod,
         "_plan_role_config",

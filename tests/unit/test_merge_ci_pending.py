@@ -21,6 +21,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 
 # ---------------------------------------------------------------------------
@@ -64,8 +65,8 @@ def _patch_merge_boundaries(monkeypatch, ci_once):
     ``ci_once`` is the fake ``_ci_status_once`` to install.  Everything else is
     made to pass so the only variable under test is the CI poll result.
     """
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", ci_once)
     # The blocking variant must NEVER be called by the tick after this change.
     monkeypatch.setattr(

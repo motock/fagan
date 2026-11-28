@@ -43,6 +43,7 @@ from pipeline import server as server_mod
 # these tests drive end to end.
 from pipeline import advance as advance_mod
 import pipeline.ci as _pipeline_ci
+from pipeline import config as _owner_config
 
 PLAN = "PLAN-1"
 PROCEED_REPLY = "RULING: proceed\nRATIONALE: ok"
@@ -95,8 +96,8 @@ def _install(monkeypatch, tmp_path, branches, resolve_calls=None, ruling=PROCEED
     """
     monkeypatch.setattr(server_mod, "PLAN_DIR", tmp_path, raising=False)
     monkeypatch.setattr(server_mod, "WORKTREE_ROOT", tmp_path, raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
 
     def fake_invoke(prompt, plan_role_config=None):
         return ruling

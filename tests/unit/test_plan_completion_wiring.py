@@ -48,6 +48,7 @@ from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
 )
 import pipeline.ci as _pipeline_ci
 from pipeline import pr as _pr_owner
+from pipeline import config as _owner_config
 
 
 # ---------------------------------------------------------------------------
@@ -172,7 +173,7 @@ def _pr_open_story():
 
 def _stub_advance_merge_boundaries(monkeypatch):
     monkeypatch.setenv("PIPELINE_BACKEND_DISPATCH", "local")
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "MAX_CONCURRENT_AGENTS", 4)
     monkeypatch.setattr(
         p, "_role_resource_ok", lambda role, plan_role_config=None: (True, ""),

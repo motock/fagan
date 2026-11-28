@@ -11,6 +11,7 @@ sweep must leave the tick's result exactly as it was.
 import json
 
 import pipeline.server as p
+from pipeline import config as _owner_config
 
 
 def _write_manifest(plan_dir, **extra):
@@ -20,7 +21,7 @@ def _write_manifest(plan_dir, **extra):
 
 
 def _stub_tick_boundaries(monkeypatch):
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "_role_resource_ok", lambda *a, **k: (True, ""))
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
 

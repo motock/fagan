@@ -18,8 +18,8 @@ Design notes
   specifies) so later sibling stories can extend the same record with extra
   fields (``children``, acceptance digests) without breaking this file.
 * ``PIPELINE_AUTONOMY`` is read lazily inside ``_apply_ruling_for_mode`` via
-  ``from .server import PIPELINE_AUTONOMY``, so the mode is controlled by
-  patching ``pipeline.server.PIPELINE_AUTONOMY``.
+  ``_config.PIPELINE_AUTONOMY``, so the mode is controlled by
+  patching ``pipeline.config.PIPELINE_AUTONOMY``.
 """
 
 import copy
@@ -28,7 +28,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from pipeline import server, triage
+from pipeline import config as _owner_config
+from pipeline import triage
 
 PLAN = "plan-xyz"
 STORY_KEY = "story-abc"
@@ -82,7 +83,7 @@ def _capture_appends(monkeypatch):
 
 
 def _set_mode(monkeypatch, mode):
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", mode, raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", mode, raising=False)
 
 
 def _run(monkeypatch, story, ruling=None, mode="gated"):

@@ -18,11 +18,11 @@ import re
 import pytest
 
 from pipeline import autonomy_settings
+from pipeline import config as _owner_config
 from pipeline import config as config_mod
 from pipeline import merge as merge_mod
 from pipeline import overlord as overlord_mod
 from pipeline import persistence as persistence_mod
-from pipeline import server as server_mod
 from pipeline.ci import SettingsContext
 
 HOLD_REASON = "high risk held for human review"
@@ -64,8 +64,8 @@ class _Harness:
         self.invocations = []
         self.decisions = []
         self.ruling = ruling
-        monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", autonomy, raising=False)
-        monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", autonomy, raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
 
         def fake_invoke(prompt, plan_role_config=None):
             self.invocations.append(prompt)

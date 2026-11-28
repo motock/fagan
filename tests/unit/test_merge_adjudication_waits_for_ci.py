@@ -23,6 +23,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 from pipeline import ci as ci_mod
+from pipeline import config as _owner_config
 from pipeline import merge as merge_mod
 from pipeline import merge_readjudication
 from pipeline import overlord as overlord_mod
@@ -30,7 +31,6 @@ from pipeline import persistence as persistence_mod
 
 # A new test file that imports a pipeline.* module must import pipeline.server
 # first (pre-existing import cycle, see tests/unit/test_triage_cap_silent_skip.py).
-from pipeline import server as server_mod
 
 PLAN = "CIWAIT-PLAN"
 HOLD_REASON = "high risk held for human review"
@@ -79,8 +79,8 @@ class _Forge:
 
 
 def _full_autonomy(monkeypatch):
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
     monkeypatch.setattr(
         persistence_mod,
         "_plan_role_config",

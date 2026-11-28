@@ -29,6 +29,7 @@ import pipeline.ci as _pipeline_ci
 # pre-existing import cycle: pipeline.server must be imported first
 import pipeline.server  # noqa: F401
 from pipeline import advance_merge, merge_local_checks, merge_reverify
+from pipeline import config as _owner_config
 from pipeline import config as config_mod
 from pipeline import merge as merge_mod
 from pipeline import overlord as overlord_mod
@@ -147,8 +148,8 @@ def seams(monkeypatch):
         return PARK_REPLY
 
     monkeypatch.setattr(config_mod, "PIPELINE_AUTO_MERGE", True)
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full")
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.delenv("PIPELINE_TRIAGE_MODE", raising=False)
     monkeypatch.delenv("PIPELINE_STATE_DIR", raising=False)
     monkeypatch.delenv("PIPELINE_MERGE_REVERIFY_TIMEOUT_SECONDS", raising=False)
@@ -213,7 +214,7 @@ def test_adjudication_due_is_true_exactly_when_the_overlord_is_asked(
     asked = _Recorder({"action": "park", "reason": "stub"})
     monkeypatch.setattr(merge_mod, "_adjudicate_high_risk_merge", asked)
     monkeypatch.setattr(config_mod, "PIPELINE_AUTO_MERGE", auto_merge)
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", autonomy)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", autonomy)
     monkeypatch.delenv("PIPELINE_TRIAGE_MODE", raising=False)
     story = {
         "review_verdict": "APPROVE" if approved else "REQUEST_CHANGES",

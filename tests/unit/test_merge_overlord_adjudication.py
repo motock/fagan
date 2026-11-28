@@ -38,11 +38,11 @@ import pytest
 from pipeline import merge as merge_mod
 from pipeline import overlord as overlord_mod
 from pipeline import persistence as persistence_mod
-from pipeline import server as server_mod
 
 # The module that owns the production context binding guarded by the
 # end-to-end test below.
 from pipeline import advance as advance_mod
+from pipeline import config as _owner_config
 
 
 @pytest.fixture(autouse=True)
@@ -87,8 +87,8 @@ class _Harness:
         self.role_config = {"role": "overlord", "model": "opus"}
         self.ruling = ruling
         self.exc = exc
-        monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", autonomy, raising=False)
-        monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", threshold, raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", autonomy, raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", threshold, raising=False)
 
         def fake_invoke(prompt, plan_role_config=None):
             self.invocations.append(
@@ -321,12 +321,12 @@ def test_missing_risk_defaults_to_low(monkeypatch):
 
 def test_autonomy_is_read_lazily_from_server(monkeypatch):
     assert not hasattr(merge_mod, "PIPELINE_AUTONOMY"), (
-        "PIPELINE_AUTONOMY must be read lazily from pipeline.server, not bound "
+        "PIPELINE_AUTONOMY must be read lazily from pipeline.config, not bound "
         "at import time"
     )
     h = _Harness(monkeypatch, "gated", ruling=PROCEED_REPLY)
     assert h.decide(_story()) == {"action": "park", "reason": HOLD_REASON}
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     assert h.decide(_story())["action"] == "merge"
 
 
@@ -425,8 +425,8 @@ def test_full_park_ruling_lands_in_the_plans_own_decisions_log(plan_dir, monkeyp
     ``_append_decision`` is deliberately NOT stubbed: the real writer runs
     against a tmp PLAN_DIR, so this asserts *which file* the record lands in.
     """
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
     monkeypatch.setattr(
         overlord_mod,
         "_invoke_overlord",
@@ -459,8 +459,8 @@ def test_adjudicate_merges_records_the_ruling_in_the_plans_own_decisions_log(
     plan-less default log and this test fails - which is the only test in this
     file that exercises that wrapper at all.
     """
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
     monkeypatch.setattr(
         overlord_mod,
         "_invoke_overlord",
@@ -500,8 +500,8 @@ def test_merge_adjudication_plan_context_is_reset_between_calls(plan_dir, monkey
     ruling must land in its own log. A leaked binding (a bare ``.set()`` with
     no ``reset(token)``) would send call 2 into PLAN-1 and call 3 into PLAN-2.
     """
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
     monkeypatch.setattr(
         overlord_mod,
         "_invoke_overlord",

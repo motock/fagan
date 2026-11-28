@@ -141,7 +141,7 @@ MAX_CONCURRENT_AGENTS = _ServerRef("MAX_CONCURRENT_AGENTS")
 # module attribute directly.
 PIPELINE_MAX_DISPATCH_PER_TICK = _CFG_MAX_DISPATCH_PER_TICK
 MERGE_MAX_ATTEMPTS = _ServerRef("MERGE_MAX_ATTEMPTS")
-PIPELINE_AUTONOMY = _ServerRef("PIPELINE_AUTONOMY")
+PIPELINE_AUTONOMY = _ModuleRef("pipeline.config", "PIPELINE_AUTONOMY")
 _atomic_write_json = _ServerRef("_atomic_write_json")
 _auto_escalation_enabled = _ServerRef("_auto_escalation_enabled")
 _ci_pending_expired = _ModuleRef("pipeline.ci", "_ci_pending_expired")

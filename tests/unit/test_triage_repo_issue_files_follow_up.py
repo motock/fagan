@@ -19,6 +19,7 @@ import json
 import pytest
 
 import pipeline.server as p
+from pipeline import config as _owner_config
 from pipeline import persistence as ppers
 from pipeline import triage
 
@@ -46,7 +47,7 @@ def plan_dir(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def _sweep_stubs(monkeypatch):
     monkeypatch.setenv("PIPELINE_AUTO_TRIAGE", "1")
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     monkeypatch.setattr(triage, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(triage, "classify_repo_health", lambda story, checkout, *a, **k: [])
     monkeypatch.setattr(triage, "collect_triage_evidence", lambda *a, **k: "evidence")

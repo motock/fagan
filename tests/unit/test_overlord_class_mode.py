@@ -23,12 +23,12 @@ import pytest
 
 import pipeline.server  # noqa: F401  (pre-existing import cycle; keep first)
 from pipeline import authority_matrix as matrix_mod
+from pipeline import config as _owner_config
 from pipeline import config as config_mod
 from pipeline import merge as merge_mod
 from pipeline import overlord as overlord_mod
 from pipeline import overlord_class_mode as mode_mod
 from pipeline import persistence as persistence_mod
-from pipeline import server as server_mod
 from pipeline import triage as triage_mod
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -242,8 +242,8 @@ def _story(**overrides):
 def merge_harness(monkeypatch):
     """Stub the overlord and the notification/decision seams for a full merge."""
     monkeypatch.setattr(config_mod, "PIPELINE_AUTO_MERGE", True)
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
     monkeypatch.setenv("PIPELINE_TRIAGE_MODE", "execute")
 
     state = {"notified": []}
@@ -325,7 +325,7 @@ def test_merge_stays_shadow_held_when_triage_mode_is_shadow(
 @pytest.fixture
 def triage_harness(monkeypatch):
     """Drive ``_apply_ruling_for_mode`` with the executor and seams stubbed."""
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "gated", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated", raising=False)
     monkeypatch.setenv("PIPELINE_TRIAGE_MODE", "execute")
 
     calls = {"executor": [], "records": [], "notified": []}

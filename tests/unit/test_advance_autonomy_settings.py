@@ -27,6 +27,7 @@ import logging
 import pytest
 
 from pipeline import autonomy_settings
+from pipeline import config as _owner_config
 from pipeline import persistence as ppers
 from pipeline import server as p
 from pipeline.policy_settings import SETTINGS_ERROR_KEY
@@ -57,7 +58,7 @@ def env_autonomy(monkeypatch):
     """Set the environment value of ``autonomy`` (the server's binding)."""
 
     def _set(value: str) -> str:
-        monkeypatch.setattr(p, "PIPELINE_AUTONOMY", value)
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", value)
         return value
 
     return _set

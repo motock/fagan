@@ -46,13 +46,13 @@ import pytest
 from pipeline import merge as merge_mod
 from pipeline import overlord as overlord_mod
 from pipeline import persistence as persistence_mod
-from pipeline import server as server_mod
 from pipeline import pr as pr_mod
 
 # The module that owns the manifest persistence guarded by the end-to-end test
 # at the bottom of this file.
 from pipeline import advance as advance_mod
 import pipeline.ci as _pipeline_ci
+from pipeline import config as _owner_config
 
 HOLD_REASON = "high risk held for human review"
 PARK_REPLY = "RULING: park\nRATIONALE: security review is too thin"
@@ -114,9 +114,9 @@ class _Harness:
         self.decisions = []
         self.gather_calls = []
         self.ruling = ruling
-        monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", autonomy, raising=False)
+        monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", autonomy, raising=False)
         monkeypatch.setattr(
-            server_mod, "PIPELINE_RISK_THRESHOLD", threshold, raising=False
+            _owner_config, "PIPELINE_RISK_THRESHOLD", threshold, raising=False
         )
 
         def fake_invoke(prompt, plan_role_config=None):
@@ -472,8 +472,8 @@ def _summary():
 def test_merge_park_evidence_key_set_is_unchanged_by_a_gather_failure(
     plan_dir, monkeypatch
 ):
-    monkeypatch.setattr(server_mod, "PIPELINE_AUTONOMY", "full", raising=False)
-    monkeypatch.setattr(server_mod, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full", raising=False)
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low", raising=False)
     monkeypatch.setattr(advance_mod, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(
         advance_mod,

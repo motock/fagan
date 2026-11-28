@@ -19,6 +19,7 @@ import json
 
 import pytest
 
+from pipeline import config as _owner_config
 from pipeline import persistence as ppers
 from pipeline import pr as _pr_owner
 from pipeline import self_modification as sm
@@ -66,8 +67,8 @@ def _approved_story(worktree="/x", risk="low"):
 
 
 def _gate_autonomy(monkeypatch):
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     # Isolate from host resource state: the merge-path wiring under test is
     # independent of whether dispatch/review backends are currently available.
     # Without this, a gated backend (exhausted Claude usage, unreachable

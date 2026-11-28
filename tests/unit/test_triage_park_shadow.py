@@ -12,7 +12,8 @@ import json
 
 import pytest
 
-from pipeline import server, triage, triage_executors
+from pipeline import config as _owner_config
+from pipeline import triage, triage_executors
 
 RESOLVE_REBASE_RULING = (
     "RULING: rebase conflict on a fixture\n"
@@ -132,7 +133,7 @@ def test_triage_mode_execute_is_recognised(monkeypatch):
 
 @pytest.mark.parametrize("autonomy", ["full", "gated", "dry-run"])
 def test_shadow_mode_leaves_story_untouched_for_new_action(monkeypatch, autonomy):
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", autonomy)
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", autonomy)
     story = copy.deepcopy(REBASE_STORY)
     before = copy.deepcopy(story)
     ruling = {"action": "resolve_rebase", "rationale": "mechanical"}
@@ -141,7 +142,7 @@ def test_shadow_mode_leaves_story_untouched_for_new_action(monkeypatch, autonomy
 
 
 def test_shadow_mode_records_the_ruling_with_mode_shadow(monkeypatch):
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     records = []
     monkeypatch.setattr(triage, "_append_decision", lambda plan_name, record: records.append(record))
     story = copy.deepcopy(REBASE_STORY)
@@ -152,7 +153,7 @@ def test_shadow_mode_records_the_ruling_with_mode_shadow(monkeypatch):
 
 
 def test_shadow_mode_notifies_with_the_action(monkeypatch):
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     messages = []
     monkeypatch.setattr(triage, "_notify_user", lambda plan_name, message, **k: messages.append(message))
     triage._apply_ruling_for_mode(
@@ -168,7 +169,7 @@ def test_shadow_mode_notifies_with_the_action(monkeypatch):
 
 def test_execute_mode_with_stub_executor_parks_for_human(monkeypatch):
     monkeypatch.setenv("PIPELINE_TRIAGE_MODE", "execute")
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     # approve_test_edit now has a real executor (ov-5); this test checks the
     # deferred fallback, so it registers a deferring executor for the action.
     monkeypatch.setitem(triage_executors.EXECUTORS, "approve_test_edit", lambda *args: "deferred")
@@ -182,7 +183,7 @@ def test_execute_mode_with_stub_executor_parks_for_human(monkeypatch):
 
 def test_execute_mode_is_not_shadow_for_existing_park_action(monkeypatch):
     monkeypatch.setenv("PIPELINE_TRIAGE_MODE", "execute")
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     result = triage._apply_ruling_for_mode(
         "plan-x", "ov-1", copy.deepcopy(REBASE_STORY), {"action": "park_for_human", "rationale": "r"}, {}
     )

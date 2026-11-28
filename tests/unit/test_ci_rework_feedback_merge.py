@@ -26,6 +26,7 @@ from pathlib import Path
 import pipeline.advance as adv
 import pipeline.advance_merge as adv_merge
 import pipeline.ci as _pipeline_ci
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -111,7 +112,7 @@ def _stub_tick(monkeypatch, seed_merge_gate):
     """
     monkeypatch.setenv("PIPELINE_BACKEND_DISPATCH", "local")
     seed_merge_gate(rework_on_ci_fail=True)
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "MAX_CONCURRENT_AGENTS", 4)
     monkeypatch.setattr(
         p, "_role_resource_ok",

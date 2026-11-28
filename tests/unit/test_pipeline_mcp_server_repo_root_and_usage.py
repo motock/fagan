@@ -13,6 +13,7 @@ from app import (
     backend,
     role_registry,
 )
+from pipeline import config as _owner_config
 from pipeline import pr as _pr_owner
 from pipeline import rebase as _owner_rebase
 from pipeline import server as p
@@ -58,7 +59,7 @@ def test_advance_pipeline_does_not_report_skipped_locked_as_dispatched(plan_dir,
 # check_story_status, review_story, gh merge) are exercised by their own tests
 # above, so here we substitute test doubles to verify routing and gating.
 def test_advance_pipeline_dry_run_has_no_side_effects(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "dry-run")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
     _write_manifest(plan_dir, "dr", {
         "T1": {"summary": "todo one", "status": "todo", "dependencies": []},
         "P1": {"summary": "ready pr", "status": "pr_open",
@@ -78,8 +79,8 @@ def test_advance_pipeline_dry_run_has_no_side_effects(plan_dir, monkeypatch):
 
 
 def test_advance_pipeline_gated_dispatches_merges_and_parks(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     _write_manifest(plan_dir, "go", {
         "T1": {"summary": "todo", "status": "todo", "dependencies": []},
         "P1": {"summary": "low approved", "status": "pr_open",
@@ -113,8 +114,8 @@ def test_advance_pipeline_merge_transitions_plane_issue_to_done(plan_dir, monkey
     # A story merged via advance_pipeline's automatic path must move the
     # Plane issue to Done too - otherwise it stays "In Progress" forever,
     # since dispatch_story is the only other place that touches Plane state.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     story_key = "11111111-1111-1111-1111-111111111111"
     _write_manifest(plan_dir, "planedone", {
         story_key: {"summary": "approved", "status": "pr_open",
@@ -137,8 +138,8 @@ def test_advance_pipeline_merge_transitions_plane_issue_to_done(plan_dir, monkey
 def test_advance_pipeline_merge_tolerates_plane_failure(plan_dir, monkeypatch):
     # Mirrors dispatch_story's resilience: not every plan is Plane-backed, so
     # a Plane error must not block the local merge from completing.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     _write_manifest(plan_dir, "planefail", {
         "P1": {"summary": "approved", "status": "pr_open",
                "review_verdict": "APPROVE", "review_verdict_sha": "stub-head", "risk": "low", "worktree": "/x"},
@@ -256,7 +257,7 @@ def test_advance_pipeline_paused_interrupts_running_and_skips_new_work(
     plan_dir, usage_state_path, monkeypatch,
 ):
     usage_state_path.write_text(json.dumps({"session_pct": 95, "week_pct": 10, "paused": True}))
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     # This test's manifest has no role_config, so review resolution falls to
     # the registry (pipeline/usage.py's _role_resource_ok). Pin the registry
     # to claude explicitly rather than relying on whatever model_registry.json
@@ -427,7 +428,7 @@ def test_list_ready_stories_resolves_summary_dependencies(plan_dir):
 def test_advance_pipeline_dispatches_story_with_summary_dependency(plan_dir, monkeypatch):
     """The dispatch tick must treat a satisfied summary-string dependency as met
     and dispatch the dependent story, not silently skip it forever."""
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "_role_resource_ok", lambda role, plan_role_config=None: (True, ""))
     _write_manifest(plan_dir, "adep", {
         "uuid-a": {"summary": "Foundation", "status": "done", "dependencies": []},
@@ -449,7 +450,7 @@ def test_advance_pipeline_local_dispatch_runs_while_claude_review_gated(
     but local dispatch must still proceed (and not interrupt running local
     agents); only the Claude-backed review is deferred."""
     usage_state_path.write_text(json.dumps({"session_pct": 95, "week_pct": 10, "paused": True}))
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setenv("PIPELINE_BACKEND_DISPATCH", "local")
     monkeypatch.delenv("PIPELINE_BACKEND_REVIEW", raising=False)  # -> claude
     # Local backend reports healthy without hitting a real Ollama.
@@ -485,8 +486,8 @@ def test_advance_pipeline_local_dispatch_runs_while_claude_review_gated(
 
 def test_advance_pipeline_paused_still_processes_merges(plan_dir, usage_state_path, monkeypatch):
     usage_state_path.write_text(json.dumps({"session_pct": 95, "week_pct": 10, "paused": True}))
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     _write_manifest(plan_dir, "pausemerge", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
@@ -503,8 +504,8 @@ def test_advance_pipeline_merge_failure_retries_within_budget(plan_dir, monkeypa
     # A transient _merge_pr failure (e.g. gh hiccup) must not crash the tick or
     # burn the story: it stays pr_open with a bumped attempt counter so the next
     # tick retries, and the user is notified.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "mergeretry", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
@@ -526,8 +527,8 @@ def test_advance_pipeline_merge_failure_retries_within_budget(plan_dir, monkeypa
 def test_advance_pipeline_merge_failure_exhausts_budget(plan_dir, monkeypatch):
     # Once the attempt budget is spent, a persistently failing merge becomes a
     # hard failure that needs human intervention rather than retrying forever.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "MERGE_MAX_ATTEMPTS", 3)
     _write_manifest(plan_dir, "mergegiveup", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
@@ -550,8 +551,8 @@ def test_advance_pipeline_merge_failure_exhausts_budget(plan_dir, monkeypatch):
 def test_advance_pipeline_merge_success_clears_attempt_counter(plan_dir, monkeypatch):
     # A merge that finally succeeds after earlier failures must clear the
     # attempt counter so the story records a clean done.
-    monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
-    monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
+    monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     _write_manifest(plan_dir, "mergerecover", {
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x", "merge_attempts": 1},

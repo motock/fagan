@@ -23,7 +23,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from pipeline import server, triage
+from pipeline import config as _owner_config
+from pipeline import triage
 
 PLAN = "plan-a"
 STORY_KEY = "OA2-02"
@@ -136,8 +137,8 @@ def harness(monkeypatch, tmp_path):
     monkeypatch.setattr(triage, "_pytest_acceptance_fixtures", fake_lint)
 
     # ``_apply_ruling_for_mode`` reads the mode lazily via
-    # ``from .server import PIPELINE_AUTONOMY``.
-    monkeypatch.setattr(server, "PIPELINE_AUTONOMY", "full")
+    # ``pipeline.config.PIPELINE_AUTONOMY``.
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
 
     return SimpleNamespace(
         worktree=str(worktree),

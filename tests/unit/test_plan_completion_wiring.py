@@ -81,7 +81,7 @@ def test_notify_if_plan_completed_referenced_in_module_source(module):
 def test_mark_story_done_final_story_calls_notify_if_plan_completed(
     plan_dir, monkeypatch  # noqa: F811
 ):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     calls = []
     monkeypatch.setattr(
         ppc, "notify_if_plan_completed",
@@ -107,7 +107,7 @@ def test_mark_story_done_non_final_story_still_calls_notify(
     """The detector, not the call site, decides whether the plan is
     complete - so a non-final done transition must still invoke it, and the
     caller's return value must stay unchanged."""
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     calls = []
     monkeypatch.setattr(
         ppc, "notify_if_plan_completed",
@@ -130,7 +130,7 @@ def test_mark_story_done_survives_notify_raising(
 ):
     """Defence in depth: even if notify_if_plan_completed somehow raised, the
     mark-done path must not unwrap that into a broken caller result."""
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
 
     def _boom(plan_name, manifest):
         raise RuntimeError("boom")
@@ -204,14 +204,13 @@ def _stub_advance_merge_boundaries(monkeypatch):
         p, "_ci_rework_feedback",
         lambda gate_error, attempts: "ci rework feedback",
     )
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda worktree, ref: False,
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda worktree, ref: False,
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda worktree, key: None)
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan: None)
     monkeypatch.setattr(p, "_maybe_record_retro", lambda plan, manifest: None)
-    monkeypatch.setattr(p, "_mcp_restart_notice", lambda touched: "restart")
+    monkeypatch.setattr("pipeline.self_modification._mcp_restart_notice", lambda touched: "restart")
     monkeypatch.setattr(
         p, "_atomic_write_json",
         lambda path, data: Path(path).write_text(json.dumps(data, indent=2)),
@@ -263,9 +262,7 @@ def test_advance_merge_path_survives_notify_raising(
 # 3. pipeline/merge.py::_approve_merge_impl (human-triggered approve_merge)
 # ---------------------------------------------------------------------------
 def _stub_approve_merge_boundaries(monkeypatch):
-    monkeypatch.setattr(
-        p, "_rebase_onto_master",
-        lambda *a, **k: {"ok": True, "auto_resolved": False},
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda *a, **k: {"ok": True, "auto_resolved": False},
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(
@@ -277,8 +274,8 @@ def _stub_approve_merge_boundaries(monkeypatch):
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda *a, **k: {"state": "pass"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda *a, **k: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_mcp_self_source_touched", lambda *a, **k: [])
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda *a, **k: [])
     monkeypatch.setattr(p, "_maybe_record_retro", lambda plan, manifest: None)
 
 

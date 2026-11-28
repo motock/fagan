@@ -9,6 +9,7 @@ import pipeline.ci as _pipeline_ci
 from app import backend
 from pipeline import ci as pci
 from pipeline import pr as _pr_owner
+from pipeline import rebase as _owner_rebase
 from pipeline import server as p
 from pipeline.ci import context_from_manifest as _context
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -34,7 +35,7 @@ def test_rebase_onto_master_returns_not_ok_when_git_missing(monkeypatch, tmp_pat
 
     monkeypatch.setattr(p.subprocess, "run", _raise_run)
     monkeypatch.setattr(p, "REPO_ROOT", str(tmp_path))
-    rb = p._rebase_onto_master(str(wt), "agent/x")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/x")
     assert rb["ok"] is False
     assert rb["conflict"] is False
 
@@ -53,8 +54,7 @@ def test_advance_pipeline_push_failure_blocks_merge(plan_dir, monkeypatch, tmp_p
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": str(wt)},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt_, br: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt_, br: {"ok": True, "conflict": False, "error": ""})
 
     def _fake_run(argv, **_):
         class R:
@@ -87,8 +87,7 @@ def test_approve_merge_push_failure_returns_error(plan_dir, monkeypatch, tmp_pat
         "P1": {"summary": "approved", "status": "parked", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "medium", "worktree": str(wt)},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt_, br: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt_, br: {"ok": True, "conflict": False, "error": ""})
 
     def _fake_run(argv, **_):
         class R:
@@ -121,8 +120,7 @@ def test_advance_pipeline_rebase_conflict_retries_within_budget(plan_dir, monkey
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": False, "conflict": True,
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": False, "conflict": True,
                                         "error": "conflict in app.js"})
     merged_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged_calls.append(key))
@@ -148,8 +146,7 @@ def test_advance_pipeline_rebase_conflict_exhausts_budget(plan_dir, monkeypatch)
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x", "merge_attempts": 2},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": False, "conflict": True, "error": "boom"})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": False, "conflict": True, "error": "boom"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: None)
 
     result = p.advance_pipeline("rbgiveup")
@@ -171,8 +168,7 @@ def test_advance_pipeline_ci_fail_blocks_merge(plan_dir, monkeypatch):
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "fail", "error": "ruff"})
     merged_calls = []
@@ -202,8 +198,7 @@ def test_advance_pipeline_ci_fail_routes_to_rework_when_opted_in(plan_dir, monke
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "fail", "error": "test_clamp_boundary failed"})
     merged_calls = []
@@ -235,8 +230,7 @@ def test_advance_pipeline_ci_fail_rework_sets_ci_rework_flag(plan_dir, monkeypat
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "fail", "error": "test_x failed"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: None)
@@ -268,8 +262,7 @@ def test_advance_pipeline_ci_fail_rework_feedback_uses_wired_helper(plan_dir, mo
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "fail", "error": "test_clamp_boundary failed"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: None)
@@ -296,8 +289,7 @@ def test_advance_pipeline_ci_fail_stays_terminal_without_opt_in(plan_dir, monkey
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "fail", "error": "boom"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: None)
@@ -324,8 +316,7 @@ def test_advance_pipeline_ci_fail_rework_exhausted_falls_to_terminal_fail(plan_d
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x", "merge_attempts": 3},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "fail", "error": "still broken"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: None)
@@ -359,8 +350,7 @@ def test_advance_pipeline_ci_fail_rework_counter_survives_review_approve(plan_di
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "fail", "error": "test_x failed"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: None)
@@ -418,8 +408,7 @@ def test_advance_pipeline_transient_push_failure_not_routed_to_rework(plan_dir, 
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(Path, "is_dir", lambda self: True)
     monkeypatch.setattr(
         p.subprocess, "run",
@@ -451,8 +440,7 @@ def test_advance_pipeline_ci_pending_not_routed_to_rework(plan_dir, monkeypatch,
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "pending", "error": "timeout"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: None)
@@ -482,8 +470,7 @@ def test_advance_pipeline_cancelled_ci_not_routed_to_rework(plan_dir, monkeypatc
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x", "ci_rerun_attempted": True},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "cancelled", "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda br: True)
@@ -507,8 +494,7 @@ def test_advance_pipeline_ci_pending_blocks_merge(plan_dir, monkeypatch):
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "pending", "error": "timeout"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: None)
@@ -534,12 +520,11 @@ def test_advance_pipeline_rebase_and_ci_ok_merges(plan_dir, monkeypatch):
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x", "merge_attempts": 1},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.advance_pipeline("rbok")
 
@@ -570,8 +555,7 @@ def test_advance_pipeline_ci_gate_disabled_skips_ci(plan_dir, monkeypatch, seed_
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     # Pre-existing gap (fails the same way on unmodified master): the
     # merge-adjudication path resolves the default branch name via
     # _default_branch(), which shells out to `git symbolic-ref`. That call is
@@ -584,7 +568,7 @@ def test_advance_pipeline_ci_gate_disabled_skips_ci(plan_dir, monkeypatch, seed_
 
     monkeypatch.setattr(p.subprocess, "run", _boom_run)
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.advance_pipeline("cidisabled")
 
@@ -602,8 +586,7 @@ def test_advance_pipeline_cancelled_ci_triggers_one_rerun_then_merges(plan_dir, 
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     ci_calls = []
 
     def _fake_ci_status(br, **_):
@@ -616,7 +599,7 @@ def test_advance_pipeline_cancelled_ci_triggers_one_rerun_then_merges(plan_dir, 
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", _fake_ci_status)
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda br, **kw: rerun_calls.append(br) or True)
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.advance_pipeline("cicancel")
 
@@ -638,8 +621,7 @@ def test_advance_pipeline_cancelled_ci_second_time_does_not_rerun_again(plan_dir
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x", "ci_rerun_attempted": True},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "cancelled", "error": ""})
     rerun_calls = []
@@ -662,8 +644,7 @@ def test_approve_merge_cancelled_ci_triggers_one_rerun_then_merges(plan_dir, mon
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     ci_calls = []
 
     def _fake_ci_status(br, **_):
@@ -676,7 +657,7 @@ def test_approve_merge_cancelled_ci_triggers_one_rerun_then_merges(plan_dir, mon
     monkeypatch.setattr(_pipeline_ci, "_ci_status", _fake_ci_status)
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda br, **kw: rerun_calls.append(br) or True)
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.approve_merge("amcancel", "P1")
 

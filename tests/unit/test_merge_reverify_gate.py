@@ -156,7 +156,7 @@ def _install_seams(monkeypatch, *, detached=True, decision=None, ci_state="pass"
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", seams["build"])
     monkeypatch.setattr(p, "_notify_user", seams["notify"])
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
-    monkeypatch.setattr(p, "_mcp_self_source_touched", lambda *a, **k: [])
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda *a, **k: [])
     monkeypatch.setattr(p, "_maybe_record_retro", lambda *a, **k: None)
     if decision is not None:
         monkeypatch.setattr(p, "_merge_decision", lambda story: decision)

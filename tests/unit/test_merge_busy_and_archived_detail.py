@@ -55,7 +55,7 @@ def _parked_approved_story(plan_dir, name):
 def _stub_merge_seams(monkeypatch):
     # Stop at the first merge seam: the lock/wait behaviour is what is under test.
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
 
 class _FakeService:

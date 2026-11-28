@@ -188,7 +188,7 @@ def test_should_pass_just_merged_from_advance_merge(plan_dir, monkeypatch):  # n
 def test_should_pass_just_merged_from_mark_done_only_when_merged_outside_the_pipeline(
     plan_dir, monkeypatch, story_fields, expected  # noqa: F811
 ):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     calls = []
     monkeypatch.setattr(
         ppc, "notify_if_plan_completed",

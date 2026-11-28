@@ -448,12 +448,12 @@ def _install_approve_merge_seams(monkeypatch, head, pushed="deadbeefcafe99"):
     }
     monkeypatch.setattr(pa, "authorize", lambda *a, **k: None)
     monkeypatch.setattr(p, "_scoped_repo_root", lambda *a, **k: contextlib.nullcontext())
-    monkeypatch.setattr(p, "_rebase_onto_master", seams["rebase"])
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", seams["rebase"])
     monkeypatch.setattr(_pr_owner, "_merge_pr", seams["merge_pr"])
     monkeypatch.setattr(p, "_notify_user", seams["notify"])
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_mcp_self_source_touched", lambda *a, **k: [])
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda *a, **k: [])
     monkeypatch.setattr(merge, "_maybe_record_retro", lambda *a, **k: None)
     monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda *a, **k: {"state": "pass", "error": ""})
     monkeypatch.setattr(
@@ -598,7 +598,7 @@ def _install_scheduler_seams(monkeypatch, head):
     monkeypatch.setattr(_pr_owner, "_merge_pr", seams["merge_pr"])
     monkeypatch.setattr(p, "_notify_user", seams["notify"])
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
-    monkeypatch.setattr(p, "_mcp_self_source_touched", lambda *a, **k: [])
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda *a, **k: [])
     monkeypatch.setattr(p, "_maybe_record_retro", lambda *a, **k: None)
     monkeypatch.setattr(
         p, "_merge_gate_ci_status", lambda *a, **k: {"state": "pass", "error": ""}

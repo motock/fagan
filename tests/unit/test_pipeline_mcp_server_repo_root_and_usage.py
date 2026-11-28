@@ -14,6 +14,7 @@ from app import (
     role_registry,
 )
 from pipeline import pr as _pr_owner
+from pipeline import rebase as _owner_rebase
 from pipeline import server as p
 from pipeline import ticketing as pt
 from pipeline.ci import context_from_manifest as _context
@@ -161,7 +162,7 @@ def test_approve_merge_merges_a_parked_approved_story(plan_dir, monkeypatch):
     merged = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
     plane_calls = []
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: plane_calls.append(key))
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: plane_calls.append(key))
 
     result = p.approve_merge("am", "P1")
 
@@ -180,7 +181,7 @@ def test_approve_merge_merges_a_pr_open_approved_story(plan_dir, monkeypatch):
                "review_verdict": "APPROVE", "review_verdict_sha": "stub-head", "risk": "high", "worktree": "/x"},
     })
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.approve_merge("am2", "P1")
 
@@ -243,7 +244,7 @@ def test_approve_merge_uses_plan_repo_root(plan_dir, monkeypatch, tmp_path):
         return "merged"
 
     monkeypatch.setattr(_pr_owner, "_merge_pr", _fake_merge_pr)
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     p.approve_merge("am6", "P1")
 
@@ -556,7 +557,7 @@ def test_advance_pipeline_merge_success_clears_attempt_counter(plan_dir, monkeyp
                "risk": "low", "worktree": "/x", "merge_attempts": 1},
     })
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.advance_pipeline("mergerecover")
 
@@ -574,7 +575,7 @@ def test_rebase_onto_master_skips_when_worktree_missing(monkeypatch, tmp_path):
     # ok so the gate degrades to CI + the original conflict-at-merge check
     # rather than blocking forever on a path that doesn't exist.
     monkeypatch.setattr(p, "REPO_ROOT", str(tmp_path))
-    rb = p._rebase_onto_master(str(tmp_path / "does-not-exist"), "agent/x")
+    rb = _owner_rebase._rebase_onto_master(str(tmp_path / "does-not-exist"), "agent/x")
     assert rb["ok"] is True
     assert rb["conflict"] is False
 
@@ -595,7 +596,7 @@ def test_rebase_onto_master_reports_conflict(monkeypatch, tmp_path):
 
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
     monkeypatch.setattr(p, "REPO_ROOT", str(tmp_path))
-    rb = p._rebase_onto_master(str(wt), "agent/x")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/x")
     assert rb["ok"] is False
     assert rb["conflict"] is True
 
@@ -644,7 +645,7 @@ def test_rebase_onto_master_uses_default_branch_on_main_repo(tmp_path, monkeypat
     subprocess.run(["git", "commit", "-qm", "agent edit"], cwd=wt,
                    capture_output=True, text=True, check=True)
     monkeypatch.setattr(p, "REPO_ROOT", str(repo))
-    rb = p._rebase_onto_master(str(wt), "agent/x")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/x")
     assert rb["ok"] is True, f"rebase failed: {rb}"
     assert rb["conflict"] is False
 
@@ -708,7 +709,7 @@ def test_rebase_auto_resolves_additive_import_conflict(tmp_path, monkeypatch):
         tmp_path, {"shared.py": base}, {"shared.py": agent}, {"shared.py": master},
     )
     monkeypatch.setattr(p, "REPO_ROOT", str(repo))
-    rb = p._rebase_onto_master(str(wt), "agent/x")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/x")
     assert rb["ok"] is True, f"expected auto-resolved rebase, got {rb}"
     assert rb["conflict"] is False
     assert rb.get("auto_resolved") is True
@@ -727,7 +728,7 @@ def test_rebase_aborts_when_a_side_modifies_existing_line(tmp_path, monkeypatch)
         tmp_path, {"shared.py": base}, {"shared.py": agent}, {"shared.py": master},
     )
     monkeypatch.setattr(p, "REPO_ROOT", str(repo))
-    rb = p._rebase_onto_master(str(wt), "agent/x")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/x")
     assert rb["ok"] is False
     assert rb["conflict"] is True
     assert not rb.get("auto_resolved")
@@ -743,7 +744,7 @@ def test_rebase_aborts_on_non_import_conflicting_lines(tmp_path, monkeypatch):
         tmp_path, {"shared.py": base}, {"shared.py": agent}, {"shared.py": master},
     )
     monkeypatch.setattr(p, "REPO_ROOT", str(repo))
-    rb = p._rebase_onto_master(str(wt), "agent/x")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/x")
     assert rb["ok"] is False
     assert rb["conflict"] is True
     assert not rb.get("auto_resolved")
@@ -770,7 +771,7 @@ def test_rebase_aborts_all_or_nothing_across_multiple_files(tmp_path, monkeypatc
         tmp_path, {"a.py": base_a, "b.py": base_b}, agent, master,
     )
     monkeypatch.setattr(p, "REPO_ROOT", str(repo))
-    rb = p._rebase_onto_master(str(wt), "agent/x")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/x")
     assert rb["ok"] is False
     assert rb["conflict"] is True
     assert not rb.get("auto_resolved")
@@ -809,7 +810,7 @@ def test_rebase_no_conflict_has_no_auto_resolved_key(tmp_path, monkeypatch):
         {"b.py": "y = 1\ny2 = 2\n"},
     )
     monkeypatch.setattr(p, "REPO_ROOT", str(repo))
-    rb = p._rebase_onto_master(str(wt), "agent/x")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/x")
     assert rb["ok"] is True
     assert rb["conflict"] is False
     assert "auto_resolved" not in rb

@@ -48,7 +48,7 @@ def sqlite_store(tmp_path: Path, monkeypatch, repo_root: Path):
         def create_story(self, summary, description, epic_id, agent):
             return None
 
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _Provider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _Provider())
     store = SqliteStore(str(tmp_path / "records.db"))
     monkeypatch.setattr(p, "_store", store)
     try:

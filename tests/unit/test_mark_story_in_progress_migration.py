@@ -255,7 +255,7 @@ def plan_dir(tmp_path, monkeypatch):
 
 @pytest.fixture
 def _null_provider(monkeypatch):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
 
 
 def test_tool_delegates_to_service_and_sets_in_progress(plan_dir, _null_provider):
@@ -321,7 +321,7 @@ def test_monkeypatched_global_takes_effect_through_method(plan_dir, monkeypatch)
             calls.append((story_key, state, plan_name))
             return True
 
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _FakeProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _FakeProvider())
     (plan_dir / "patch.manifest.json").write_text(
         json.dumps({"stories": {"S1": {"status": "todo"}}})
     )
@@ -335,7 +335,7 @@ def test_monkeypatched_plan_dir_takes_effect_through_method(tmp_path, monkeypatc
     d = tmp_path / "altplans"
     d.mkdir()
     monkeypatch.setattr(p, "PLAN_DIR", d)
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     (d / "alt.manifest.json").write_text(
         json.dumps({"stories": {"S1": {"status": "todo"}}})
     )

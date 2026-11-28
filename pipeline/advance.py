@@ -155,10 +155,10 @@ _escalate_to_local_fallback_model = _ServerRef("_escalate_to_local_fallback_mode
 _escalation_label = _ServerRef("_escalation_label")
 _escalation_target = _ServerRef("_escalation_target")
 _LOCAL_BACKEND_NAMES = _ServerRef("_LOCAL_BACKEND_NAMES")
-_mark_plane_done = _ServerRef("_mark_plane_done")
+_mark_plane_done = _ModuleRef("pipeline.ticketing", "_mark_plane_done")
 _maybe_record_retro = _ServerRef("_maybe_record_retro")
-_mcp_restart_notice = _ServerRef("_mcp_restart_notice")
-_mcp_self_source_touched = _ServerRef("_mcp_self_source_touched")
+_mcp_restart_notice = _ModuleRef("pipeline.self_modification", "_mcp_restart_notice")
+_mcp_self_source_touched = _ModuleRef("pipeline.self_modification", "_mcp_self_source_touched")
 _merge_decision = _ServerRef("_merge_decision")
 def _degraded_ci_branch(key: str) -> str:
     """CI-poll branch for a story whose worktree cannot be probed.

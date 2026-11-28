@@ -176,10 +176,7 @@ def _disable_auto_escalation(monkeypatch):
 
 def _patch_merge_boundaries(monkeypatch):
     """Stub every external boundary approve_merge touches EXCEPT _notify_user."""
-    monkeypatch.setattr(
-        p,
-        "_rebase_onto_master",
-        lambda *a, **k: {"ok": True, "auto_resolved": True},
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda *a, **k: {"ok": True, "auto_resolved": True},
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(
@@ -191,8 +188,8 @@ def _patch_merge_boundaries(monkeypatch):
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda *a, **k: {"state": "pass"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda *a, **k: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_mcp_self_source_touched", lambda *a, **k: [])
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda *a, **k: [])
 
 
 def _patch_advance_boundaries(monkeypatch):
@@ -222,7 +219,7 @@ def _patch_advance_boundaries(monkeypatch):
     )
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda *a, **k: "merged", raising=False)
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda *a, **k: None, raising=False)
-    monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None, raising=False)
 
     def _park(story, *a, **k):
         return {"action": "park", "reason": "ci failing"}
@@ -413,10 +410,7 @@ def test_merge_shared_helper_event_carries_correlation_id(
 
     # merge.py's shared helper does ``from .server import ...`` at call time,
     # so the stubs must land on the live pipeline.server bindings.
-    monkeypatch.setattr(
-        p,
-        "_rebase_onto_master",
-        lambda *a, **k: {"ok": True, "auto_resolved": True},
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda *a, **k: {"ok": True, "auto_resolved": True},
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(p, "REPO_ROOT", plan_dir)

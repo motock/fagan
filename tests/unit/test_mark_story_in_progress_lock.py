@@ -60,7 +60,7 @@ def _null_provider(monkeypatch):
         def set_state(self, *args, **kwargs):
             return None
 
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
 
 
 def _write_manifest(plan_dir, plan_name, stories):
@@ -137,7 +137,7 @@ def test_locked_does_not_call_set_state(plan_dir, monkeypatch):
         def set_state(self, *args, **kwargs):
             calls.append((args, kwargs))
 
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _RecordingProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _RecordingProvider())
 
     result = PipelineService().mark_story_in_progress("p1", "S1")
 

@@ -136,7 +136,7 @@ class TestApproveMergePushesToScopedRepoNotDefaultRepoRoot:
         # pipeline server's own REPO_ROOT env var pointing at its own repo
         # while this plan's manifest names a different repo_root.
         monkeypatch.setattr(p, "REPO_ROOT", decoy_repo_root)
-        monkeypatch.setattr(p, "_rebase_onto_master", _fake_rebase_onto_master)
+        monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
         monkeypatch.setattr(p, "_default_branch", lambda: "master")
         monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
         # _scoped_repo_root runs FOR REAL here (not stubbed to a no-op) so
@@ -148,9 +148,9 @@ class TestApproveMergePushesToScopedRepoNotDefaultRepoRoot:
             lambda story, wt, key, settings=None: {"state": "pass"},
         )
         monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"})
-        monkeypatch.setattr(p, "_mcp_self_source_touched", lambda wt, base: "")
+        monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, base: "")
         monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-        monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
+        monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
         if hasattr(p, "_maybe_record_retro"):
             monkeypatch.setattr(p, "_maybe_record_retro", lambda *a, **k: None)
 

@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, cast
 from app import role_registry
 
 from . import bound_records, server_bindings, tenant_exec
+from . import ticketing as _ticketing
 from .actor import current_namespace
 
 # Import helpers for test detection and scoping.  These imports are used in
@@ -776,7 +777,7 @@ def _mark_story_done_impl(plan_name: str, story_key: str) -> dict[str, Any]:
                 "skipped": "locked",
                 "reason": "another dispatch/ingest/interrupt is in progress for this plan",
             }
-        server.get_ticket_provider().set_state(
+        _ticketing.get_ticket_provider().set_state(
             story_key, server.LogicalState.DONE, plan_name
         )
 

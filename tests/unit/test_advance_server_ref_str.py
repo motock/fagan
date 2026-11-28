@@ -130,10 +130,7 @@ def test_merge_gate_ci_fail_notice_renders_the_retry_cap(tmp_path, monkeypatch, 
             }
         )
     )
-    monkeypatch.setattr(
-        p,
-        "_rebase_onto_master",
-        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""},
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""},
     )
     monkeypatch.setattr(
         _pipeline_ci, "_ci_status_once", lambda br, **_: {"state": "fail", "error": "boom"}

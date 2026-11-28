@@ -89,8 +89,7 @@ def _patch_merge_boundaries(monkeypatch, ci_once, *, rebase_push=None):
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
-    monkeypatch.setattr(
-        p, "_mark_plane_done", lambda *a, **k: None,
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None,
     )
 
 
@@ -432,7 +431,7 @@ class TestRebaseAndPushHelperErrors:
         worktree exists, the push is treated as succeeding with a rev-parse of
         ``newheadsha``.
         """
-        monkeypatch.setattr(p, "_rebase_onto_master", lambda wt, br: rebase_result)
+        monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br: rebase_result)
 
         class _FakeProc:
             def __init__(self, returncode, stdout="", stderr=""):

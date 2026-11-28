@@ -67,7 +67,7 @@ _EXPECTED_MESSAGE = (
 # The unrelated third _notify_user call in _approve_merge_impl must not be
 # touched (story brief: "Do not touch any other call site ... in this file").
 _MCP_CALL = (
-    "_notify_user(ctx.plan_name, _mcp_restart_notice(outcome.mcp_touched))"
+    "_notify_user(ctx.plan_name, _self_mod._mcp_restart_notice(outcome.mcp_touched))"
 )
 
 
@@ -145,10 +145,7 @@ def _patch_helper_boundaries(
     they must land on the live ``pipeline.server`` bindings because
     merge.py does ``from .server import ...`` at call time.
     """
-    monkeypatch.setattr(
-        p,
-        "_rebase_onto_master",
-        lambda *a, **k: rebase_result
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda *a, **k: rebase_result
         if rebase_result is not None
         else {"ok": True, "auto_resolved": True},
     )
@@ -164,10 +161,7 @@ def _patch_helper_boundaries(
 def _patch_merge_boundaries(monkeypatch):
     """Stub every external boundary approve_merge touches EXCEPT
     _notify_user (mirrors test_w4l_lifecycle_correlation.py)."""
-    monkeypatch.setattr(
-        p,
-        "_rebase_onto_master",
-        lambda *a, **k: {"ok": True, "auto_resolved": True},
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda *a, **k: {"ok": True, "auto_resolved": True},
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(
@@ -179,8 +173,8 @@ def _patch_merge_boundaries(monkeypatch):
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda *a, **k: {"state": "pass"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda *a, **k: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_mcp_self_source_touched", lambda *a, **k: [])
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda *a, **k: [])
 
 
 def _write_manifest(plan_dir, story, *, story_key=KEY):

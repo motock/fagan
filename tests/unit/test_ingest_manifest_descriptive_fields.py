@@ -90,7 +90,7 @@ def manifest_plan_dir(tmp_path, monkeypatch):
 @pytest.fixture
 def provider(monkeypatch):
     prov = _RecordingProvider()
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: prov)
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: prov)
     monkeypatch.setattr(ingest_mod, "_notify_user", lambda *a, **k: None)
     monkeypatch.setenv("PIPELINE_BACKEND_DISPATCH", "claude")
     return prov
@@ -235,7 +235,7 @@ def test_authored_key_is_kept_when_the_provider_issues_no_id(
 ) -> None:
     """With no ticketing backend the manifest key IS the authored key; the
     authored key is still recorded as ``plan_key``."""
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullProvider())
     monkeypatch.setattr(ingest_mod, "_notify_user", lambda *a, **k: None)
     monkeypatch.setenv("PIPELINE_BACKEND_DISPATCH", "claude")
     repo = _repo(tmp_path)

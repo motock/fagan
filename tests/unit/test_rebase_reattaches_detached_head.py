@@ -14,6 +14,7 @@ import subprocess
 
 import pytest
 
+from pipeline import rebase as _owner_rebase
 from pipeline import server as p
 from pipeline.rebase import _ensure_on_branch
 
@@ -157,7 +158,7 @@ def test_rebase_reattaches_a_detached_worktree_so_the_branch_keeps_the_work(
     repo, wt = repo_and_worktree
     _use_repo(monkeypatch, repo)
     _detach_and_commit(wt)
-    result = p._rebase_onto_master(str(wt), "agent/s1")
+    result = _owner_rebase._rebase_onto_master(str(wt), "agent/s1")
     assert result["ok"] is True, result
     assert _attached_ref(wt) == "refs/heads/agent/s1"
     branch_files = _out("ls-tree", "-r", "--name-only", "agent/s1", cwd=wt).splitlines()
@@ -168,7 +169,7 @@ def test_rebase_reattaches_a_detached_worktree_so_the_branch_keeps_the_work(
 def test_rebase_of_an_attached_worktree_is_unchanged(repo_and_worktree, monkeypatch):
     repo, wt = repo_and_worktree
     _use_repo(monkeypatch, repo)
-    result = p._rebase_onto_master(str(wt), "agent/s1")
+    result = _owner_rebase._rebase_onto_master(str(wt), "agent/s1")
     assert result["ok"] is True, result
     assert _attached_ref(wt) == "refs/heads/agent/s1"
     assert "main_only.txt" in _out("ls-tree", "-r", "--name-only", "agent/s1", cwd=wt).splitlines()
@@ -182,7 +183,7 @@ def test_rebase_parks_as_a_conflict_when_reattaching_would_orphan_commits(
     _detach_and_commit(wt)
     _diverge_branch(repo)
     branch_tip = _out("rev-parse", "agent/s1", cwd=wt)
-    result = p._rebase_onto_master(str(wt), "agent/s1")
+    result = _owner_rebase._rebase_onto_master(str(wt), "agent/s1")
     assert result["ok"] is False
     assert result["conflict"] is True
     assert "detached" in result["error"]

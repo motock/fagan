@@ -44,6 +44,7 @@ from .dispatch_routing import (
 from .dispatch_spawn import spawn_agent
 from .dispatch_transcript_resume import apply_transcript_resume
 from .dispatch_worktree import _create_fresh_worktree, _refuse_if_remote_branch_taken  # noqa: F401
+from .module_ref import _ModuleRef
 from .rebase_conflict_feedback import conflict_handoff_notice, route_resumed_conflict  # noqa: F401
 from .role_routing_scope import layer_routing_for_plan  # noqa: F401
 from .service import _ServerRef
@@ -88,7 +89,7 @@ validate_acceptance_fixtures = _ServerRef("validate_acceptance_fixtures")
 _notify_user = _ServerRef("_notify_user")
 _count_in_progress_agents = _ServerRef("_count_in_progress_agents")
 _default_branch = _ServerRef("_default_branch")
-_rebase_onto_master = _ServerRef("_rebase_onto_master")
+_rebase_onto_master = _ModuleRef("pipeline.rebase", "_rebase_onto_master")
 _sync_branch_remote = _ServerRef("_sync_branch_remote")
 _rework_requires_new_tests = _ServerRef("_rework_requires_new_tests")
 _run_planner = _ServerRef("_run_planner")
@@ -98,7 +99,7 @@ _run_test_author_phase = _ServerRef("_run_test_author_phase")
 _test_files_added_on_branch = _ServerRef("_test_files_added_on_branch")
 _test_names_in_file = _ServerRef("_test_names_in_file")
 _validate_key = _ServerRef("_validate_key")
-get_ticket_provider = _ServerRef("get_ticket_provider")
+get_ticket_provider = _ModuleRef("pipeline.ticketing", "get_ticket_provider")
 
 
 # Bound on the baseline snapshot's test run. The snapshot runs synchronously

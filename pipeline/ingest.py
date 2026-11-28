@@ -54,6 +54,7 @@ from .ingest_manifest import (
     validate_story_descriptions,  # noqa: F401
 )
 from .ingest_plan_fields import _TEAM_RE, _team_error, _test_scope_error  # noqa: F401
+from .module_ref import _ModuleRef
 from .org_context_hook import merge_org_sources, plugin_org_sources
 from .ownership import resolve_ownership
 from .plan_approval import approval_enabled, on_ingest
@@ -70,7 +71,7 @@ from .store_records import UnreadableRecordError
 WORKTREE_ROOT = _ServerRef("WORKTREE_ROOT")
 _store = _ServerRef("_store")
 _validate_key = _ServerRef("_validate_key")
-get_ticket_provider = _ServerRef("get_ticket_provider")
+get_ticket_provider = _ModuleRef("pipeline.ticketing", "get_ticket_provider")
 _notify_user = _ServerRef("_notify_user")
 _INGEST_AUTHORED_STORY_FIELDS = _ServerRef("_INGEST_AUTHORED_STORY_FIELDS")
 _VALID_STORY_BACKENDS = _ServerRef("_VALID_STORY_BACKENDS")

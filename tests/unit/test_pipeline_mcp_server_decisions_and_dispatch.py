@@ -11,6 +11,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 from pipeline import server as p
+from pipeline import ticketing as _owner_ticketing
 from pipeline import ticketing as pt
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _clear_caches,
@@ -415,7 +416,7 @@ def test_mark_story_in_progress_without_plane_skips_patch(_plane_disabled, plan_
 # providers, and the documented Jira stub.
 def test_get_ticket_provider_auto_resolves_to_plane_when_configured(monkeypatch):
     monkeypatch.delenv("PIPELINE_TICKET_PROVIDER", raising=False)
-    provider = p.get_ticket_provider()
+    provider = _owner_ticketing.get_ticket_provider()
     assert isinstance(provider, p.PlaneTicketProvider)
     assert provider.enabled is True
 
@@ -424,14 +425,14 @@ def test_get_ticket_provider_auto_resolves_to_null_when_unconfigured(
     _plane_disabled, monkeypatch,
 ):
     monkeypatch.delenv("PIPELINE_TICKET_PROVIDER", raising=False)
-    provider = p.get_ticket_provider()
+    provider = _owner_ticketing.get_ticket_provider()
     assert isinstance(provider, p.NullTicketProvider)
     assert provider.enabled is False
 
 
 def test_get_ticket_provider_none_forces_null_even_when_plane_configured(monkeypatch):
     monkeypatch.setenv("PIPELINE_TICKET_PROVIDER", "none")
-    provider = p.get_ticket_provider()
+    provider = _owner_ticketing.get_ticket_provider()
     assert isinstance(provider, p.NullTicketProvider)
 
 
@@ -440,19 +441,19 @@ def test_get_ticket_provider_plane_forced_without_config_raises(
 ):
     monkeypatch.setenv("PIPELINE_TICKET_PROVIDER", "plane")
     with pytest.raises(ValueError, match="PLANE_"):
-        p.get_ticket_provider()
+        _owner_ticketing.get_ticket_provider()
 
 
 def test_get_ticket_provider_jira_returns_stub(monkeypatch):
     monkeypatch.setenv("PIPELINE_TICKET_PROVIDER", "jira")
-    provider = p.get_ticket_provider()
+    provider = _owner_ticketing.get_ticket_provider()
     assert isinstance(provider, p.JiraTicketProvider)
 
 
 def test_get_ticket_provider_rejects_unknown_value(monkeypatch):
     monkeypatch.setenv("PIPELINE_TICKET_PROVIDER", "bogus")
     with pytest.raises(ValueError, match="bogus"):
-        p.get_ticket_provider()
+        _owner_ticketing.get_ticket_provider()
 
 
 def test_null_ticket_provider_every_op_is_a_noop():
@@ -580,7 +581,7 @@ def test_mark_story_in_progress_routes_through_ticket_provider(plan_dir, monkeyp
             calls.append((story_key, state, plan_name))
             return True
 
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _FakeProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _FakeProvider())
     (plan_dir / "tpmip.manifest.json").write_text(json.dumps(
         {"stories": {"S1": {"status": "todo"}}}))
     result = p.mark_story_in_progress("tpmip", "S1")
@@ -596,7 +597,7 @@ def test_mark_story_done_routes_through_ticket_provider(plan_dir, monkeypatch):
             calls.append((story_key, state, plan_name))
             return True
 
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _FakeProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _FakeProvider())
     (plan_dir / "tpmd.manifest.json").write_text(json.dumps(
         {"stories": {"S1": {"status": "pr_open"}}}))
     result = p.mark_story_done("tpmd", "S1")
@@ -614,7 +615,7 @@ def test_mark_story_done_routes_through_ticket_provider(plan_dir, monkeypatch):
 # truthiness or `'plan_completed' in result` either way.
 
 def test_mark_story_done_signals_plan_completed_when_all_done(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     _write_manifest(plan_dir, "pc1", {
         "S1": {"status": "done"},
         "S2": {"status": "todo"},
@@ -628,7 +629,7 @@ def test_mark_story_done_signals_plan_completed_when_all_done(plan_dir, monkeypa
 
 
 def test_mark_story_done_omits_plan_completed_when_other_story_not_done(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     _write_manifest(plan_dir, "pc2", {
         "S1": {"status": "todo"},
         "S2": {"status": "in_progress"},
@@ -645,7 +646,7 @@ def test_mark_story_done_omits_plan_completed_when_other_story_not_done(plan_dir
 
 
 def test_mark_story_done_single_story_plan_completed(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     _write_manifest(plan_dir, "pc3", {
         "S1": {"status": "todo"},
     })
@@ -658,7 +659,7 @@ def test_mark_story_done_single_story_plan_completed(plan_dir, monkeypatch):
 
 
 def test_mark_story_done_parked_story_does_not_count_as_done(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     _write_manifest(plan_dir, "pc4", {
         "S1": {"status": "todo"},
         "S2": {"status": "parked", "parked_reason": "blocked"},
@@ -707,7 +708,7 @@ def _write_manifest_with_repo_root(plan_dir, plan_name, stories, repo_root):
 def test_mark_story_done_records_retro_pending_for_self_repo_plan(
     plan_dir, monkeypatch, retro_pending_path
 ):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     self_root = p.PIPELINE_SELF_REPO_ROOT
     _write_manifest_with_repo_root(plan_dir, "rp1", {
         "S1": {"status": "done"},
@@ -729,7 +730,7 @@ def test_mark_story_done_records_retro_pending_for_self_repo_plan(
 def test_mark_story_done_skips_retro_pending_for_non_self_repo_plan(
     plan_dir, monkeypatch, retro_pending_path
 ):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     _write_manifest_with_repo_root(plan_dir, "rp2", {
         "S1": {"status": "done"},
         "S2": {"status": "todo"},
@@ -744,7 +745,7 @@ def test_mark_story_done_skips_retro_pending_for_non_self_repo_plan(
 def test_mark_story_done_skips_retro_pending_when_repo_root_absent(
     plan_dir, monkeypatch, retro_pending_path
 ):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     # No repo_root key at all -> not a self-repo plan.
     _write_manifest(plan_dir, "rp2b", {
         "S1": {"status": "done"},
@@ -759,7 +760,7 @@ def test_mark_story_done_skips_retro_pending_when_repo_root_absent(
 def test_mark_story_done_retro_pending_is_idempotent(
     plan_dir, monkeypatch, retro_pending_path
 ):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     self_root = p.PIPELINE_SELF_REPO_ROOT
     # Pre-create PENDING.md with an existing line for this plan.
     retro_pending_path.parent.mkdir(parents=True, exist_ok=True)
@@ -782,7 +783,7 @@ def test_mark_story_done_retro_pending_is_idempotent(
 def test_mark_story_done_no_retro_pending_write_when_plan_not_yet_complete(
     plan_dir, monkeypatch, retro_pending_path
 ):
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullSetStateProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullSetStateProvider())
     self_root = p.PIPELINE_SELF_REPO_ROOT
     _write_manifest_with_repo_root(plan_dir, "rp4", {
         "S1": {"status": "todo"},

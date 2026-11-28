@@ -446,7 +446,7 @@ def _manual_merge_story(worktree: str) -> dict[str, Any]:
 @pytest.fixture
 def manual_merge_spies(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
     """Record every side effect the manual merge path could take."""
-    from pipeline import merge, server
+    from pipeline import merge
 
     calls: dict[str, list[Any]] = {"rebase": [], "merge_pr": [], "push": []}
     real_run = subprocess.run
@@ -464,7 +464,7 @@ def manual_merge_spies(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
             calls["push"].append(list(cmd))
         return real_run(cmd, *args, **kwargs)
 
-    monkeypatch.setattr(server, "_rebase_onto_master", _rebase)
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _rebase)
     monkeypatch.setattr(_pr_owner, "_merge_pr", _merge_pr)
     monkeypatch.setattr(merge.subprocess, "run", _spy_run)
     return calls

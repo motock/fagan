@@ -147,10 +147,10 @@ def gate_boundaries(monkeypatch):
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key, **kw: merged.append(key) or "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_rebase_onto_master", lambda wt, br: {"ok": True, "error": ""})
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br: {"ok": True, "error": ""})
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
-    monkeypatch.setattr(p, "_mcp_self_source_touched", lambda wt, base: "")
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, base: "")
     if hasattr(p, "_maybe_record_retro"):
         monkeypatch.setattr(p, "_maybe_record_retro", lambda *a, **k: None)
     return merged

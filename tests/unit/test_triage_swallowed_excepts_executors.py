@@ -120,19 +120,23 @@ def _apply(monkeypatch, server_module):
     return result, modes
 
 
-def test_apply_rewrite_falls_back_to_gated_when_autonomy_cannot_be_imported(monkeypatch):
+def test_apply_rewrite_records_the_configured_autonomy_mode(monkeypatch):
+    monkeypatch.setattr("pipeline.config.PIPELINE_AUTONOMY", "full")
+
     result, modes = _apply(monkeypatch, types.ModuleType("pipeline.server"))
 
-    assert modes == ["gated"]
+    assert modes == ["full"]
     assert result == "patch_acceptance"
 
 
-def test_apply_rewrite_propagates_unexpected_error_reading_autonomy(monkeypatch):
+def test_apply_rewrite_does_not_read_autonomy_from_the_server_module(monkeypatch):
+    monkeypatch.setattr("pipeline.config.PIPELINE_AUTONOMY", "dry-run")
     server = types.ModuleType("pipeline.server")
     server.__getattr__ = _boom
 
-    with pytest.raises(RuntimeError):
-        _apply(monkeypatch, server)
+    _, modes = _apply(monkeypatch, server)
+
+    assert modes == ["dry-run"]
 
 
 # --- triage_rebase ----------------------------------------------------------

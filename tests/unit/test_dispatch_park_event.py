@@ -219,8 +219,7 @@ def _dispatch_resumed(
     monkeypatch.setattr(p, "_default_branch", lambda: branch)
     monkeypatch.setattr(pt, "plane_request",
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no plane")))
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br: dict(rebase_result))
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br: dict(rebase_result))
 
     real_popen = backend.subprocess.Popen
 

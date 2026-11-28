@@ -161,14 +161,13 @@ def _merge_seams(monkeypatch, ci_state="pass"):
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(
-        p, "_rebase_onto_master", lambda wt, br: {"ok": True, "error": ""}
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br: {"ok": True, "error": ""}
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(p, "_scoped_repo_root", _null_scoped_root)
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance", lambda *a, **k: {"state": "pass"})
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda *a, **k: {"state": "pass"})
-    monkeypatch.setattr(p, "_mcp_self_source_touched", lambda *a, **k: "")
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda *a, **k: "")
     monkeypatch.setattr(merge, "record_audit", lambda *a, **k: None)
     # The gate force-pushes the story branch; ``Path("").is_dir()`` is the cwd,
     # so even the fixture's empty worktree reaches this call.
@@ -177,7 +176,7 @@ def _merge_seams(monkeypatch, ci_state="pass"):
         "run",
         lambda *a, **k: _Completed(returncode=0),
     )
-    monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
     if hasattr(p, "_maybe_record_retro"):
         monkeypatch.setattr(p, "_maybe_record_retro", lambda *a, **k: None)
 

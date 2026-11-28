@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 if TYPE_CHECKING:
     from .store import Store
-    from .ticketing import LogicalState, TicketProvider
+    from .ticketing import LogicalState
 
 
 class ServerBindings(Protocol):
@@ -33,7 +33,6 @@ class ServerBindings(Protocol):
     _store: Store
     _validate_key: Callable[[str], None]
     _notify_user: Callable[..., None]
-    get_ticket_provider: Callable[[], TicketProvider]
 
     # pipeline.story_status / pipeline.detached_grade (check_story_status path)
     DETACHED_GRADE_WATCHDOG_SECONDS: int

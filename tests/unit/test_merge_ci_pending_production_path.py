@@ -103,10 +103,9 @@ def _patch_merge_boundaries_production(monkeypatch, ci_state="pending"):
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
-    monkeypatch.setattr(
-        p, "_mark_plane_done", lambda *a, **k: None,
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None,
     )
-    monkeypatch.setattr(p, "_rebase_onto_master", lambda wt, br: {"ok": True, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br: {"ok": True, "error": ""})
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
 
     # Make the repo look CI-configured so an empty check-run list yields

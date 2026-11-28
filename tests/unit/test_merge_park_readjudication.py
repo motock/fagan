@@ -240,8 +240,7 @@ class _Harness:
         monkeypatch.setattr(
             _pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"}, raising=False
         )
-        monkeypatch.setattr(
-            server_mod, "_mcp_self_source_touched", lambda wt, base: "", raising=False
+        monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, base: "", raising=False
         )
         monkeypatch.setattr(
             server_mod, "_default_branch", lambda: "master", raising=False
@@ -250,8 +249,7 @@ class _Harness:
         monkeypatch.setattr(
             _pipeline_ci, "_ci_pending_expired", lambda since, settings=None: False, raising=False
         )
-        monkeypatch.setattr(
-            server_mod, "_mark_plane_done", lambda *a, **k: None, raising=False
+        monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None, raising=False
         )
         monkeypatch.setattr(
             server_mod, "_maybe_record_retro", lambda *a, **k: None, raising=False

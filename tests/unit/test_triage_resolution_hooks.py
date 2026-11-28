@@ -537,7 +537,7 @@ def merge_boundary(monkeypatch):
     """Mock git and the forge at the boundary, so the merge path runs for real."""
     monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
-    monkeypatch.setattr(p, "_rebase_onto_master", lambda wt, branch: {"ok": True})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, branch: {"ok": True})
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda *a, **k: {"state": "success", "error": ""})
@@ -546,9 +546,9 @@ def merge_boundary(monkeypatch):
         _pipeline_ci, "_reverify_acceptance", lambda story, wt, key, settings=None: {"state": "pass"}
     )
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"})
-    monkeypatch.setattr(p, "_mcp_self_source_touched", lambda wt, base: "")
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, base: "")
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
     monkeypatch.setattr(review_merge_binding, "branch_head_sha", lambda branch, **k: "head-sha")
     monkeypatch.setattr(
         review_merge_binding, "check_with_worktree", lambda story, head, wt: {"ok": True}

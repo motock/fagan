@@ -369,7 +369,7 @@ def test_lint_runs_before_any_plane_side_effect(
     ruff = _write_script(tmp_path / "fakebin" / "ruff", FAKE_RUFF_REPORTS_F841)
     _use_ruff(monkeypatch, ruff)
     provider = _RecordingProvider()
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: provider)
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: provider)
     _write_plan(
         plan_dir,
         "ordering",

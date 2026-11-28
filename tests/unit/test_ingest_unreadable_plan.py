@@ -41,7 +41,7 @@ class _RecordingProvider:
 @pytest.fixture
 def provider(monkeypatch):
     prov = _RecordingProvider()
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: prov)
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: prov)
     monkeypatch.setattr(ingest_mod, "_notify_user", lambda *a, **k: None)
     # Pin the dispatch provider to "claude" so the non-Claude preflight gate
     # never fires (it would consult the operator's real role registry).

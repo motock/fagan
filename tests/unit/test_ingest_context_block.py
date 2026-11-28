@@ -34,7 +34,7 @@ def plan_dir(tmp_path, monkeypatch):
         def create_story(self, summary, description, epic_id, agent):
             return None
 
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _Provider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _Provider())
     monkeypatch.setattr(ingest_mod, "_notify_user", lambda *a, **k: None)
     return d
 

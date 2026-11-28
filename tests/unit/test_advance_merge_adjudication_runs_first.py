@@ -156,16 +156,15 @@ def _stub_tick(monkeypatch, markers):
     monkeypatch.setattr(
         p, "_ci_rework_feedback", lambda gate_error, attempts: "ci rework feedback",
     )
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda worktree, ref: False,
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda worktree, ref: False,
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr(
         _pr_owner, "_merge_pr", lambda worktree, key: markers.append(("merge", key)),
     )
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan: None)
     monkeypatch.setattr(p, "_maybe_record_retro", lambda plan, manifest: None)
-    monkeypatch.setattr(p, "_mcp_restart_notice", lambda touched: "restart")
+    monkeypatch.setattr("pipeline.self_modification._mcp_restart_notice", lambda touched: "restart")
     monkeypatch.setattr(
         p, "_atomic_write_json",
         lambda path, data: Path(path).write_text(json.dumps(data, indent=2)),

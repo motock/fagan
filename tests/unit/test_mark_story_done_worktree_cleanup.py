@@ -110,7 +110,7 @@ def story_env(tmp_path, monkeypatch):
     plan_dir.mkdir()
     monkeypatch.setattr(p, "PLAN_DIR", plan_dir)
     monkeypatch.setattr(ppers, "PLAN_DIR", plan_dir)
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _NullProvider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _NullProvider())
 
     # WORKTREE_ROOT is read live from the server binding (via _ServerRef /
     # LiveRef) but may also be imported at module scope - patch every binding

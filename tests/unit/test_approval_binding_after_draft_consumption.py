@@ -73,7 +73,7 @@ def provider(monkeypatch):
             return None
 
     prov = _Provider()
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: prov)
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: prov)
     monkeypatch.setattr(ingest_mod, "_notify_user", lambda *a, **k: None)
     return prov
 

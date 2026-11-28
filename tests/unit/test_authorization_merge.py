@@ -168,11 +168,14 @@ def test_anonymous_merge_is_refused_without_running_git_or_ci(plan_dir, monkeypa
         raise AssertionError("merge helper ran")
 
     monkeypatch.setattr(pr_mod, "_merge_pr", _must_not_run)
+    for owner_target in (
+        "pipeline.rebase._rebase_onto_master",
+        "pipeline.ticketing._mark_plane_done",
+        "pipeline.self_modification._mcp_restart_notice",
+        "pipeline.self_modification._mcp_self_source_touched",
+    ):
+        monkeypatch.setattr(owner_target, _must_not_run)
     for name in (
-        "_rebase_onto_master",
-        "_mark_plane_done",
-        "_mcp_restart_notice",
-        "_mcp_self_source_touched",
         "_default_branch",
         "_scoped_repo_root",
         "_atomic_write_json",

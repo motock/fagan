@@ -137,8 +137,7 @@ def _resume_setup(plans, wts, monkeypatch, behind, rebase_result):
     (wt / ".git").write_text("gitdir: /fake\n")
 
     _stub_dispatch_externals(monkeypatch, behind=behind)
-    monkeypatch.setattr(
-        p, "_rebase_onto_master", lambda wt_arg, br: dict(rebase_result)
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt_arg, br: dict(rebase_result)
     )
     monkeypatch.setattr(p, "_sync_branch_remote", lambda *a, **k: {"ok": True})
     return wt

@@ -111,9 +111,7 @@ def _resume_rebase_harness(monkeypatch, plans, wts, behind,
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
-    monkeypatch.setattr(
-        p, "_rebase_onto_master",
-        lambda wt_arg, br: rebase_calls.append((wt_arg, br)) or rebase_result,
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt_arg, br: rebase_calls.append((wt_arg, br)) or rebase_result,
     )
     monkeypatch.setattr(backend.subprocess, "Popen", lambda cmd, **kw: _FakeProc(777))
     monkeypatch.setattr(pt, "plane_request",

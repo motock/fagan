@@ -128,9 +128,10 @@ def _bind_branch(ctx: MergeContext) -> tuple[str, dict[str, Any] | None]:
 
 
 def _rebase(ctx: MergeContext, branch: str) -> dict[str, Any] | None:
-    from .server import _default_branch, _notify_user, _rebase_onto_master
+    from . import rebase as _rebase
+    from .server import _default_branch, _notify_user
 
-    rb = _rebase_onto_master(ctx.story.get("worktree", ""), branch)
+    rb = _rebase._rebase_onto_master(ctx.story.get("worktree", ""), branch)
     if rb.get("auto_resolved"):
         # W4L-04: stamp the story's persisted correlation_id
         # (omitted entirely for older manifests - absent, not
@@ -232,12 +233,13 @@ def _reverify(ctx: MergeContext, settings: Any) -> dict[str, Any] | None:
 
 def _merge_pr_step(ctx: MergeContext) -> Any:
     from . import pr as _pr
-    from .server import _default_branch, _mcp_self_source_touched
+    from . import self_modification as _self_mod
+    from .server import _default_branch
 
     worktree = ctx.story.get("worktree", "")
     # _merge_pr removes the worktree and deletes the branch, so the
     # self-source diff must be taken BEFORE the merge, not after.
-    mcp_touched = _mcp_self_source_touched(worktree, f"origin/{_default_branch()}")
+    mcp_touched = _self_mod._mcp_self_source_touched(worktree, f"origin/{_default_branch()}")
     _pr._merge_pr(ctx.story.get("worktree", ""), ctx.story_key)
     return mcp_touched
 
@@ -320,7 +322,9 @@ def record_merged(ctx: MergeContext, outcome: GateOutcome) -> None:
 
 def finish_merge(ctx: MergeContext, outcome: GateOutcome) -> dict[str, Any]:
     """Post-lock steps: triage resolution, Plane close, MCP restart notice."""
-    from .server import _mark_plane_done, _mcp_restart_notice, _notify_user
+    from . import self_modification as _self_mod
+    from . import ticketing as _ticketing
+    from .server import _notify_user
 
     _home.record_resolution_if_ruled(
         ctx.plan_name,
@@ -329,7 +333,7 @@ def finish_merge(ctx: MergeContext, outcome: GateOutcome) -> dict[str, Any]:
         new_status="done",
         principal=_home.actor_id(),
     )
-    _mark_plane_done(ctx.story_key, ctx.plan_name)
+    _ticketing._mark_plane_done(ctx.story_key, ctx.plan_name)
     if outcome.mcp_touched:
-        _notify_user(ctx.plan_name, _mcp_restart_notice(outcome.mcp_touched))
+        _notify_user(ctx.plan_name, _self_mod._mcp_restart_notice(outcome.mcp_touched))
     return {"ok": True, "story_key": ctx.story_key, "status": "done"}

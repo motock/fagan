@@ -34,7 +34,7 @@ def notifications(tmp_path, monkeypatch):
         def create_story(self, summary, description, epic_id, agent):
             return None
 
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: _Provider())
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _Provider())
     events: list[dict] = []
 
     def _record(plan_name, message, **kwargs):

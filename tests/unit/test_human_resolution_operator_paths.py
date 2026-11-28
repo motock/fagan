@@ -266,10 +266,10 @@ def test_dispatch_of_an_unknown_plan_keeps_its_refusal(plan_dir, monkeypatch) ->
 
 
 def _approve_mocks(monkeypatch) -> None:
-    monkeypatch.setattr(p, "_rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda br, **_: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
 
 def _approvable_parked(**extra) -> dict:

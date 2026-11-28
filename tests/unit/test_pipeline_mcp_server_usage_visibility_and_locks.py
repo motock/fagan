@@ -115,8 +115,7 @@ def test_advance_pipeline_build_reverify_fail_blocks_merge(plan_dir, monkeypatch
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, **_: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
                         lambda story, wt, *a, **k: {"state": "pass", "error": ""})
@@ -141,14 +140,13 @@ def test_advance_pipeline_build_reverify_pass_merges(plan_dir, monkeypatch):
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, **_: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
                         lambda story, wt, *a, **k: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, **kw: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key, **kw: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.advance_pipeline("buildok")
 
@@ -164,8 +162,7 @@ def test_approve_merge_build_reverify_fail_returns_error(plan_dir, monkeypatch):
         "P1": {"summary": "approved", "status": "parked", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "medium", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, **_: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
                         lambda story, wt, *a, **k: {"state": "pass", "error": ""})
@@ -192,8 +189,7 @@ def test_advance_pipeline_acceptance_reverify_fail_blocks_merge(plan_dir, monkey
                "risk": "low", "worktree": "/x",
                "acceptance": [{"path": "test_acceptance.py", "source": "x"}]},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, **_: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
                         lambda story, wt, *a, **k: {"state": "fail", "error": "AttributeError"})
@@ -226,8 +222,7 @@ def test_advance_pipeline_full_suite_reverify_fail_blocks_merge(plan_dir, monkey
                # NO acceptance block - ordinary TDD story.
                },
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, **_: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
                         lambda story, wt, *a, **k: {"state": "fail", "error": "ModuleNotFoundError: shared"})
@@ -251,13 +246,12 @@ def test_advance_pipeline_acceptance_reverify_pass_merges(plan_dir, monkeypatch)
                "risk": "low", "worktree": "/x",
                "acceptance": [{"path": "test_acceptance.py", "source": "x"}]},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, **_: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
                         lambda story, wt, *a, **k: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.advance_pipeline("accok")
 
@@ -274,8 +268,7 @@ def test_approve_merge_acceptance_reverify_fail_returns_error(plan_dir, monkeypa
                "risk": "medium", "worktree": "/x",
                "acceptance": [{"path": "test_acceptance.py", "source": "x"}]},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, **_: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
                         lambda story, wt, *a, **k: {"state": "fail", "error": "AttributeError"})
@@ -296,8 +289,7 @@ def test_approve_merge_rebase_conflict_returns_error(plan_dir, monkeypatch):
         "P1": {"summary": "approved", "status": "parked", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "medium", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": False, "conflict": True, "error": "boom"})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": False, "conflict": True, "error": "boom"})
     merged_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged_calls.append(key))
 
@@ -314,8 +306,7 @@ def test_approve_merge_ci_fail_returns_error(plan_dir, monkeypatch):
         "P1": {"summary": "approved", "status": "parked", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "medium", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status",
                         lambda br, **_: {"state": "fail", "error": "ruff"})
     merged_calls = []

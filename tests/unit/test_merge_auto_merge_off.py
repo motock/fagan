@@ -256,7 +256,7 @@ def test_flag_off_does_not_block_human_approve_merge(monkeypatch, tmp_path):
         server_mod, "_scoped_repo_root", lambda plan_name: contextlib.nullcontext()
     )
     monkeypatch.setattr(server_mod, "_default_branch", lambda: "master")
-    monkeypatch.setattr(server_mod, "_rebase_onto_master", lambda wt, br: {"ok": True})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br: {"ok": True})
     monkeypatch.setattr(
         _pipeline_ci, "_ci_status", lambda branch, sha="", settings=None: {"state": "pass", "error": ""}
     )
@@ -265,16 +265,15 @@ def test_flag_off_does_not_block_human_approve_merge(monkeypatch, tmp_path):
         _pipeline_ci, "_reverify_acceptance", lambda story, wt, key, settings=None: {"state": "pass"}
     )
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"})
-    monkeypatch.setattr(
-        server_mod, "_mcp_self_source_touched", lambda wt, base: None
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, base: None
     )
     monkeypatch.setattr(
         _pr_owner, "_merge_pr", lambda wt, key: merged.append((wt, key))
     )
     monkeypatch.setattr(server_mod, "_atomic_write_json", lambda path, data: None)
-    monkeypatch.setattr(server_mod, "_mark_plane_done", lambda key, plan: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan: None)
     monkeypatch.setattr(server_mod, "_notify_user", lambda *a, **k: None)
-    monkeypatch.setattr(server_mod, "_mcp_restart_notice", lambda touched: "")
+    monkeypatch.setattr("pipeline.self_modification._mcp_restart_notice", lambda touched: "")
     monkeypatch.setattr(
         plan_completion_mod, "notify_if_plan_completed", lambda plan, man: None
     )

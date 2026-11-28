@@ -94,7 +94,7 @@ class _RecordingProvider:
 @pytest.fixture
 def provider(monkeypatch: pytest.MonkeyPatch) -> _RecordingProvider:
     prov = _RecordingProvider()
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: prov)
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: prov)
     monkeypatch.setattr(ingest_mod, "_notify_user", lambda *a, **k: None)
     monkeypatch.setenv("PIPELINE_BACKEND_DISPATCH", "claude")
     return prov

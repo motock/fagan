@@ -64,7 +64,7 @@ class RecordingProvider:
 @pytest.fixture
 def provider(monkeypatch):
     prov = RecordingProvider()
-    monkeypatch.setattr(p, "get_ticket_provider", lambda: prov)
+    monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: prov)
     return prov
 
 

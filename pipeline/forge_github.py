@@ -667,9 +667,10 @@ class GitHubForge(Forge):
         force-pushing stale history. No "already prepared" flag is kept for
         the same reason: state across calls would let call 2 skip the rebase.
         """
-        from .server import REPO_ROOT, _rebase_onto_master
+        from . import rebase as _rebase
+        from .server import REPO_ROOT
 
-        rb = _rebase_onto_master(worktree, branch)
+        rb = _rebase._rebase_onto_master(worktree, branch)
         auto_resolved = bool(rb.get("auto_resolved"))
         if not rb["ok"]:
             return {

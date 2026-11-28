@@ -335,9 +335,7 @@ def _resume_rebase_harness(monkeypatch, plan_dir, worktree_root, behind,
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
-    monkeypatch.setattr(
-        p, "_rebase_onto_master",
-        lambda wt_arg, br: rebase_calls.append((wt_arg, br)) or rebase_result,
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt_arg, br: rebase_calls.append((wt_arg, br)) or rebase_result,
     )
     monkeypatch.setattr(backend.subprocess, "Popen", lambda cmd, **kw: _FakeProc(777))
     monkeypatch.setattr(pt, "plane_request",
@@ -469,9 +467,7 @@ def test_resume_and_rebase_no_git_skipped(
         p.subprocess, "run",
         lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "", ""),
     )
-    monkeypatch.setattr(
-        p, "_rebase_onto_master",
-        lambda wt_arg, br: rebase_calls.append((wt_arg, br))
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt_arg, br: rebase_calls.append((wt_arg, br))
         or {"ok": True, "conflict": False, "error": "", "auto_resolved": False},
     )
     monkeypatch.setattr(backend.subprocess, "Popen", lambda cmd, **kw: _FakeProc(999))

@@ -193,7 +193,7 @@ class TestMergeGateResolvedAliasBranch:
         )
         recorded = _spy_on_git(monkeypatch)
         monkeypatch.setattr(p, "REPO_ROOT", repo)
-        monkeypatch.setattr(p, "_rebase_onto_master", _fake_rebase_onto_master)
+        monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
         monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
         monkeypatch.setattr(p, "_default_branch", lambda: "master")
 
@@ -251,7 +251,7 @@ class TestMergeGateResolvedAliasBranch:
         )
         recorded = _spy_on_git(monkeypatch)
         monkeypatch.setattr(p, "REPO_ROOT", repo)
-        monkeypatch.setattr(p, "_rebase_onto_master", _fake_rebase_onto_master)
+        monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
         monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
         monkeypatch.setattr(p, "_default_branch", lambda: "master")
 
@@ -324,16 +324,16 @@ class TestAdvanceMergeGateResolvedAliasBranch:
         )
         monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
         monkeypatch.setattr(p, "REPO_ROOT", repo)
-        monkeypatch.setattr(p, "_rebase_onto_master", _fake_rebase_onto_master)
+        monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
         monkeypatch.setattr(p, "_default_branch", lambda: "master")
-        monkeypatch.setattr(p, "_mcp_self_source_touched", lambda wt, base: "")
+        monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, base: "")
         monkeypatch.setattr(
             _pipeline_ci, "_reverify_acceptance",
             lambda story, wt, key, settings=None: {"state": "pass"},
         )
         monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"})
         monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-        monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
+        monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
         monkeypatch.setattr(
             p, "_notify_user",
             lambda *a, **k: notify_msgs.append(
@@ -408,7 +408,7 @@ class TestApproveMergeManualPathResolvedAliasBranch:
 
         monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
         monkeypatch.setattr(p, "REPO_ROOT", repo)
-        monkeypatch.setattr(p, "_rebase_onto_master", _fake_rebase_onto_master)
+        monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
         monkeypatch.setattr(p, "_default_branch", lambda: "master")
         monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
         monkeypatch.setattr(
@@ -422,9 +422,9 @@ class TestApproveMergeManualPathResolvedAliasBranch:
             lambda story, wt, key, settings=None: {"state": "pass"},
         )
         monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"})
-        monkeypatch.setattr(p, "_mcp_self_source_touched", lambda wt, base: "")
+        monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, base: "")
         monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-        monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
+        monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
         if hasattr(p, "_maybe_record_retro"):
             monkeypatch.setattr(p, "_maybe_record_retro", lambda *a, **k: None)
 

@@ -192,7 +192,7 @@ def test_merge_gate_counts_a_failed_fetch_as_a_merge_attempt_without_pushing(
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda *a, **k: pytest.fail("CI polled after failed fetch"))
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_mcp_self_source_touched", lambda wt, base: "")
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, base: "")
     story = {
         "summary": "ready to merge",
         "status": "pr_open",

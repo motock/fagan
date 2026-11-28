@@ -21,6 +21,7 @@ import pytest
 
 from pipeline import persistence as ppers
 from pipeline import pr as _pr_owner
+from pipeline import self_modification as sm
 from pipeline import server as p
 
 
@@ -87,10 +88,12 @@ def _reconnect_notices(notes):
 
 
 def test_server_module_reexports_self_modification_helpers():
-    # Prerequisite story (PR #214/#215) already re-exports both names on
-    # pipeline.server; this story must not remove or shadow them.
-    assert p._mcp_self_source_touched is not None
-    assert p._mcp_restart_notice is not None
+    # The helpers live on pipeline.self_modification; pipeline.server must not
+    # re-export them, so patches land on the owner.
+    assert sm._mcp_self_source_touched is not None
+    assert sm._mcp_restart_notice is not None
+    assert not hasattr(p, "_mcp_self_source_touched")
+    assert not hasattr(p, "_mcp_restart_notice")
 
 
 # ---------- Happy path: single-file detection ----------
@@ -100,13 +103,12 @@ def test_notifies_when_pipeline_server_py_was_merged(plan_dir, monkeypatch):
     _gate_autonomy(monkeypatch)
     _write_manifest(plan_dir, "apsrv", {"P1": _approved_story()})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     notes = []
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda worktree, base_ref: ["pipeline/server.py"]
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda worktree, base_ref: ["pipeline/server.py"]
     )
 
     result = p.advance_pipeline("apsrv")
@@ -123,15 +125,12 @@ def test_notifies_when_only_the_app_module_was_merged(plan_dir, monkeypatch):
     _gate_autonomy(monkeypatch)
     _write_manifest(plan_dir, "apapp", {"P1": _approved_story()})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     notes = []
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
-    monkeypatch.setattr(
-        p,
-        "_mcp_self_source_touched",
-        lambda worktree, base_ref: ["app/pipeline_mcp_server.py"],
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda worktree, base_ref: ["app/pipeline_mcp_server.py"],
     )
 
     result = p.advance_pipeline("apapp")
@@ -146,15 +145,12 @@ def test_both_files_touched_produce_exactly_one_notification(plan_dir, monkeypat
     _gate_autonomy(monkeypatch)
     _write_manifest(plan_dir, "apboth", {"P1": _approved_story()})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     notes = []
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
-    monkeypatch.setattr(
-        p,
-        "_mcp_self_source_touched",
-        lambda worktree, base_ref: ["pipeline/server.py", "app/pipeline_mcp_server.py"],
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda worktree, base_ref: ["pipeline/server.py", "app/pipeline_mcp_server.py"],
     )
 
     result = p.advance_pipeline("apboth")
@@ -175,12 +171,12 @@ def test_empty_detection_emits_no_reconnect_notice_and_notify_list_untouched(
     _gate_autonomy(monkeypatch)
     _write_manifest(plan_dir, "apnone", {"P1": _approved_story()})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     notes = []
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
-    monkeypatch.setattr(p, "_mcp_self_source_touched", lambda worktree, base_ref: [])
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda worktree, base_ref: [])
 
     result = p.advance_pipeline("apnone")
 
@@ -203,14 +199,14 @@ def test_detection_runs_before_merge_pr(plan_dir, monkeypatch):
     monkeypatch.setattr(
         _pr_owner, "_merge_pr", lambda wt, key: order.append("merge") or "merged"
     )
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
 
     def _detect(worktree, base_ref):
         order.append("detect")
         return ["pipeline/server.py"]
 
-    monkeypatch.setattr(p, "_mcp_self_source_touched", _detect)
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", _detect)
 
     result = p.advance_pipeline("aporder")
 
@@ -223,7 +219,7 @@ def test_detection_called_with_worktree_and_origin_default_branch(plan_dir, monk
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     _write_manifest(plan_dir, "apargs", {"P1": _approved_story(worktree="/some/worktree")})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
     calls = []
 
@@ -231,7 +227,7 @@ def test_detection_called_with_worktree_and_origin_default_branch(plan_dir, monk
         calls.append((worktree, base_ref))
         return []
 
-    monkeypatch.setattr(p, "_mcp_self_source_touched", _detect)
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", _detect)
 
     result = p.advance_pipeline("apargs")
 
@@ -262,15 +258,13 @@ def test_merge_pr_exception_suppresses_reconnect_notice_even_if_touched(
 
     monkeypatch.setattr(_pr_owner, "_merge_pr", _boom)
     mark_plane_calls = []
-    monkeypatch.setattr(
-        p, "_mark_plane_done", lambda key, plan=None: mark_plane_calls.append(key)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: mark_plane_calls.append(key)
     )
     notes = []
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda worktree, base_ref: ["pipeline/server.py"]
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda worktree, base_ref: ["pipeline/server.py"]
     )
 
     result = p.advance_pipeline("apfail")
@@ -296,7 +290,7 @@ def test_only_the_merged_story_with_touched_files_gets_notified(plan_dir, monkey
         },
     )
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     notes = []
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
@@ -305,7 +299,7 @@ def test_only_the_merged_story_with_touched_files_gets_notified(plan_dir, monkey
     def _detect(worktree, base_ref):
         return ["pipeline/server.py"] if worktree == "/x1" else []
 
-    monkeypatch.setattr(p, "_mcp_self_source_touched", _detect)
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", _detect)
 
     result = p.advance_pipeline("apmulti")
 
@@ -322,10 +316,9 @@ def test_notified_story_key_recorded_in_summary_notify(plan_dir, monkeypatch):
     _gate_autonomy(monkeypatch)
     _write_manifest(plan_dir, "apsummary", {"P1": _approved_story()})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda worktree, base_ref: ["pipeline/server.py"]
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda worktree, base_ref: ["pipeline/server.py"]
     )
 
     result = p.advance_pipeline("apsummary")

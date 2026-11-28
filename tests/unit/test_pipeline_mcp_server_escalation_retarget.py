@@ -521,7 +521,7 @@ def test_approve_merge_returns_retriable_busy_when_lock_held(plan_dir, monkeypat
     })
     merged = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     lock_path = plan_dir / "ambusy.lock"
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR)
@@ -553,8 +553,7 @@ def test_approve_merge_rereads_manifest_inside_lock(plan_dir, monkeypatch):
     })
 
     seen_worktrees = []
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, sha, settings=None: {"state": "pass"})
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
                         lambda story, wt, *a, **k: {"state": "pass"})
@@ -564,7 +563,7 @@ def test_approve_merge_rereads_manifest_inside_lock(plan_dir, monkeypatch):
         seen_worktrees.append(wt)
         return "merged"
     monkeypatch.setattr(_pr_owner, "_merge_pr", _capture_merge)
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     # Mutate the on-disk manifest to a fresh worktree path BEFORE calling
     # approve_merge. If approve_merge uses a pre-lock stale copy, it will
@@ -591,7 +590,7 @@ def test_approve_merge_revalidates_status_inside_lock(plan_dir, monkeypatch):
     })
     merged = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     # Simulate the on-disk state changing to 'done' before approve_merge
     # acquires the lock (the pre-lock read sees 'parked', but the in-lock
@@ -616,7 +615,7 @@ def test_approve_merge_revalidates_review_verdict_inside_lock(plan_dir, monkeypa
     })
     merged = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     # On-disk verdict changed to REQUEST_CHANGES before the lock was acquired.
     _write_manifest(plan_dir, "amverdict", {
@@ -658,7 +657,7 @@ def test_approve_merge_clears_parked_reason_on_done(plan_dir, monkeypatch):
                "risk": "medium", "worktree": "/x", "parked_reason": "high risk held for human review"},
     })
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.approve_merge("amclear", "P1")
 
@@ -679,14 +678,13 @@ def test_scheduler_merge_clears_parked_reason_on_done(plan_dir, monkeypatch):
     monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "full")
     monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_rebase_onto_master",
-                        lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, sha, settings=None: {"state": "pass"})
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
                         lambda story, wt, *a, **k: {"state": "pass"})
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     p.advance_pipeline("smclear")
 

@@ -128,7 +128,6 @@ _load_policy = _ServerRef("_load_policy")
 _parse_ruling = _ServerRef("_parse_ruling")
 _invoke_overlord = _ServerRef("_invoke_overlord")
 _plan_role_config = _ServerRef("_plan_role_config")
-get_ticket_provider = _ServerRef("get_ticket_provider")
 LogicalState = _ServerRef("LogicalState")
 _checkpoint_impl = _ServerRef("_checkpoint_impl")
 _terminate_and_checkpoint = _ServerRef("_terminate_and_checkpoint")
@@ -616,7 +615,9 @@ class PipelineService(PlanApprovalMixin, plan_export.PlanExportMixin):
                     "skipped": "locked",
                     "reason": "another dispatch/ingest/interrupt is in progress for this plan",
                 }
-            get_ticket_provider().set_state(story_key, LogicalState.IN_PROGRESS, plan_name)
+            from . import ticketing as _ticketing
+
+            _ticketing.get_ticket_provider().set_state(story_key, LogicalState.IN_PROGRESS, plan_name)
 
             manifest = _store.get_manifest(plan_name)
             if story_key not in manifest["stories"]:

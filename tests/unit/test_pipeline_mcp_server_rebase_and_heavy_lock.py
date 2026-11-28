@@ -8,6 +8,7 @@ import subprocess
 import pytest
 
 from pipeline import git_ops
+from pipeline import rebase as _owner_rebase
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _STEP_CAP_MARKER_LOCAL,
@@ -645,7 +646,7 @@ def test_rebase_commits_dirty_worktree_before_rebasing(
     monkeypatch.setattr(p.subprocess, "run", _spy_run)
     _patch_rebase_env(monkeypatch, repo)
 
-    rb = p._rebase_onto_master(str(wt), "agent/s1")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/s1")
 
     assert rb["ok"] is True, rb
     # The checkpoint runs first, before any git subprocess the rebase issues.
@@ -676,7 +677,7 @@ def test_rebase_calls_commit_wip_even_when_worktree_is_clean(
     monkeypatch.setattr(git_ops, "_commit_wip", _spy_commit_wip)
     _patch_rebase_env(monkeypatch, repo)
 
-    rb = p._rebase_onto_master(str(wt), "agent/s1")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/s1")
 
     assert calls == [("merge-gate", "pre-rebase-checkpoint")]
     assert rb == {"ok": True, "conflict": False, "error": ""}
@@ -709,7 +710,7 @@ def test_rebase_survives_commit_wip_failure_and_still_attempts_rebase(
     monkeypatch.setattr(p.subprocess, "run", _spy_run)
     _patch_rebase_env(monkeypatch, repo)
 
-    rb = p._rebase_onto_master(str(wt), "agent/s1")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/s1")
 
     assert "rebase" in ran  # the rebase was still attempted
     assert rb["ok"] is False
@@ -733,7 +734,7 @@ def test_rebase_survives_non_oserror_commit_wip_failure(
     monkeypatch.setattr(git_ops, "_commit_wip", _raise_commit_wip)
     _patch_rebase_env(monkeypatch, repo)
 
-    rb = p._rebase_onto_master(str(wt), "agent/s1")
+    rb = _owner_rebase._rebase_onto_master(str(wt), "agent/s1")
 
     assert rb == {"ok": True, "conflict": False, "error": ""}
 

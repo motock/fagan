@@ -61,7 +61,7 @@ def _approved_parked_story(worktree="/x"):
 # Re-export contract: server call sites use bare names, so the helpers must
 # be the *same objects* the self_modification module defines, reachable as
 # module-level attributes of pipeline.server (this is what lets
-# monkeypatch.setattr(p, "_mcp_self_source_touched", ...) land on the name
+# monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", ...) land on the name
 # the call site actually reads).
 # ---------------------------------------------------------------------------
 
@@ -71,11 +71,11 @@ def test_mcp_self_source_files_reexported_on_server():
 
 
 def test_mcp_self_source_touched_reexported_on_server():
-    assert p._mcp_self_source_touched is sm._mcp_self_source_touched
+    assert not hasattr(p, "_mcp_self_source_touched")
 
 
 def test_mcp_restart_notice_reexported_on_server():
-    assert p._mcp_restart_notice is sm._mcp_restart_notice
+    assert not hasattr(p, "_mcp_restart_notice")
 
 
 # ---------------------------------------------------------------------------
@@ -94,10 +94,10 @@ def test_detection_is_called_with_worktree_and_default_branch_base_ref(
         calls.append((worktree, base_ref))
         return []
 
-    monkeypatch.setattr(p, "_mcp_self_source_touched", _detect)
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", _detect)
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
 
     result = p.approve_merge("amargs", "P1")
@@ -120,8 +120,7 @@ def test_detection_not_invoked_when_review_verdict_is_not_approve(
     story["review_verdict"] = "REQUEST_CHANGES"
     _write_manifest(plan_dir, "amrej", story)
     calls = []
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
     )
     merge_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merge_calls.append(key))
@@ -142,8 +141,7 @@ def test_detection_not_invoked_when_story_status_not_mergeable(
     plan_name = f"amstat{status}"
     _write_manifest(plan_dir, plan_name, story)
     calls = []
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
     )
 
     result = p.approve_merge(plan_name, "P1")
@@ -155,8 +153,7 @@ def test_detection_not_invoked_when_story_status_not_mergeable(
 def test_detection_not_invoked_when_ci_check_fails(plan_dir, monkeypatch):
     _write_manifest(plan_dir, "amci", _approved_parked_story())
     calls = []
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
     )
     monkeypatch.setattr(
         _pipeline_ci, "_ci_status", lambda branch, sha="", settings=None: {"state": "fail", "error": "red"}
@@ -175,8 +172,7 @@ def test_detection_not_invoked_when_ci_check_fails(plan_dir, monkeypatch):
 def test_detection_not_invoked_when_acceptance_reverify_fails(plan_dir, monkeypatch):
     _write_manifest(plan_dir, "amacc", _approved_parked_story())
     calls = []
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
     )
     monkeypatch.setattr(
         _pipeline_ci, "_ci_status", lambda branch, sha="", settings=None: {"state": "pass", "error": ""}
@@ -200,8 +196,7 @@ def test_detection_not_invoked_when_acceptance_reverify_fails(plan_dir, monkeypa
 def test_detection_not_invoked_when_build_reverify_fails(plan_dir, monkeypatch):
     _write_manifest(plan_dir, "ambuild", _approved_parked_story())
     calls = []
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
     )
     monkeypatch.setattr(
         _pipeline_ci, "_ci_status", lambda branch, sha="", settings=None: {"state": "pass", "error": ""}
@@ -238,7 +233,7 @@ def test_no_reconnect_notice_when_worktree_missing_uses_real_detection(
     _write_manifest(plan_dir, "amreal", _approved_parked_story(worktree="/x"))
     notes = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
@@ -258,8 +253,7 @@ def test_notify_user_called_after_mark_plane_done(plan_dir, monkeypatch):
     _write_manifest(plan_dir, "amorder2", _approved_parked_story())
     order = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(
-        p, "_mark_plane_done", lambda key, plan=None: order.append("mark_done")
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: order.append("mark_done")
     )
 
     def _notify(plan, msg, **kwargs):
@@ -267,8 +261,7 @@ def test_notify_user_called_after_mark_plane_done(plan_dir, monkeypatch):
             order.append("notify")
 
     monkeypatch.setattr(p, "_notify_user", _notify)
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda wt, br: ["pipeline/server.py"]
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: ["pipeline/server.py"]
     )
 
     result = p.approve_merge("amorder2", "P1")
@@ -281,12 +274,11 @@ def test_reconnect_notice_text_matches_helper_output(plan_dir, monkeypatch):
     _write_manifest(plan_dir, "amtext", _approved_parked_story())
     notes = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
-    monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
-    monkeypatch.setattr(
-        p, "_mcp_self_source_touched", lambda wt, br: ["pipeline/server.py"]
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: ["pipeline/server.py"]
     )
 
     result = p.approve_merge("amtext", "P1")
@@ -294,4 +286,4 @@ def test_reconnect_notice_text_matches_helper_output(plan_dir, monkeypatch):
     assert result["ok"] is True, result
     hits = [n for n in notes if "/mcp reconnect" in n]
     assert len(hits) == 1, notes
-    assert hits[0] == p._mcp_restart_notice(["pipeline/server.py"])
+    assert hits[0] == sm._mcp_restart_notice(["pipeline/server.py"])

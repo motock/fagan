@@ -311,7 +311,6 @@ from .pr import (
 # Rebase + conflict auto-resolution. _rebase_onto_master reads REPO_ROOT /
 # _default_branch via lazy imports from the server (circular-avoidance).
 from .rebase import (  # noqa: F401
-    _rebase_onto_master,
     _sync_branch_remote,
     _try_auto_resolve_conflict,
 )
@@ -336,8 +335,6 @@ from .review import (
 # its own source, so a merge that changes it needs an explicit operator notice.
 from .self_modification import (  # noqa: F401
     MCP_SELF_SOURCE_FILES,
-    _mcp_restart_notice,
-    _mcp_self_source_touched,
 )
 from .store import FileStore, Store, _TransactionLock, build_store  # noqa: F401
 from .story_fields import merge_into_fresh_manifest  # noqa: F401
@@ -370,12 +367,10 @@ from .ticketing import (  # noqa: F401
     _get_or_create_label,
     _get_state,
     _label_cache,
-    _mark_plane_done,
     _plane_enabled,
     _plane_set_state,
     _resolve_issue_uuid,
     _state_cache,
-    get_ticket_provider,
     plane_request,
 )
 from .triage import run_triage_sweep

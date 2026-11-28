@@ -110,8 +110,7 @@ def _patch_merge_boundaries(monkeypatch, ci_once, *, rebase_push=None):
     )
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
-    monkeypatch.setattr(
-        p, "_mark_plane_done", lambda *a, **k: None,
+    monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None,
     )
 
 

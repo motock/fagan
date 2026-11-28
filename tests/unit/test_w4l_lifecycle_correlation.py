@@ -418,7 +418,7 @@ def test_merge_shared_helper_event_carries_correlation_id(
     # Route the helper's _notify_user to the REAL persistence writer so the
     # JSONL record is produced (merge.py resolves _notify_user through
     # pipeline.server, which the other fixtures leave patched to a recorder).
-    monkeypatch.setattr(p, "_notify_user", ppers._notify_user)
+    monkeypatch.setattr(ppers, "_notify_user", ppers._notify_user)
 
     error, _sha = p._rebase_and_push_for_merge(
         PLAN, KEY, "agent/s1", "/nonexistent-worktree"

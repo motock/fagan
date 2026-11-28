@@ -83,11 +83,11 @@ def _rebase_and_push_for_merge(plan_name, key, branch, worktree) -> tuple[str, s
     of ``pipeline.forge.get_forge``) made after import is still observed.
     """
     from .forge import get_forge
+    from .persistence import _notify_user
     from .pr import _resolve_story_branch
     from .server import (
         REPO_ROOT,
         _default_branch,
-        _notify_user,
         _store,
     )
 

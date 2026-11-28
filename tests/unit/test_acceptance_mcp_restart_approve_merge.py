@@ -52,7 +52,7 @@ def _run(plan_dir, monkeypatch, touched, plan_name):
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        ppers, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda worktree, base_ref: list(touched)
     )
@@ -107,7 +107,7 @@ def test_detection_runs_before_merge_pr_destroys_the_worktree(plan_dir, monkeypa
         _pr_owner, "_merge_pr", lambda wt, key: order.append("merge") or "merged"
     )
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
-    monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda plan, msg, **kwargs: None)
 
     def _detect(worktree, base_ref):
         order.append("detect")

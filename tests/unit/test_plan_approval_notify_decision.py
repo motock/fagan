@@ -8,8 +8,8 @@ plan, missing plan or digest mismatch -- because a notice for an unrecorded
 decision would announce a transition that never happened.
 
 The notice is worded and delivered by ``pipeline.plan_approval_notice``;
-these tests record what reaches ``pipeline.server._notify_user`` (the
-delivery seam ``_ServerRef`` resolves at call time) rather than grading the
+these tests record what reaches ``pipeline.persistence._notify_user`` (the
+delivery seam ``_ModuleRef`` resolves at call time) rather than grading the
 sentence, which ``tests/unit/test_plan_approval_notice.py`` already pins.
 The change-request ``reason`` is reviewer text and must never leave the
 manifest: it is delivered over channels the operator does not control.
@@ -98,7 +98,7 @@ def notices(monkeypatch):
     def _stub(plan_name, message, **kwargs):
         recorded.append({"plan_name": plan_name, "message": message, **kwargs})
 
-    monkeypatch.setattr(server, "_notify_user", _stub)
+    monkeypatch.setattr(persistence, "_notify_user", _stub)
     return recorded
 
 
@@ -145,7 +145,8 @@ def test_authorization_refusal_emits_nothing(plan, enabled, notices, monkeypatch
         result = PipelineService().approve_plan("p")
 
     assert result["ok"] is False
-    assert notices == []
+    # The refusal's own audit notice is the only delivery; no plan_approved.
+    assert [notice["event"] for notice in notices] == ["authorization_denied"]
 
 
 def test_gate_disabled_emits_nothing(plan, notices, monkeypatch):

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from app import role_registry
 
-from . import bound_records, server_bindings, tenant_exec
+from . import bound_records, persistence, server_bindings, tenant_exec
 from . import ticketing as _ticketing
 from .actor import current_namespace
 
@@ -717,9 +717,10 @@ def _get_effective_config_impl(
 # ``_mark_story_done_impl`` and the story-field allowlists were moved here from
 # ``pipeline/server.py`` (behavior-preserving refactor). The functions below read
 # server-owned names (``_store``, ``_validate_key``, ``get_ticket_provider``,
-# ``LogicalState``, ``PIPELINE_SELF_REPO_ROOT``, ``RETRO_PENDING_PATH``,
-# ``_notify_user``) through ``server_bindings.server()``
+# ``LogicalState``, ``PIPELINE_SELF_REPO_ROOT``, ``RETRO_PENDING_PATH``)
+# through ``server_bindings.server()``
 # at call time, so tests that monkeypatch them on ``pipeline.server`` take effect.
+# ``_notify_user`` is read from ``pipeline.persistence`` at call time.
 # ``_record_retro_pending`` is a module-level call in this module; patch it on
 # ``pipeline.ci``.
 
@@ -746,7 +747,7 @@ def _record_retro_pending(plan_name: str, story_count: int) -> None:
         f.write(f"- {plan_name} — completed {date}, {story_count} {noun}\n")
     after = before + 1
     if before < _RETRO_BACKLOG_NOTIFY_AT <= after:
-        server._notify_user(
+        persistence._notify_user(
             plan_name,
             f"retro backlog is {after} plans (threshold {_RETRO_BACKLOG_NOTIFY_AT}) — "
             "drain retros/PENDING.md",
@@ -796,7 +797,7 @@ def _mark_story_done_impl(plan_name: str, story_key: str) -> dict[str, Any]:
         # not yet done was merged outside the pipeline: record the merge
         # before the completion report below reads the sidecar.
         if merged_outside_pipeline:
-            server._notify_user(
+            persistence._notify_user(
                 plan_name,
                 f"{story_key} merged (closed via mark_story_done)",
                 event="story_merged",

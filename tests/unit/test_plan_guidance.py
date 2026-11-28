@@ -108,7 +108,7 @@ def notices(monkeypatch):
         records.append({"plan": plan_name, "message": message, "event": event,
                         "dedup_key": dedup_key})
 
-    monkeypatch.setattr(server, "_notify_user", recorder)
+    monkeypatch.setattr(persistence, "_notify_user", recorder)
     return records
 
 

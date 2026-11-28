@@ -37,6 +37,7 @@ import pipeline.ci as _pipeline_ci
 import pipeline.server  # noqa: F401 - pre-existing import cycle, import first
 from pipeline import advance_merge, merge_reverify
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 
 PLAN = "go"
@@ -155,7 +156,7 @@ def _install_seams(monkeypatch, *, detached=True, decision=None, ci_state="pass"
     )
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance", seams["acceptance"])
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", seams["build"])
-    monkeypatch.setattr(p, "_notify_user", seams["notify"])
+    monkeypatch.setattr(_persistence_owner, "_notify_user", seams["notify"])
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda *a, **k: [])
     monkeypatch.setattr(p, "_maybe_record_retro", lambda *a, **k: None)

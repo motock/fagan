@@ -27,6 +27,7 @@ import pipeline.advance as adv
 import pipeline.advance_merge as adv_merge
 import pipeline.ci as _pipeline_ci
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -122,7 +123,7 @@ def _stub_tick(monkeypatch, seed_merge_gate):
     monkeypatch.setattr(
         p, "check_story_status", lambda plan, key: {"status": "running"},
     )
-    monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kw: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda plan, msg, **kw: None)
     monkeypatch.setattr(p, "dispatch_story", lambda plan, key: None)
     monkeypatch.setattr(p, "review_story", lambda plan, key: None)
     monkeypatch.setattr(

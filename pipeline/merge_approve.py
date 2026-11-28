@@ -129,7 +129,8 @@ def _bind_branch(ctx: MergeContext) -> tuple[str, dict[str, Any] | None]:
 
 def _rebase(ctx: MergeContext, branch: str) -> dict[str, Any] | None:
     from . import rebase as _rebase
-    from .server import _default_branch, _notify_user
+    from .persistence import _notify_user
+    from .server import _default_branch
 
     rb = _rebase._rebase_onto_master(ctx.story.get("worktree", ""), branch)
     if rb.get("auto_resolved"):
@@ -278,8 +279,9 @@ def run_merge_gate(
 
 def record_merged(ctx: MergeContext, outcome: GateOutcome) -> None:
     """Final write and notifications, run INSIDE the plan lock."""
+    from .persistence import _notify_user
     from .plan_completion import notify_if_plan_completed
-    from .server import _notify_user, _store
+    from .server import _store
 
     plan_name, story_key, story = ctx.plan_name, ctx.story_key, ctx.story
     # Final write INSIDE the lock, using the manifest re-read inside the
@@ -324,7 +326,7 @@ def finish_merge(ctx: MergeContext, outcome: GateOutcome) -> dict[str, Any]:
     """Post-lock steps: triage resolution, Plane close, MCP restart notice."""
     from . import self_modification as _self_mod
     from . import ticketing as _ticketing
-    from .server import _notify_user
+    from .persistence import _notify_user
 
     _home.record_resolution_if_ruled(
         ctx.plan_name,

@@ -38,6 +38,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
+from pipeline import persistence as _persistence_owner
 from pipeline.store_records import InvalidRecordKeyError, validate_plan_name
 
 PLAN = "persist-plan"
@@ -147,7 +148,7 @@ def _install(monkeypatch, plan_dir, data, *, agent_log_text="[step 0] bash: pwd\
     monkeypatch.setattr(p, "_pytest_ignored_paths", lambda cmd: [], raising=False)
     monkeypatch.setattr(p, "_worktree_has_new_commits", lambda *a, **k: True,
                         raising=False)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None, raising=False)
     monkeypatch.setattr(p, "_rebrief_step_cap_struggle", lambda *a, **k: None,
                         raising=False)
     monkeypatch.setattr(p, "collect_story_wedge_signals",

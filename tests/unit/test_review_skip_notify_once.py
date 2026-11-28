@@ -56,7 +56,7 @@ def _write_manifest(plan_dir, worktree, sha, **extra):
 @pytest.fixture
 def notifications(monkeypatch):
     sent = []
-    monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kw: sent.append(msg))
+    monkeypatch.setattr(ppers, "_notify_user", lambda plan, msg, **kw: sent.append(msg))
     return sent
 
 

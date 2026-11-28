@@ -9,6 +9,7 @@ import pipeline.ci as _pipeline_ci
 from app import (
     role_registry,
 )
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -688,7 +689,7 @@ def test_review_story_parks_after_rework_budget_exhausted(plan_dir, agents_dir, 
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "still bad\nVERDICT: REQUEST_CHANGES")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     result = p.review_story("rvpark", "S1")
@@ -850,7 +851,7 @@ def test_review_story_survives_unexpected_reviewer_exception(plan_dir, agents_di
     monkeypatch.setattr(p, "_run_reviewer", _boom)
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     result = p.review_story("rvcrash", "S1")

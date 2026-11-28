@@ -254,7 +254,7 @@ def _capture_executor_prompt(
         pt, "plane_request",
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no plane")),
     )
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(p, "_provision_worktree_venv", lambda *a, **k: None)
 
     capturing = _CapturingDispatchBackend()

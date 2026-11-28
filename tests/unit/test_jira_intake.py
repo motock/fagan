@@ -668,7 +668,7 @@ def notices(monkeypatch, intake_env):
         intake_env["records"].put_manifest("default", name, saved)
         return {"ok": True}
 
-    monkeypatch.setattr(server, "_notify_user", recorder)
+    monkeypatch.setattr(persistence, "_notify_user", recorder)
     monkeypatch.setattr(service, "_ingest_plan_impl", _ingest_writes_manifest)
     return records
 

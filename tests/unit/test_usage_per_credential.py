@@ -9,7 +9,7 @@ holds back a different credential.
 
 import pytest
 
-from pipeline import server
+from pipeline import persistence as _persistence_owner
 from pipeline import usage as u
 from pipeline import usage_cooldown as uc
 from pipeline import usage_transitions as ut
@@ -179,7 +179,7 @@ def test_announce_records_the_transition_for_its_credential_only(
     state_dir, monkeypatch
 ):
     notified = []
-    monkeypatch.setattr(server, "_notify_user", lambda *a, **k: notified.append(a))
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: notified.append(a))
 
     event = ut.announce(True, {}, credential=KEY_A)
 
@@ -203,7 +203,7 @@ def test_cooldown_trip_rejects_a_malformed_key(state_dir):
 
 
 def test_announce_rejects_a_malformed_key(state_dir, monkeypatch):
-    monkeypatch.setattr(server, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     with pytest.raises(ValueError):
         ut.announce(True, {}, credential="../escape")

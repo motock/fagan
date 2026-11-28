@@ -11,12 +11,13 @@ from typing import Any
 
 from . import bound_records, usage_cooldown, usage_transitions
 from .build_detect import _last_done_summary
+from .module_ref import _ModuleRef
 from .parsers import _RATE_LIMIT_PATTERNS
 from .scope_conflict import parse_scope_conflict
 from .service import _ServerRef
 
 _store = _ServerRef("_store")
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 
 MAX_TRANSPORT_RETRIES = 5
 MAX_CAPACITY_WAITS = 20

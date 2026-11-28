@@ -103,7 +103,7 @@ def _no_new_commit_setup(tmp_path, monkeypatch, *, rework_attempts=0,
     monkeypatch.setattr(p, "detect_test_command", lambda wt: (wt, ["true"]))
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(p, "_worktree_has_new_commits", lambda *a, **k: True)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(p, "_escalate_review_to_claude", lambda *a, **k: None)
     monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: auto_escalate)
 

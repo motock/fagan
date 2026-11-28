@@ -202,7 +202,7 @@ def test_commit_message_only_finding_amends_head_commit(
 
     notify_calls = []
     monkeypatch.setattr(
-        p, "_notify_user",
+        ppers, "_notify_user",
         lambda plan_name, msg: notify_calls.append((plan_name, msg)),
     )
     open_pr, post_comment = _force_request_changes(

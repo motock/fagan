@@ -118,7 +118,7 @@ def _stub_tick(
         p, "interrupt_story",
         lambda plan, key: interrupted.append(key) or {"ok": True},
     )
-    monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda plan, msg, **kwargs: None)
     return fake, dispatched, interrupted
 
 

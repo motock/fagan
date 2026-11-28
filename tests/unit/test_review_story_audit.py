@@ -131,7 +131,7 @@ def _reviewed_story(repo, **overrides):
 
 
 def _quiet_environment(monkeypatch):
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: False)
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://gh/pr/1")
 

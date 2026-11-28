@@ -138,7 +138,7 @@ def test_merge_gate_ci_fail_notice_renders_the_retry_cap(tmp_path, monkeypatch, 
     )
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: None)
     notices = []
-    monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **k: notices.append(msg))
+    monkeypatch.setattr(ppers, "_notify_user", lambda plan, msg, **k: notices.append(msg))
 
     p.advance_pipeline("cifail")
 

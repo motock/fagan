@@ -48,7 +48,7 @@ from typing import Any, cast
 
 from app.identity import Principal
 
-from . import bound_records, wake
+from . import bound_records, persistence, wake
 from .actor import current_correlation_id, current_principal
 from .audit import record_audit
 
@@ -431,7 +431,7 @@ class PlanApprovalMixin:
         """
         from .parsers import _validate_key
         from .plan_guidance import needs_guidance
-        from .server import _append_decision, _store
+        from .server import _store
 
         _validate_key(plan_name)
         if not approval_enabled():
@@ -541,7 +541,7 @@ class PlanApprovalMixin:
 
             manifest["approval"] = {**previous, **record}
             _store.save_manifest(plan_name, manifest)
-            _append_decision(plan_name, record)
+            persistence._append_decision(plan_name, record)
             record_audit(
                 plan_name,
                 action=f"plan.{status}",

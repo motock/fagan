@@ -24,6 +24,7 @@ from pathlib import Path
 import pipeline.advance as adv
 import pipeline.ci as _pipeline_ci
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -73,12 +74,12 @@ def _stub_tick(monkeypatch, *, gate_error=CONFLICT_ERROR, notify_spy=None):
         p, "check_story_status", lambda plan, key: {"status": "running"},
     )
     if notify_spy is None:
-        monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kw: None)
+        monkeypatch.setattr(_persistence_owner, "_notify_user", lambda plan, msg, **kw: None)
     else:
         def _record(plan, msg, **kw):
             notify_spy.append({"plan": plan, "message": msg, **kw})
 
-        monkeypatch.setattr(p, "_notify_user", _record)
+        monkeypatch.setattr(_persistence_owner, "_notify_user", _record)
     monkeypatch.setattr(p, "dispatch_story", lambda plan, key: None)
     monkeypatch.setattr(p, "review_story", lambda plan, key: None)
     monkeypatch.setattr(p, "interrupt_story", lambda plan, key: {"ok": True})

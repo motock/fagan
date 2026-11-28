@@ -37,8 +37,8 @@ from urllib.parse import quote
 from . import bound_records, notification_links
 from .actor import current_principal
 from .audit import record_audit
+from .module_ref import _ModuleRef
 from .parsers import _validate_key
-from .service import _ServerRef
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +58,7 @@ MAX_NOTE_CHARS = 500
 SOURCE_KINDS = frozenset({"jira", "github"})
 _SOURCE_REF_RE = re.compile(r"[A-Za-z0-9._/#-]{1,120}")
 
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 
 
 def _refused(reason: str) -> dict[str, Any]:

@@ -13,9 +13,9 @@ from .file_size_policy import (
     FILE_SIZE_POLICY_ENFORCED,
     resolve_file_size_policy,
 )
-from .service import _ServerRef
+from .module_ref import _ModuleRef
 
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 FILE_SIZE_POLICY_ENV = "PIPELINE_FILE_SIZE_POLICY"
 
 _IMPLEMENTER_NOTE = (

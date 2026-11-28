@@ -41,6 +41,8 @@ from pathlib import Path
 
 import pytest
 
+from pipeline import persistence as _persistence_owner
+
 # Import the server: it binds story_status onto its own namespace at load
 # (story_status.bind_to_server), which these tests rely on.
 from pipeline import server as p
@@ -145,7 +147,7 @@ def watchdog_env(tmp_path, monkeypatch):
             "kwargs": kwargs,
         })
 
-    monkeypatch.setattr(p, "_notify_user", _recorder)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", _recorder)
 
     class _FakePSResult:
         stdout = " S"  # alive, not a zombie
@@ -293,5 +295,5 @@ def test_notify_call_sits_between_checkpoint_and_rebrief():
     notify_idx = _index("_notify_user(", after=terminate_idx)
     rebrief_idx = _index("_rebrief_step_cap_struggle(", after=notify_idx)
     assert terminate_idx < notify_idx < rebrief_idx
-    assert "server_bindings.server()._notify_user(" in lines[notify_idx]
+    assert "persistence._notify_user(" in lines[notify_idx]
     assert re.search(r"event\s*=\s*[\"']" + EVENT + r"[\"']", "\n".join(lines))

@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from pipeline import ci, detached_grade, server_bindings, story_status
+from pipeline import persistence as _persistence_owner
 from pipeline import server as server_module
 from pipeline.config import DISPATCH_MAX_ATTEMPTS
 
@@ -111,7 +112,7 @@ def test_should_use_a_patched_store_in_check_story_status(monkeypatch):
 def test_should_use_a_patched_notify_user_in_check_story_status(tmp_path, monkeypatch):
     notified = []
     monkeypatch.setattr(
-        server_module,
+        _persistence_owner,
         "_notify_user",
         lambda plan_name, message, **kwargs: notified.append((plan_name, message)),
     )

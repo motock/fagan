@@ -60,6 +60,8 @@ from pipeline import (
     config,
     wedge_io,  # the I/O gatherers + the scan (this story's new names)
 )
+from pipeline import persistence as _persistence_owner
+from pipeline.module_ref import _ModuleRef
 
 PLAN = "wp"
 KEY = "s1"
@@ -150,7 +152,7 @@ def _install_notify_spy(monkeypatch):
     def spy(*args, **kwargs):
         emitted.append((args, kwargs))
 
-    monkeypatch.setattr(p, "_notify_user", spy)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", spy)
     return emitted
 
 
@@ -240,9 +242,9 @@ def test_wedge_resolves_server_names_through_concurrency_serverref():
     assert wedge_io._ServerRef is pcon._ServerRef, (
         "pipeline.wedge_io must import _ServerRef from .concurrency, not redefine it"
     )
-    for name in ("_notify_user", "_store"):
+    for name, ref_cls in (("_notify_user", _ModuleRef), ("_store", pcon._ServerRef)):
         binding = getattr(wedge_io, name)
-        assert isinstance(binding, pcon._ServerRef), name
+        assert isinstance(binding, ref_cls), name
 
     source = Path(wedge_io.__file__).read_text()
     assert "class _ServerRef" not in source, "wedge_io.py must not redefine _ServerRef"

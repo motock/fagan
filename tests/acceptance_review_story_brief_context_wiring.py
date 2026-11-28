@@ -49,7 +49,7 @@ def _main_review_prompts(monkeypatch):
             return "The error path is untested; add coverage.\nVERDICT: REQUEST_CHANGES"
 
     monkeypatch.setattr(p.backend, "get_backend", lambda role, name=None: _FakeDriver())
-    monkeypatch.setattr(p, "_notify_user", lambda *args, **kwargs: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda *args, **kwargs: None)
     monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: False)
     return prompts
 

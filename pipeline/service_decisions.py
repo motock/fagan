@@ -201,7 +201,13 @@ from .service import _ServerRef
 
 _invoke_overlord = _ServerRef("_invoke_overlord")
 _load_policy = _ServerRef("_load_policy")
-_notify_user = _ServerRef("_notify_user")
+
+
+def _notify_user(*args, **kwargs):
+    """Call ``pipeline.persistence._notify_user`` resolved at call time."""
+    from . import persistence
+
+    return persistence._notify_user(*args, **kwargs)
 _parse_ruling = _ServerRef("_parse_ruling")
 _plan_role_config = _ServerRef("_plan_role_config")
 _scoped_repo_root = _ServerRef("_scoped_repo_root")

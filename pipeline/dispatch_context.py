@@ -12,11 +12,12 @@ from pathlib import Path
 from typing import Any
 
 from . import context_sources as ctxsrc
+from .module_ref import _ModuleRef
 from .persona import _with_files_pointers
 from .service import _ServerRef
 
 _store = _ServerRef("_store")
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 
 
 def _load_recorded_context(source: dict[str, Any], recorded: dict[str, Any]) -> dict[str, Any]:

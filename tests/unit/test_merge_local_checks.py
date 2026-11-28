@@ -161,7 +161,7 @@ def seams(monkeypatch):
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance", s["acceptance"])
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", s["build"])
     monkeypatch.setattr(server_mod, "_run_lint_gate", s["lint"])
-    monkeypatch.setattr(server_mod, "_notify_user", s["notify"])
+    monkeypatch.setattr(persistence_mod, "_notify_user", s["notify"])
     monkeypatch.setattr(overlord_mod, "_invoke_overlord", _overlord)
     monkeypatch.setattr(persistence_mod, "_plan_role_config", lambda plan_name: {})
     monkeypatch.setattr(persistence_mod, "_append_decision", lambda plan_name, record: None)

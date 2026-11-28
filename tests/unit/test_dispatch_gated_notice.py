@@ -17,6 +17,7 @@ credentials and query strings removed) because a reason can embed a URL.
 import os
 
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 from pipeline.advance import sanitise_gate_reason
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -119,7 +120,7 @@ def _stub_tick(monkeypatch, *, blanket_down_reason=None, reasons_by_tag=None):
     )
     notes = []
     monkeypatch.setattr(
-        p,
+        _persistence_owner,
         "_notify_user",
         lambda plan, msg, **kwargs: notes.append((msg, kwargs)),
     )

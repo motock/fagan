@@ -440,7 +440,7 @@ def test_advance_pipeline_real_git_fetch_failure_counts_attempt_and_notifies(
     monkeypatch.setattr(pt, "plane_request",
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no plane")))
     notes: list[str] = []
-    monkeypatch.setattr(p, "_notify_user",
+    monkeypatch.setattr(ppers, "_notify_user",
         lambda plan, msg, **kwargs: notes.append(msg))
     # See _FakeDispatchBackend's docstring: advance_pipeline's per-story
     # dispatch gate must be mocked separately, or this test's outcome

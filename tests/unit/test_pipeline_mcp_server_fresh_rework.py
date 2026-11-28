@@ -9,6 +9,7 @@ from app import (
     backend_ollama,
 )
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 from pipeline import ticketing as pt
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -343,7 +344,7 @@ def _resume_rebase_harness(monkeypatch, plan_dir, worktree_root, behind,
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no plane")),
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
-    monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kw: notes.append(msg))
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda plan, msg, **kw: notes.append(msg))
     return wt, notes, rebase_calls
 
 
@@ -476,7 +477,7 @@ def test_resume_and_rebase_no_git_skipped(
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no plane")),
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
-    monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kw: notes.append(msg))
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda plan, msg, **kw: notes.append(msg))
 
     result = p.dispatch_story("rrb", "S1")
 

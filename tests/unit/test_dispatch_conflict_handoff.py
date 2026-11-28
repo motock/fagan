@@ -216,7 +216,7 @@ def _dispatch(
     if notify_calls is not None:
         def fake_notify(*args, **kwargs):
             notify_calls.append({"args": args, "kwargs": kwargs})
-        monkeypatch.setattr(p, "_notify_user", fake_notify)
+        monkeypatch.setattr(ppers, "_notify_user", fake_notify)
         monkeypatch.setattr(pdisp, "_notify_user", fake_notify)
 
     return p.dispatch_story(plan_name, story_key)

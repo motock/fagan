@@ -112,7 +112,7 @@ def _capture_notifications(monkeypatch):
     def _record(plan_name, msg, **kwargs):
         calls.append((plan_name, msg))
 
-    monkeypatch.setattr(p, "_notify_user", _record)
+    monkeypatch.setattr(ppers, "_notify_user", _record)
     monkeypatch.setattr("pipeline.escalation._notify_user", _record)
     monkeypatch.setattr(ptriage, "_notify_user", _record)
     return calls

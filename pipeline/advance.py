@@ -183,7 +183,7 @@ def _degraded_ci_branch(key: str) -> str:
 
 _merge_gate_ci_status = _ServerRef("_merge_gate_ci_status")
 _merge_pr = _ModuleRef("pipeline.pr", "_merge_pr")
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 _rebase_and_push_for_merge = _ServerRef("_rebase_and_push_for_merge")
 # REG-1: the per-story dispatch gate resolves through _resolve_dispatch_target
 # (imported from pipeline.dispatch below), not through _resolve_dispatch_backend.

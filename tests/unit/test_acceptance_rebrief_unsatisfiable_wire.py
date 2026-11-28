@@ -21,6 +21,7 @@ detector itself raises.
 """
 import inspect
 
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 from pipeline import story_status_failures
 
@@ -88,7 +89,7 @@ def test_positive_unsatisfiable_signal_notifies_user(monkeypatch, tmp_path):
     _patch_collectors(monkeypatch, evidence)
 
     recorder = _CallRecorder()
-    monkeypatch.setattr(p, "_notify_user", recorder)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", recorder)
 
     story = {"agent_instructions": "GOAL: x"}
     p._rebrief_step_cap_struggle(story, str(tmp_path), plan_name="myplan",
@@ -120,7 +121,7 @@ def test_negative_ordinary_failure_does_not_notify(monkeypatch, tmp_path):
     _patch_collectors(monkeypatch, evidence)
 
     recorder = _CallRecorder()
-    monkeypatch.setattr(p, "_notify_user", recorder)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", recorder)
 
     story = {"agent_instructions": "GOAL: x"}
     p._rebrief_step_cap_struggle(story, str(tmp_path), plan_name="myplan",
@@ -140,7 +141,7 @@ def test_negative_ordinary_failure_does_not_notify(monkeypatch, tmp_path):
 def test_positive_still_folds_diagnosis_and_facts(monkeypatch, tmp_path):
     evidence = "TypeError: got an unexpected keyword argument 'foo'"
     _patch_collectors(monkeypatch, evidence)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     story = {"agent_instructions": "GOAL: x"}
     p._rebrief_step_cap_struggle(story, str(tmp_path), plan_name="myplan",
@@ -160,7 +161,7 @@ def test_positive_still_folds_diagnosis_and_facts(monkeypatch, tmp_path):
 def test_negative_still_folds_diagnosis_and_facts(monkeypatch, tmp_path):
     evidence = "AssertionError: expected 2 but got 1"
     _patch_collectors(monkeypatch, evidence)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     story = {"agent_instructions": "GOAL: x"}
     p._rebrief_step_cap_struggle(story, str(tmp_path), plan_name="myplan",
@@ -191,7 +192,7 @@ def test_fail_open_detector_raises_still_completes(monkeypatch, tmp_path):
     monkeypatch.setattr(p, "detect_unsatisfiable_signal", _boom)
 
     recorder = _CallRecorder()
-    monkeypatch.setattr(p, "_notify_user", recorder)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", recorder)
 
     story = {"agent_instructions": "GOAL: x"}
     # Must not raise.
@@ -238,7 +239,7 @@ def test_brief_patched_record_is_emitted_when_the_brief_changes(monkeypatch, tmp
     _patch_collectors(monkeypatch, evidence)
 
     recorder = _CallRecorder()
-    monkeypatch.setattr(p, "_notify_user", recorder)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", recorder)
 
     story = {"agent_instructions": "GOAL: x", "correlation_id": "corr-1"}
     p._rebrief_step_cap_struggle(story, str(tmp_path), plan_name="myplan",
@@ -264,7 +265,7 @@ def test_no_brief_patched_record_when_the_rebrief_is_a_noop(monkeypatch, tmp_pat
     monkeypatch.setattr(p, "diagnose_failure", lambda *a, **k: None)
 
     recorder = _CallRecorder()
-    monkeypatch.setattr(p, "_notify_user", recorder)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", recorder)
 
     story = {"agent_instructions": "GOAL: x"}
     p._rebrief_step_cap_struggle(story, str(tmp_path), plan_name="myplan",
@@ -285,7 +286,7 @@ def test_brief_patched_record_omits_correlation_id_when_absent(monkeypatch, tmp_
     _patch_collectors(monkeypatch, evidence)
 
     recorder = _CallRecorder()
-    monkeypatch.setattr(p, "_notify_user", recorder)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", recorder)
 
     story = {"agent_instructions": "GOAL: x"}
     p._rebrief_step_cap_struggle(story, str(tmp_path), plan_name="myplan",
@@ -306,7 +307,7 @@ def test_unsatisfiable_notice_is_attributed_to_the_story(monkeypatch, tmp_path):
     _patch_collectors(monkeypatch, evidence)
 
     recorder = _CallRecorder()
-    monkeypatch.setattr(p, "_notify_user", recorder)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", recorder)
 
     story = {"agent_instructions": "GOAL: x"}
     p._rebrief_step_cap_struggle(story, str(tmp_path), plan_name="myplan",

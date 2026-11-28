@@ -12,12 +12,12 @@ from datetime import UTC, datetime
 from .ci import SettingsContext, context_from_manifest
 from .file_size_policy_dispatch import stamp_file_size_policy
 from .forge import get_forge
+from .module_ref import _ModuleRef
 from .policy_settings import policy_settings
-from .service import _ServerRef
 from .settings_store import read_layers
 from .test_scope import deployment_host_tests_skipped, resolve_test_scope
 
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 TEST_SCOPE_ENV = "PIPELINE_TEST_SCOPE"
 
 

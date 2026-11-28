@@ -17,6 +17,7 @@ import pytest
 import pipeline.ci as _pipeline_ci
 from pipeline import authorization, concurrency, forge_auth, merge, rebase, server
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline.actor import bind_namespace, current_namespace
 from pipeline.store_memory import InMemoryRecordStore
@@ -181,7 +182,7 @@ def _merge_pushes_for(monkeypatch, tmp_path, namespace):
     monkeypatch.setattr(server, "REPO_ROOT", tmp_path / "decoy")
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
     monkeypatch.setattr(server, "_default_branch", lambda: "master")
-    monkeypatch.setattr(server, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda branch, *, sha, settings=None: {
         "state": "success", "error": "",
     })

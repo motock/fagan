@@ -155,8 +155,8 @@ def announce(
         )
 
         # Lazy import: server imports this module's siblings, and tests patch
-        # pipeline.server._notify_user (the pattern used in pipeline/merge.py).
-        from .server import _notify_user
+        # pipeline.persistence._notify_user (the pattern used in pipeline/merge.py).
+        from .persistence import _notify_user
 
         # Notify before persisting so a failed notification is retried on the
         # next poll instead of being recorded as already announced.

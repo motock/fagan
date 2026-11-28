@@ -23,6 +23,7 @@ import pytest
 import pipeline.ci as _pipeline_ci
 import pipeline.server  # noqa: F401 - pre-existing import cycle, import first
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline.review_merge_binding import check
 
@@ -206,7 +207,7 @@ def _install_approve_merge_seams(monkeypatch, head):
     monkeypatch.setattr(p, "_scoped_repo_root", lambda *a, **k: contextlib.nullcontext())
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", seams["rebase"])
     monkeypatch.setattr(_pr_owner, "_merge_pr", seams["merge_pr"])
-    monkeypatch.setattr(p, "_notify_user", seams["notify"])
+    monkeypatch.setattr(_persistence_owner, "_notify_user", seams["notify"])
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda *a, **k: [])
@@ -318,7 +319,7 @@ def _install_scheduler_seams(monkeypatch, head, pushed="deadbeefcafe99"):
         p, "_rebase_and_push_for_merge", lambda *a, **k: seams["rebase"](*a, **k)
     )
     monkeypatch.setattr(_pr_owner, "_merge_pr", seams["merge_pr"])
-    monkeypatch.setattr(p, "_notify_user", seams["notify"])
+    monkeypatch.setattr(_persistence_owner, "_notify_user", seams["notify"])
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda *a, **k: [])
     monkeypatch.setattr(p, "_maybe_record_retro", lambda *a, **k: None)

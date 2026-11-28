@@ -113,7 +113,6 @@ class _ServerRef:
 # ``monkeypatch.setattr(pipeline.server, "NAME", ...)`` still lands.
 _store, _host_state = _ServerRef("_store"), _ServerRef("_host_state")
 _VALID_STORY_STATUSES = _ServerRef("_VALID_STORY_STATUSES")
-_notify_user = _ServerRef("_notify_user")
 WORKTREE_ROOT = _ServerRef("WORKTREE_ROOT")
 config_provenance = _ServerRef("config_provenance")
 role_registry = _ServerRef("role_registry")

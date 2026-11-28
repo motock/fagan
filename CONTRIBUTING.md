@@ -90,6 +90,7 @@ Tests reach production code through shortcuts that make refactors expensive: pat
 
 - Patch a name on the module that owns it, never on `pipeline.server`.
 - Assert behaviour, not source text.
+- Remaining totals (`python scripts/test_seam_inventory.py`): 2180 server patch sites across 108 names, 260 server-routed reads across 125 names, and 309 `inspect.getsource` calls across 137 test files.
 - The baseline only shrinks: `tests/unit/test_seam_baseline.py` fails when a count grows or a new key appears, and when a count drops without the baseline being updated. Inspect with `python scripts/test_seam_inventory.py`; after removing seams, run it with `--write` and commit the new `tests/unit/test_seam_baseline.json`.
 
 ## Reporting bugs / requesting features

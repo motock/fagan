@@ -71,7 +71,7 @@ def _review(plan_dir, monkeypatch, repo, *, reviewer_output, **story_extra):
     the story as stored in the manifest afterwards)."""
     calls = []
     monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: False)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: calls.append(k))
+    monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: calls.append(k))
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: reviewer_output)
     story = {
         "summary": "Add thing",

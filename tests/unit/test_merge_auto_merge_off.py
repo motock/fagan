@@ -37,6 +37,7 @@ import pipeline.ci as _pipeline_ci
 from pipeline import config as _owner_config
 from pipeline import config as config_mod
 from pipeline import merge as merge_mod
+from pipeline import persistence as _persistence_owner
 from pipeline import plan_completion as plan_completion_mod
 from pipeline import pr as _pr_owner
 from pipeline import pr as pr_mod
@@ -273,7 +274,7 @@ def test_flag_off_does_not_block_human_approve_merge(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(server_mod, "_atomic_write_json", lambda path, data: None)
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan: None)
-    monkeypatch.setattr(server_mod, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr("pipeline.self_modification._mcp_restart_notice", lambda touched: "")
     monkeypatch.setattr(
         plan_completion_mod, "notify_if_plan_completed", lambda plan, man: None

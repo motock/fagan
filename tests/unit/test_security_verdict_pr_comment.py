@@ -12,6 +12,7 @@ open. Drives the real ``review_story``; only the external seams (reviewers,
 import subprocess
 from pathlib import Path
 
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -44,7 +45,7 @@ def _install(monkeypatch, security_reviewer):
     monkeypatch.setattr(p, "_run_security_reviewer", security_reviewer)
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: _PR_URL)
     monkeypatch.setattr(_pr_owner, "_post_pr_comment", lambda wt, body: comments.append((wt, body)))
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: notices.append(a))
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: notices.append(a))
     return comments, notices
 
 

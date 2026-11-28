@@ -22,6 +22,7 @@ import pytest
 # tests/unit/test_hub_satellite_cold_imports.py).
 import pipeline.server  # noqa: F401
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import triage as triage_mod
 
 
@@ -111,7 +112,6 @@ def test_merge_park_writes_story_level_timestamp(monkeypatch, plan_dir):
     seams stubbed (same shape as tests/unit/test_merge_park_readjudication.py).
     """
     from pipeline import advance as advance_mod
-    from pipeline import server as server_mod
 
     story = {
         "key": "S1",
@@ -130,7 +130,7 @@ def test_merge_park_writes_story_level_timestamp(monkeypatch, plan_dir):
     # gated autonomy: a high-risk story parks without invoking the overlord.
     monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated", raising=False)
     monkeypatch.setattr(
-        server_mod, "_notify_user", lambda *a, **k: None, raising=False
+        _persistence_owner, "_notify_user", lambda *a, **k: None, raising=False
     )
     summary = {"parked": [], "notify": [], "failed": [], "merged": [], "ci_pending": []}
     advance_mod._adjudicate_merges("PLAN-1", summary)
@@ -181,7 +181,7 @@ def test_merge_ruling_pops_timestamp(monkeypatch, plan_dir):
         advance_mod, "_ci_status_once", lambda branch, *, sha, settings=None: {"ci": "pass"}, raising=False
     )
     monkeypatch.setattr(
-        server_mod, "_notify_user", lambda *a, **k: None, raising=False
+        _persistence_owner, "_notify_user", lambda *a, **k: None, raising=False
     )
     summary = {"parked": [], "notify": [], "failed": [], "merged": [], "ci_pending": []}
     advance_mod._adjudicate_merges("PLAN-1", summary)

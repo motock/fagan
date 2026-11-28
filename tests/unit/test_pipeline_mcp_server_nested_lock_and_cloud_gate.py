@@ -5,6 +5,7 @@ Split out of test_pipeline_mcp_server.py to keep it under the project's line-cou
 import json
 import subprocess
 
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _clear_caches,
@@ -420,7 +421,7 @@ def test_check_story_status_no_progress_exhausts_rework_cap_parks(plan_dir, monk
     which is past the cap, so it parks."""
     _css_setup(plan_dir, monkeypatch, last_reviewed_sha="abc123",
                head_sha="abc123", rework_attempts=2)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     result = p.check_story_status("plan", "S1")
     assert result["status"] == "parked"
     assert result["reason"] == "no_new_commit_rework_budget_exhausted"
@@ -443,7 +444,7 @@ def test_check_story_status_no_progress_cap_is_tighter_than_general_rework_cap(
     for the extra cycle."""
     _css_setup(plan_dir, monkeypatch, last_reviewed_sha="abc123",
                head_sha="abc123", rework_attempts=1)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     result = p.check_story_status("plan", "S1")
     assert result["status"] == "parked"
     assert result["reason"] == "no_new_commit_rework_budget_exhausted"
@@ -462,7 +463,7 @@ def test_check_story_status_no_progress_cap_uniform_for_oracle_and_escalated_sto
     manifest["stories"]["S1"]["escalated"] = True
     manifest_path = plan_dir / "plan.manifest.json"
     manifest_path.write_text(json.dumps(manifest))
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     result = p.check_story_status("plan", "S1")
     assert result["status"] == "parked"
     assert result["reason"] == "no_new_commit_rework_budget_exhausted"
@@ -482,7 +483,7 @@ def test_check_story_status_no_progress_exhausts_rework_cap_escalates_to_claude(
     status -> changes_requested for redispatch) instead of parking."""
     _css_setup(plan_dir, monkeypatch, last_reviewed_sha="abc123",
                head_sha="abc123", rework_attempts=2)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: True)
     result = p.check_story_status("plan", "S1")
     assert result["status"] == "changes_requested"
@@ -512,7 +513,7 @@ def test_check_story_status_no_progress_already_escalated_parks_not_loops(
     manifest["stories"]["S1"]["backend"] = "claude"
     manifest_path = plan_dir / "plan.manifest.json"
     manifest_path.write_text(json.dumps(manifest))
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: True)
     result = p.check_story_status("plan", "S1")
     assert result["status"] == "parked"

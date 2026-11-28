@@ -20,6 +20,7 @@ import pipeline.merge as merge_mod
 import pipeline.rebase as rebase_mod
 import pipeline.server as p
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline.server import _advance_pipeline_locked
 
 SECRET_STDERR = "fatal: unable to access 'https://x-access-token:SECRETTOKEN@github.com/o/r.git/'"
@@ -192,7 +193,7 @@ def test_merge_gate_counts_a_failed_fetch_as_a_merge_attempt_without_pushing(
     monkeypatch.setattr(p, "REPO_ROOT", repo)
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda *a, **k: pytest.fail("CI polled after failed fetch"))
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, base: "")
     story = {
         "summary": "ready to merge",

@@ -26,6 +26,7 @@ import pytest
 # cold-importability (every pipeline module imports cold, see
 # tests/unit/test_hub_satellite_cold_imports.py).
 import pipeline.server  # noqa: F401
+from pipeline import persistence as _persistence_owner
 from pipeline import plan_conflict_ruling as pcr
 from pipeline import server as p
 
@@ -265,7 +266,7 @@ def seams(monkeypatch):
         p, "_atomic_write_json", lambda path, data: rec["writes"].append(path)
     )
     monkeypatch.setattr(
-        p, "_notify_user", lambda *a, **k: rec["notifies"].append((a, k))
+        _persistence_owner, "_notify_user", lambda *a, **k: rec["notifies"].append((a, k))
     )
     return rec
 
@@ -584,7 +585,7 @@ def test_preauthorize_notifies_before_writing_the_authorization(tmp_path, seams,
     be emitted before the authorization lands in the brief."""
     story, manifest = _story_and_manifest()
     seen = []
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: seen.append(dict(story)))
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: seen.append(dict(story)))
 
     out = _call(tmp_path, story, manifest)
 

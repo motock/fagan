@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from pipeline import persistence as _persistence_owner
 from pipeline import server
 from pipeline import usage as u
 from pipeline import usage_transitions as ut
@@ -39,7 +40,7 @@ def notifications(monkeypatch):
     def _fake_notify(plan_name, message, **kwargs):
         calls.append({"plan_name": plan_name, "message": message, **kwargs})
 
-    monkeypatch.setattr(server, "_notify_user", _fake_notify)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", _fake_notify)
     return calls
 
 
@@ -207,7 +208,7 @@ def test_notify_failure_does_not_propagate(state_path, monkeypatch):
     def _boom(*args, **kwargs):
         raise RuntimeError("smtp down")
 
-    monkeypatch.setattr(server, "_notify_user", _boom)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", _boom)
 
     # Must not raise: the poller's tick cannot be taken down by a notifier.
     ut.announce(True, _paused_state())
@@ -219,7 +220,7 @@ def test_unwritable_announced_path_does_not_propagate(tmp_path, monkeypatch):
     state_path = tmp_path / "usage_state.json"
     (tmp_path / "usage_announced.json").mkdir()
     monkeypatch.setattr(u, "USAGE_STATE_PATH", state_path)
-    monkeypatch.setattr(server, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     ut.announce(True, _paused_state())
 
@@ -234,7 +235,7 @@ def test_check_usage_impl_announces_pause_then_resume(tmp_path, monkeypatch):
 
     calls = []
     monkeypatch.setattr(
-        server,
+        _persistence_owner,
         "_notify_user",
         lambda plan_name, message, **kw: calls.append(kw.get("event")),
     )
@@ -272,7 +273,7 @@ def test_check_usage_impl_announces_pause_on_parse_failure_fallback(
 
     calls = []
     monkeypatch.setattr(
-        server,
+        _persistence_owner,
         "_notify_user",
         lambda plan_name, message, **kw: calls.append(kw.get("event")),
     )

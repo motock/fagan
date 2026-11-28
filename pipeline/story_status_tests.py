@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, server_bindings, tenant_exec
+from . import bound_records, persistence, server_bindings, tenant_exec
 from . import ci as _ci
 from .build_detect import _acceptance_rel_paths, _is_pytest_cmd
 from .detached_grade import _baseline_exempted_failures
@@ -218,7 +218,7 @@ def check_acceptance_tampered(
     if not tampered:
         return None
     story["status"] = "changes_requested"
-    server_bindings.server()._notify_user(
+    persistence._notify_user(
         plan_name,
         f"{story_key} acceptance fixture modified since dispatch: "
         f"{', '.join(tampered)} - refusing tests_passed",

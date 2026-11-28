@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 
 from pipeline import ingest
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 
 
@@ -35,7 +36,7 @@ class _FakeStore:
 def notes(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kw: calls.append((plan, msg, kw))
+        _persistence_owner, "_notify_user", lambda plan, msg, **kw: calls.append((plan, msg, kw))
     )
     return calls
 

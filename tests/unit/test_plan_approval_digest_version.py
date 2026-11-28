@@ -588,7 +588,7 @@ def notices(monkeypatch):
     def _stub(plan_name, message, **kwargs):
         recorded.append({"plan_name": plan_name, "message": message, **kwargs})
 
-    monkeypatch.setattr(p, "_notify_user", _stub)
+    monkeypatch.setattr(ppers, "_notify_user", _stub)
     return recorded
 
 

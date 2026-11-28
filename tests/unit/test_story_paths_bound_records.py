@@ -45,6 +45,7 @@ from pipeline import (
     triage,
     wedge_io,
 )
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 from pipeline.actor import bind_namespace
 
@@ -218,7 +219,7 @@ def _capacity_case(tmp_path, monkeypatch):
     )
     story = {"summary": "s", "status": "tests_passed", "rework_attempts": 0}
     manifest = {"epics": {}, "stories": {STORY: story}}
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None, raising=False)
     monkeypatch.setattr(no_progress.usage_cooldown, "trip", lambda *a, **k: None)
     monkeypatch.setattr(no_progress.usage_transitions, "announce", lambda *a, **k: None)
     return story, manifest, str(worktree)

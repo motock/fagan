@@ -86,7 +86,7 @@ validate_acceptance_fixtures = _ServerRef("validate_acceptance_fixtures")
 # binding at call time so monkeypatch.setattr(pipeline.server, "NAME", ...)
 # still lands. _ServerRef.__call__ delegates to the live attribute, so it is
 # a drop-in for callables too, not just plain values.
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 _count_in_progress_agents = _ServerRef("_count_in_progress_agents")
 _default_branch = _ServerRef("_default_branch")
 _rebase_onto_master = _ModuleRef("pipeline.rebase", "_rebase_onto_master")

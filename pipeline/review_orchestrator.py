@@ -61,7 +61,7 @@ from .story_commit import commit_story
 # ``monkeypatch.setattr(pipeline.server, "NAME", ...)`` still lands.
 _validate_key = _ServerRef("_validate_key")
 _store = _ServerRef("_store")
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 _plan_role_config = _ServerRef("_plan_role_config")
 _synthesize_test_failure_feedback = _ServerRef("_synthesize_test_failure_feedback")
 _run_reviewer = _ServerRef("_run_reviewer")

@@ -289,7 +289,7 @@ def test_ingest_of_a_staged_draft_succeeds(plan_dir, records, monkeypatch, tmp_p
             return "story-1"
 
     monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _Provider())
-    monkeypatch.setattr(service, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: None)
     monkeypatch.setenv("PIPELINE_BACKEND_DISPATCH", "claude")
     monkeypatch.setattr(service.wake, "after", lambda name, reason, result: result)
     _stage(records, "p1", plan)

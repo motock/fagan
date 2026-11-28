@@ -112,9 +112,9 @@ def _decide_under_lock(
 ) -> dict[str, Any]:
     """Apply the approval once the plan lock is held. Every check is re-read here."""
     from .bound_records import list_plans
+    from .persistence import _append_decision
     from .plan_approval_notice import notify_approval_event
     from .plan_guidance import needs_guidance
-    from .server import _append_decision
 
     if plan_name not in list_plans(store):
         return _refuse(plan_name, "no_such_plan", f"No such plan {plan_name!r}")

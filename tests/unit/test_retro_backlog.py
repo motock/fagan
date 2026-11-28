@@ -21,6 +21,7 @@ import pytest
 
 p = importlib.import_module("pipeline.server")
 ci = importlib.import_module("pipeline.ci")
+persistence = importlib.import_module("pipeline.persistence")
 
 THRESHOLD = 100
 
@@ -45,7 +46,7 @@ def pending(tmp_path, monkeypatch):
     monkeypatch.setattr(p, "RETRO_PENDING_PATH", path, raising=False)
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append((plan, msg, kwargs))
+        persistence, "_notify_user", lambda plan, msg, **kwargs: notes.append((plan, msg, kwargs))
     )
     return path, notes
 
@@ -141,7 +142,7 @@ def test_the_threshold_is_read_from_the_constant_not_hardcoded(tmp_path, monkeyp
     monkeypatch.setattr(p, "RETRO_PENDING_PATH", path, raising=False)
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append((plan, msg, kwargs))
+        persistence, "_notify_user", lambda plan, msg, **kwargs: notes.append((plan, msg, kwargs))
     )
     monkeypatch.setattr(ci, "_RETRO_BACKLOG_NOTIFY_AT", 3)
 

@@ -540,7 +540,7 @@ def merge_boundary(monkeypatch):
     monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, branch: {"ok": True})
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda *a, **k: {"state": "success", "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(

@@ -4,6 +4,7 @@ capacity wait, not a crash — it must not burn the rework or transport budget."
 import json
 
 from pipeline import no_progress
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 from pipeline.no_progress import classify_no_progress, is_capacity_failure
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -30,7 +31,7 @@ def _setup(tmp_path, monkeypatch, log, **story_extra):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(manifest))
     notes = []
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: notes.append((a, k)))
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: notes.append((a, k)))
     return story, manifest, path, worktree, notes
 
 

@@ -46,6 +46,7 @@ import pipeline.ci as _pipeline_ci
 import pipeline.server as p
 from pipeline import merge, merge_approve
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 
 PLAN = "mergeeventplan"
 KEY = "S1"
@@ -176,7 +177,7 @@ def _patch_merge_boundaries(monkeypatch):
         _pipeline_ci, "_reverify_acceptance", lambda *a, **k: {"state": "pass"}
     )
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda *a, **k: {"state": "pass"})
-    monkeypatch.setattr(p, "_merge_pr", lambda *a, **k: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda *a, **k: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda *a, **k: None)
     monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
     monkeypatch.setattr(p, "_mcp_self_source_touched", lambda *a, **k: [])

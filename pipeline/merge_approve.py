@@ -231,13 +231,14 @@ def _reverify(ctx: MergeContext, settings: Any) -> dict[str, Any] | None:
 
 
 def _merge_pr_step(ctx: MergeContext) -> Any:
-    from .server import _default_branch, _mcp_self_source_touched, _merge_pr
+    from . import pr as _pr
+    from .server import _default_branch, _mcp_self_source_touched
 
     worktree = ctx.story.get("worktree", "")
     # _merge_pr removes the worktree and deletes the branch, so the
     # self-source diff must be taken BEFORE the merge, not after.
     mcp_touched = _mcp_self_source_touched(worktree, f"origin/{_default_branch()}")
-    _merge_pr(ctx.story.get("worktree", ""), ctx.story_key)
+    _pr._merge_pr(ctx.story.get("worktree", ""), ctx.story_key)
     return mcp_touched
 
 

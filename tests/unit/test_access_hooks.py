@@ -19,6 +19,7 @@ import pytest
 
 from app.plugin_loader import ALLOWLIST_ENV
 from pipeline import access_hooks
+from pipeline import pr as _pr_owner
 from pipeline.access_hooks import (
     ACCESS_HOOK_PLUGIN_ENV,
     REFUSAL_PREFIX,
@@ -464,7 +465,7 @@ def manual_merge_spies(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
         return real_run(cmd, *args, **kwargs)
 
     monkeypatch.setattr(server, "_rebase_onto_master", _rebase)
-    monkeypatch.setattr(server, "_merge_pr", _merge_pr)
+    monkeypatch.setattr(_pr_owner, "_merge_pr", _merge_pr)
     monkeypatch.setattr(merge.subprocess, "run", _spy_run)
     return calls
 

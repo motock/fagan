@@ -74,7 +74,7 @@ _auto_escalation_enabled = _ServerRef("_auto_escalation_enabled")
 _escalate_review_to_claude = _ServerRef("_escalate_review_to_claude")
 _has_review_findings = _ServerRef("_has_review_findings")
 _is_test_file_path = _ServerRef("_is_test_file_path")
-_open_pr = _ServerRef("_open_pr")
+_open_pr = _ModuleRef("pipeline.pr", "_open_pr")
 
 
 def _unaddressed_findings(findings, changed_files, worktree):
@@ -109,7 +109,7 @@ def _warn_on_pr_title_mismatch(plan_name, story_key, story, worktree, **kwargs):
 _reverify_acceptance = _ModuleRef("pipeline.ci", "_reverify_acceptance")
 _extract_blocking_finding_files = _ServerRef("_extract_blocking_finding_files")
 _extract_suggested_commit_message = _ServerRef("_extract_suggested_commit_message")
-_post_pr_comment = _ServerRef("_post_pr_comment")
+_post_pr_comment = _ModuleRef("pipeline.pr", "_post_pr_comment")
 _format_review_comment = _ServerRef("_format_review_comment")
 detect_test_command = _ServerRef("detect_test_command")
 backend = _ServerRef("backend")

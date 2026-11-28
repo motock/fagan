@@ -53,6 +53,7 @@ import pipeline.ci as _pipeline_ci
 import pipeline.server as p
 import pipeline.ticketing as pt
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 
 # ---------------------------------------------------------------------------
 # Fixtures (mirror test_review_story_stale_guard.py / test_review_story_lock_guard.py
@@ -146,7 +147,7 @@ def _force_request_changes(monkeypatch, output=None):
     def _boom_pr(*a, **k):
         raise AssertionError("PR must not be opened on REQUEST_CHANGES")
 
-    monkeypatch.setattr(p, "_open_pr", _boom_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _boom_pr)
     return reviewer_calls
 
 

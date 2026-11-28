@@ -21,6 +21,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
+from pipeline import pr as _pr_owner
 from pipeline.server import (
     MERGE_MAX_ATTEMPTS,
     _advance_pipeline_locked,
@@ -85,7 +86,7 @@ def _patch_merge_boundaries(monkeypatch, ci_once, *, rebase_push=None):
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_build", lambda worktree, **k: {"state": "pass"},
     )
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(
@@ -359,7 +360,7 @@ class TestExpiryPath:
             return {"state": "pending", "error": "checks running"}
 
         _patch_merge_boundaries(monkeypatch, ci_once)
-        monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
+        monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
         _write_manifest(
             plan_dir, "go",
             {"P1": _story(

@@ -45,6 +45,7 @@ from pathlib import Path
 import pipeline.advance as adv
 import pipeline.advance_merge as adv_merge
 import pipeline.ci as _pipeline_ci
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _hermetic_ollama_seams,
@@ -160,7 +161,7 @@ def _stub_tick(monkeypatch, markers):
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr(
-        p, "_merge_pr", lambda worktree, key: markers.append(("merge", key)),
+        _pr_owner, "_merge_pr", lambda worktree, key: markers.append(("merge", key)),
     )
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan: None)
     monkeypatch.setattr(p, "_maybe_record_retro", lambda plan, manifest: None)

@@ -30,6 +30,7 @@ import pipeline.persistence as ppers
 import pipeline.server as p
 import pipeline.store as pstore
 from pipeline import audit, review_audit
+from pipeline import pr as _pr_owner
 from pipeline.review_logic import review_logic_fingerprint
 
 #: Text that must never reach the audit stream: verdict prose and feedback.
@@ -132,7 +133,7 @@ def _reviewed_story(repo, **overrides):
 def _quiet_environment(monkeypatch):
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: False)
-    monkeypatch.setattr(p, "_open_pr", lambda *a, **k: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://gh/pr/1")
 
 
 def _record_reviewer(monkeypatch, output=f"{VERDICT_TEXT}\nVERDICT: APPROVE"):

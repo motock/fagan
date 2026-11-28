@@ -4,6 +4,7 @@ Split out of test_pipeline_mcp_server.py to keep it under the project's line-cou
 """
 
 from app import backend
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 from pipeline import ticketing as pt
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -475,7 +476,7 @@ def test_review_story_rate_limited_leaves_status_tests_passed(plan_dir, agents_d
 
     def _boom(*a, **k):
         raise AssertionError("PR must not be opened on rate-limit deferral")
-    monkeypatch.setattr(p, "_open_pr", _boom)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _boom)
 
     result = p.review_story("rl_defer", "S1")
 
@@ -495,7 +496,7 @@ def test_review_story_rate_limited_does_not_increment_rework_attempts(plan_dir, 
                "rework_attempts": 2},
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: _RATE_LIMIT_MSG)
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
 
     p.review_story("rl_noincr", "S1")
@@ -511,7 +512,7 @@ def test_review_story_rate_limited_notifies_user(plan_dir, agents_dir, monkeypat
                "worktree": str(plan_dir / "wt"), "risk": "low"},
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: _RATE_LIMIT_MSG)
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
     notes = []
     monkeypatch.setattr(
@@ -553,7 +554,7 @@ def test_review_story_bare_request_changes_is_treated_as_inconclusive(plan_dir, 
                "worktree": str(plan_dir / "wt"), "risk": "low"},
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: REQUEST_CHANGES")
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR on empty REQUEST_CHANGES")))
     notes = []
     monkeypatch.setattr(
@@ -582,7 +583,7 @@ def test_review_story_bare_request_changes_parks_after_max_inconclusive_attempts
     })
     pr_calls = []
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: REQUEST_CHANGES")
-    monkeypatch.setattr(p, "_open_pr", lambda *a, **k: pr_calls.append(1))
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: pr_calls.append(1))
     notes = []
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
@@ -624,7 +625,7 @@ def test_review_story_defers_on_ollama_rate_limited(plan_dir, agents_dir, monkey
     # _open_pr must NOT be called on deferral.
     def _boom(*a, **k):
         raise AssertionError("PR must not be opened on rate-limit deferral")
-    monkeypatch.setattr(p, "_open_pr", _boom)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _boom)
 
     result = p.review_story("rl_ollama", "S1")
 
@@ -723,7 +724,7 @@ def test_review_story_high_risk_security_rate_limited_defers(plan_dir, agents_di
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: APPROVE")
     monkeypatch.setattr(p, "_run_security_reviewer", lambda wt, br, **k: _RATE_LIMIT_MSG)
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR on security defer")))
     monkeypatch.setattr(p, "_notify_user", lambda *a: None)
 
@@ -750,7 +751,7 @@ def test_advance_pipeline_reports_review_deferred_on_rate_limit(plan_dir, agents
     # memory).
     monkeypatch.setattr(p, "_role_resource_ok", lambda role, plan_role_config=None: (True, ""))
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: _RATE_LIMIT_MSG)
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR on defer")))
     monkeypatch.setattr(p, "_notify_user", lambda *a: None)
 
@@ -798,7 +799,7 @@ def test_review_story_review_fallback_to_local_after_repeated_rate_limit(plan_di
         return "VERDICT: APPROVE"
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
-    monkeypatch.setattr(p, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
     monkeypatch.setattr(p, "_notify_user", lambda *a: None)
 
     result1 = p.review_story("fb_local", "S1")
@@ -837,7 +838,7 @@ def test_review_story_review_fallback_to_explicit_provider_after_repeated_rate_l
         return "VERDICT: APPROVE"
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
-    monkeypatch.setattr(p, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
     monkeypatch.setattr(p, "_notify_user", lambda *a: None)
 
     p.review_story("fb_lmstudio", "S1")
@@ -864,7 +865,7 @@ def test_review_story_fallback_disabled_by_default_keeps_deferring(plan_dir, age
         return _RATE_LIMIT_MSG
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
     monkeypatch.setattr(p, "_notify_user", lambda *a: None)
 
@@ -885,7 +886,7 @@ def test_review_story_review_fallback_off_setting_keeps_deferring(plan_dir, agen
                "worktree": str(plan_dir / "wt"), "risk": "low"},
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, backend_name=None, **k: _RATE_LIMIT_MSG)
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
     monkeypatch.setattr(p, "_notify_user", lambda *a: None)
 
@@ -945,7 +946,7 @@ def test_review_story_review_fallback_after_one_triggers_on_first_deferral(plan_
         return _RATE_LIMIT_MSG
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
-    monkeypatch.setattr(p, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
     monkeypatch.setattr(p, "_notify_user", lambda *a: None)
 
     result = p.review_story("fb_after_one", "S1")
@@ -975,7 +976,7 @@ def test_review_story_high_risk_security_ignores_review_fallback(plan_dir, agent
         return _RATE_LIMIT_MSG
 
     monkeypatch.setattr(p, "_run_security_reviewer", _sec_stub)
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR on security defer")))
     monkeypatch.setattr(p, "_notify_user", lambda *a: None)
 

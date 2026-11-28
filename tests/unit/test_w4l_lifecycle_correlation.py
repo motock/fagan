@@ -59,6 +59,7 @@ import pipeline.ci as _pipeline_ci
 import pipeline.escalation as esc
 import pipeline.server as p
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 from pipeline.server import _advance_pipeline_locked
 
 PLAN = "correlplan"
@@ -158,12 +159,12 @@ def _patch_review_boundaries(monkeypatch, reviewer_output, *, open_pr_raises):
         def _boom_pr(*a, **k):
             raise subprocess.CalledProcessError(1, "gh")
 
-        monkeypatch.setattr(p, "_open_pr", _boom_pr)
+        monkeypatch.setattr(_pr_owner, "_open_pr", _boom_pr)
     else:
         monkeypatch.setattr(
-            p, "_open_pr", lambda *a, **k: "https://example.test/pr/1"
+            _pr_owner, "_open_pr", lambda *a, **k: "https://example.test/pr/1"
         )
-    monkeypatch.setattr(p, "_post_pr_comment", lambda *a, **k: None)
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", lambda *a, **k: None)
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_acceptance", lambda *a, **k: {"state": "pass"}
     )
@@ -188,7 +189,7 @@ def _patch_merge_boundaries(monkeypatch):
         _pipeline_ci, "_reverify_acceptance", lambda *a, **k: {"state": "pass"}
     )
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda *a, **k: {"state": "pass"})
-    monkeypatch.setattr(p, "_merge_pr", lambda *a, **k: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda *a, **k: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda *a, **k: None)
     monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
     monkeypatch.setattr(p, "_mcp_self_source_touched", lambda *a, **k: [])
@@ -219,7 +220,7 @@ def _patch_advance_boundaries(monkeypatch):
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_build", lambda *a, **k: {"state": "pass"}, raising=False
     )
-    monkeypatch.setattr(p, "_merge_pr", lambda *a, **k: "merged", raising=False)
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda *a, **k: "merged", raising=False)
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda *a, **k: None, raising=False)
     monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None, raising=False)
 

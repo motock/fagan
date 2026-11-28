@@ -58,6 +58,7 @@ from pipeline import pr as pr_mod
 # The module that owns the re-adjudication pass guarded by these tests.
 from pipeline import advance as advance_mod
 import pipeline.ci as _pipeline_ci
+from pipeline import pr as _pr_owner
 
 HOLD_REASON = "high risk held for human review"
 PLAN = "PLAN-1"
@@ -263,7 +264,7 @@ class _Harness:
             self.merge_calls.append((worktree, key))
             return "merged"
 
-        monkeypatch.setattr(server_mod, "_merge_pr", fake_merge_pr, raising=False)
+        monkeypatch.setattr(_pr_owner, "_merge_pr", fake_merge_pr, raising=False)
         monkeypatch.setattr(
             server_mod,
             "_atomic_write_json",

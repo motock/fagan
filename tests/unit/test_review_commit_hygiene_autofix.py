@@ -36,6 +36,7 @@ import pytest
 
 import pipeline.server as p
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 
 # ---------------------------------------------------------------------------
 # Fixtures (mirror test_final_rework_escalation.py so this file is fully
@@ -137,9 +138,9 @@ def _force_request_changes(monkeypatch, output):
     monkeypatch.setattr(p, "_run_reviewer", _fake_reviewer)
 
     open_pr = Mock(return_value="https://gh/pr/1")
-    monkeypatch.setattr(p, "_open_pr", open_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", open_pr)
     post_comment = Mock()
-    monkeypatch.setattr(p, "_post_pr_comment", post_comment)
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", post_comment)
     return open_pr, post_comment
 
 

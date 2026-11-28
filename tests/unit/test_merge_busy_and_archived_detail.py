@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import dashboard as d
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 
 BUSY_RESULT = {
@@ -53,7 +54,7 @@ def _parked_approved_story(plan_dir, name):
 
 def _stub_merge_seams(monkeypatch):
     # Stop at the first merge seam: the lock/wait behaviour is what is under test.
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
 
 

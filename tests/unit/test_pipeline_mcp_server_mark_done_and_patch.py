@@ -9,6 +9,7 @@ import pipeline.ci as _pipeline_ci
 from app import (
     role_registry,
 )
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _clear_caches,
@@ -217,7 +218,7 @@ def test_review_story_approve_opens_pr(plan_dir, agents_dir, monkeypatch):
                "worktree": str(plan_dir / "wt"), "risk": "low"},
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     result = p.review_story("rv", "S1")
     assert result["verdict"] == "APPROVE"
@@ -333,7 +334,7 @@ def test_review_story_calls_llm_reviewer_normally_without_acceptance_failed_revi
     reviewer_calls = []
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda wt, br, **k: reviewer_calls.append(1) or "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
     _write_manifest(plan_dir, "rv3", {
         "S1": {"summary": "Add thing", "status": "tests_passed",
                "worktree": str(plan_dir / "wt"), "risk": "low"},
@@ -355,7 +356,7 @@ def test_review_story_calls_llm_reviewer_when_acceptance_failed_review_but_no_la
     reviewer_calls = []
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda wt, br, **k: reviewer_calls.append(1) or "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
     _write_manifest(plan_dir, "rv4", {
         "S1": {"summary": "Add thing", "status": "tests_passed",
                "worktree": str(plan_dir / "wt"), "risk": "low",
@@ -378,7 +379,7 @@ def test_review_story_calls_llm_reviewer_when_last_test_check_passed(
     reviewer_calls = []
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda wt, br, **k: reviewer_calls.append(1) or "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
     _write_manifest(plan_dir, "rv5", {
         "S1": {"summary": "Add thing", "status": "tests_passed",
                "worktree": str(plan_dir / "wt"), "risk": "low",
@@ -415,7 +416,7 @@ def test_review_story_passes_plan_role_config_from_manifest_to_reviewer(
         return "VERDICT: APPROVE"
 
     monkeypatch.setattr(p, "_run_reviewer", _fake_reviewer)
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     p.review_story("rvcfg", "S1")
 
@@ -442,7 +443,7 @@ def test_review_story_request_changes_opens_no_pr(plan_dir, agents_dir, monkeypa
     def _boom(*a, **k):
         raise AssertionError("PR must not be opened on REQUEST_CHANGES")
 
-    monkeypatch.setattr(p, "_open_pr", _boom)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _boom)
 
     result = p.review_story("rv", "S1")
     assert result["verdict"] == "REQUEST_CHANGES"
@@ -665,7 +666,7 @@ def test_review_story_clears_feedback_and_rework_on_approve(plan_dir, agents_dir
                "review_feedback": "old gripes", "rework_attempts": 2},
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     p.review_story("rvclear", "S1")
 
@@ -878,7 +879,7 @@ def test_merge_pr_does_not_pass_delete_branch_to_gh(monkeypatch, tmp_path):
 
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
     monkeypatch.setattr(p, "REPO_ROOT", tmp_path)
-    result = p._merge_pr(str(tmp_path / "wt"), "S1")
+    result = _pr_owner._merge_pr(str(tmp_path / "wt"), "S1")
 
     assert result == "merged"
     gh_calls = [c for c in calls if c[:2] == ["gh", "pr"]]
@@ -898,7 +899,7 @@ def test_merge_pr_cleans_up_worktree_and_branches_after_merge(monkeypatch, tmp_p
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
     monkeypatch.setattr(p, "REPO_ROOT", tmp_path)
     worktree = str(tmp_path / "wt")
-    p._merge_pr(worktree, "S1")
+    _pr_owner._merge_pr(worktree, "S1")
 
     cmds = [c for c, _cwd in calls]
     assert ["git", "worktree", "remove", "--force", worktree] in cmds

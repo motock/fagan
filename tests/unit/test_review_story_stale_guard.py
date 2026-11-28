@@ -20,6 +20,7 @@ import pytest
 
 import pipeline.server as p
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 
 # ---------------------------------------------------------------------------
 # Fixtures (mirror test_pipeline_mcp_server.py / test_review_story_same_sha.py
@@ -140,7 +141,7 @@ def test_review_story_skips_when_status_not_tests_passed(
         pr_calls.append((a, k))
         return "https://gh/pr/should-not-open"
 
-    monkeypatch.setattr(p, "_open_pr", _open_pr_sentinel)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _open_pr_sentinel)
 
     result = p.review_story("rv", "S1")
 
@@ -186,7 +187,7 @@ def test_review_story_skips_when_status_missing(plan_dir, agents_dir, monkeypatc
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda *a, **k: reviewer_calls.append((a, k)) or "VERDICT: APPROVE")
     pr_calls = []
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: pr_calls.append((a, k)) or "https://gh/x")
 
     # Must not raise.
@@ -222,7 +223,7 @@ def test_review_story_skips_when_status_is_none(plan_dir, agents_dir, monkeypatc
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda *a, **k: reviewer_calls.append((a, k)) or "VERDICT: APPROVE")
     pr_calls = []
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: pr_calls.append((a, k)) or "https://gh/x")
 
     result = p.review_story("rv", "S1")
@@ -277,7 +278,7 @@ def test_review_story_skip_fires_before_sha_guard_no_subprocess(
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda *a, **k: reviewer_calls.append((a, k)) or "VERDICT: APPROVE")
     pr_calls = []
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: pr_calls.append((a, k)) or "https://gh/x")
 
     result = p.review_story("rv", "S1")
@@ -327,7 +328,7 @@ def test_review_story_skip_does_not_write_manifest(
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda *a, **k: reviewer_calls.append((a, k)) or "VERDICT: APPROVE")
     pr_calls = []
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: pr_calls.append((a, k)) or "https://gh/x")
 
     result = p.review_story("rv", "S1")
@@ -368,7 +369,7 @@ def test_review_story_tests_passed_still_runs_reviewer(
         return "VERDICT: APPROVE"
 
     monkeypatch.setattr(p, "_run_reviewer", _fake_reviewer)
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     result = p.review_story("rv", "S1")
 
@@ -399,7 +400,7 @@ def test_review_story_tests_passed_request_changes_still_runs(
     def _boom(*a, **k):
         raise AssertionError("PR must not be opened on REQUEST_CHANGES")
 
-    monkeypatch.setattr(p, "_open_pr", _boom)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _boom)
 
     result = p.review_story("rv", "S1")
     assert result["verdict"] == "REQUEST_CHANGES"

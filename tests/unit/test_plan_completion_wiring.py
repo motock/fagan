@@ -47,6 +47,7 @@ from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     plan_dir,
 )
 import pipeline.ci as _pipeline_ci
+from pipeline import pr as _pr_owner
 
 
 # ---------------------------------------------------------------------------
@@ -207,7 +208,7 @@ def _stub_advance_merge_boundaries(monkeypatch):
         p, "_mcp_self_source_touched", lambda worktree, ref: False,
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
-    monkeypatch.setattr(p, "_merge_pr", lambda worktree, key: None)
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda worktree, key: None)
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan: None)
     monkeypatch.setattr(p, "_maybe_record_retro", lambda plan, manifest: None)
     monkeypatch.setattr(p, "_mcp_restart_notice", lambda touched: "restart")
@@ -274,7 +275,7 @@ def _stub_approve_merge_boundaries(monkeypatch):
         _pipeline_ci, "_reverify_acceptance", lambda *a, **k: {"state": "pass"},
     )
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda *a, **k: {"state": "pass"})
-    monkeypatch.setattr(p, "_merge_pr", lambda *a, **k: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda *a, **k: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda *a, **k: None)
     monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
     monkeypatch.setattr(p, "_mcp_self_source_touched", lambda *a, **k: [])

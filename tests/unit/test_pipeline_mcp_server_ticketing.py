@@ -177,7 +177,7 @@ def test_open_pr_pushes_branch_before_creating_pr(monkeypatch, tmp_path):
         return Result()
 
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
-    url = p._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
+    url = pr_mod._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
 
     assert url == "https://gh/pr/1"
     push_calls = [c for c in calls if c[:2] == ["git", "push"]]
@@ -212,7 +212,7 @@ def test_open_pr_force_pushes_with_lease_to_survive_a_prior_rebase(monkeypatch, 
         return Result()
 
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
-    p._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
+    pr_mod._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
 
     push_calls = [c for c in calls if c[:2] == ["git", "push"]]
     assert push_calls, "expected the branch to be pushed before opening a PR"
@@ -242,7 +242,7 @@ def test_open_pr_reuses_existing_pr_when_one_already_exists(monkeypatch, tmp_pat
         return Result()
 
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
-    url = p._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
+    url = pr_mod._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
 
     assert url == "https://github.com/org/repo/pull/4"
     view_calls = [c for c in calls if c[:2] == ["gh", "pr"] and "view" in c]
@@ -262,7 +262,7 @@ def test_open_pr_reraises_other_gh_pr_create_failures(monkeypatch, tmp_path):
 
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
     with pytest.raises(p.subprocess.CalledProcessError):
-        p._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
+        pr_mod._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
 
 
 # ---------- Story branch alias resolution (rework suffix branches) ----------
@@ -312,7 +312,7 @@ def test_open_pr_pushes_and_creates_pr_from_rework_alias_branch(
 ):
     calls, _fake_run = _stub_run_recording_head("agent/s1-followup\n")
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
-    p._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
+    pr_mod._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
 
     push_calls = [c for c in calls if c[:2] == ["git", "push"]]
     create_calls = [c for c in calls if c[:3] == ["gh", "pr", "create"]]
@@ -333,7 +333,7 @@ def test_open_pr_keeps_convention_branch_when_head_is_already_on_it(
 ):
     calls, _fake_run = _stub_run_recording_head("agent/s1\n")
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
-    p._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
+    pr_mod._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
 
     push_calls = [c for c in calls if c[:2] == ["git", "push"]]
     create_calls = [c for c in calls if c[:3] == ["gh", "pr", "create"]]
@@ -348,7 +348,7 @@ def test_open_pr_falls_back_to_convention_branch_when_rev_parse_fails(
 ):
     calls, _fake_run = _stub_run_recording_head("", revparse_returncode=128)
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
-    p._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
+    pr_mod._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
 
     push_calls = [c for c in calls if c[:2] == ["git", "push"]]
     create_calls = [c for c in calls if c[:3] == ["gh", "pr", "create"]]
@@ -363,7 +363,7 @@ def test_open_pr_falls_back_to_convention_branch_when_head_is_detached(
 ):
     calls, _fake_run = _stub_run_recording_head("HEAD\n")
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
-    p._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
+    pr_mod._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
 
     push_calls = [c for c in calls if c[:2] == ["git", "push"]]
     create_calls = [c for c in calls if c[:3] == ["gh", "pr", "create"]]
@@ -379,7 +379,7 @@ def test_merge_pr_merges_and_cleans_up_the_same_rework_alias_branch(
     calls, _fake_run = _stub_run_recording_head("agent/s1-followup\n")
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
     monkeypatch.setattr(p, "REPO_ROOT", str(tmp_path / "repo"))
-    result = p._merge_pr(str(tmp_path / "wt"), "S1")
+    result = pr_mod._merge_pr(str(tmp_path / "wt"), "S1")
 
     assert result == "https://gh/pr/1"
     merge_calls = [c for c in calls if c[:3] == ["gh", "pr", "merge"]]
@@ -444,7 +444,7 @@ def test_merge_pr_passes_pr_title_as_explicit_squash_subject(
     calls, _fake_run = _stub_run_with_pr_title("S1: Add thing\n")
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
     monkeypatch.setattr(p, "REPO_ROOT", str(tmp_path / "repo"))
-    result = p._merge_pr(str(tmp_path / "wt"), "S1")
+    result = pr_mod._merge_pr(str(tmp_path / "wt"), "S1")
 
     view_calls = [c for c in calls if c[:3] == ["gh", "pr", "view"]]
     assert view_calls == [
@@ -479,7 +479,7 @@ def test_merge_pr_omits_subject_when_title_lookup_fails(monkeypatch, tmp_path):
     calls, _fake_run = _stub_run_with_pr_title("", title_returncode=1)
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
     monkeypatch.setattr(p, "REPO_ROOT", str(tmp_path / "repo"))
-    result = p._merge_pr(str(tmp_path / "wt"), "S1")
+    result = pr_mod._merge_pr(str(tmp_path / "wt"), "S1")
 
     merge_calls = [c for c in calls if c[:3] == ["gh", "pr", "merge"]]
     assert merge_calls == [["gh", "pr", "merge", "agent/s1", "--squash"]], (
@@ -497,7 +497,7 @@ def test_merge_pr_omits_subject_when_title_is_blank(
     calls, _fake_run = _stub_run_with_pr_title(blank)
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
     monkeypatch.setattr(p, "REPO_ROOT", str(tmp_path / "repo"))
-    result = p._merge_pr(str(tmp_path / "wt"), "S1")
+    result = pr_mod._merge_pr(str(tmp_path / "wt"), "S1")
 
     merge_calls = [c for c in calls if c[:3] == ["gh", "pr", "merge"]]
     assert merge_calls == [["gh", "pr", "merge", "agent/s1", "--squash"]]
@@ -509,8 +509,9 @@ def test_resolve_story_branch_helper_contract_in_pipeline_pr_module():
     """The resolver must be a module-level helper in pipeline/pr.py, both
     _open_pr and _merge_pr must route through it (the old inline
     f"agent/{story_key.lower()}" computation must be gone from both), the
-    'Tests mock this function' docstring contract stays intact, and server
-    keeps re-exporting the seams so patch-via-p.<name> still lands."""
+    'Tests mock this function' docstring contract stays intact, and the seams
+    live only on pipeline.pr (server does not re-export them), so patching
+    pr_mod.<name> is what lands."""
     assert callable(pr_mod._resolve_story_branch)
     module_src = inspect.getsource(pr_mod)
     assert "def _resolve_story_branch(" in module_src
@@ -531,8 +532,8 @@ def test_resolve_story_branch_helper_contract_in_pipeline_pr_module():
     assert "Tests mock this function" in (pr_mod._open_pr.__doc__ or "")
     assert "Tests mock this function" in (pr_mod._merge_pr.__doc__ or "")
 
-    assert p._open_pr is pr_mod._open_pr
-    assert p._merge_pr is pr_mod._merge_pr
+    assert not hasattr(p, "_open_pr")
+    assert not hasattr(p, "_merge_pr")
 
 
 def test_resolve_story_branch_returns_alias_and_runs_rev_parse_in_worktree(
@@ -655,7 +656,7 @@ def test_open_pr_routes_branch_through_resolve_story_branch_helper(
 
     monkeypatch.setattr(p.subprocess, "run", _fake_run)
     monkeypatch.setattr(pr_mod, "_resolve_story_branch", _fake_resolve)
-    p._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
+    pr_mod._open_pr(str(tmp_path), "S1", {"summary": "Add thing"})
 
     assert seen == [(str(tmp_path), "S1")]
     push_calls = [c for c in calls if c[:2] == ["git", "push"]]

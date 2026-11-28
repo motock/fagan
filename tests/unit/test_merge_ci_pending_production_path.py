@@ -31,6 +31,7 @@ import pytest
 import pipeline.ci as _pipeline_ci
 import pipeline.ci as pci
 import pipeline.server as p
+from pipeline import pr as _pr_owner
 
 # ---------------------------------------------------------------------------
 # Manifest helpers (local copies so this file is self-contained).
@@ -99,7 +100,7 @@ def _patch_merge_boundaries_production(monkeypatch, ci_state="pending"):
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_build", lambda worktree, **k: {"state": "pass"},
     )
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(

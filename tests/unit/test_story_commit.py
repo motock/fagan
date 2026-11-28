@@ -30,6 +30,7 @@ import pipeline.server as p
 from app.identity import LOCAL_OPERATOR
 from pipeline import concurrency as pcon
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 from pipeline import story_commit
 from pipeline.actor import bind_principal
 
@@ -145,8 +146,8 @@ def test_review_story_keeps_other_story_update_made_during_review(
 
     monkeypatch.setattr(p, "_run_reviewer", fake_reviewer)
     monkeypatch.setattr(p, "_notify_user", lambda *_a, **_k: None)
-    monkeypatch.setattr(p, "_open_pr", lambda *_a, **_k: "https://example.invalid/pr/1")
-    monkeypatch.setattr(p, "_post_pr_comment", lambda *_a, **_k: None)
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *_a, **_k: "https://example.invalid/pr/1")
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", lambda *_a, **_k: None)
 
     with bind_principal(LOCAL_OPERATOR):
         result = p.review_story(PLAN, "S1")

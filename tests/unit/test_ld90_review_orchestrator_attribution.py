@@ -16,6 +16,7 @@ import ast
 import inspect
 import sys
 
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (
     _read_manifest,
@@ -139,7 +140,7 @@ def test_inconclusive_park_without_correlation_id_is_attributed_to_story(
                "worktree": str(plan_dir / "wt"), "risk": "low"},
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: REQUEST_CHANGES")
-    monkeypatch.setattr(p, "_open_pr", lambda *a, **k: None)
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: None)
     calls = []
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: calls.append((a, k)))
 

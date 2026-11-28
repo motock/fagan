@@ -15,6 +15,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 from pipeline import unpark as unpark_mod
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -267,7 +268,7 @@ def test_dispatch_of_an_unknown_plan_keeps_its_refusal(plan_dir, monkeypatch) ->
 def _approve_mocks(monkeypatch) -> None:
     monkeypatch.setattr(p, "_rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda br, **_: {"state": "pass", "error": ""})
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
 
 

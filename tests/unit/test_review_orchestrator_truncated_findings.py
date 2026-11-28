@@ -29,6 +29,7 @@ import pytest
 import pipeline.server as p
 from pipeline import parsers
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 
 # ---------------------------------------------------------------------------
 # Fixtures (mirror test_final_rework_escalation.py - standalone, no cross-file
@@ -88,7 +89,7 @@ def _force_reviewer_output(monkeypatch, output):
     def _boom_pr(*a, **k):
         raise AssertionError("PR must not be opened on REQUEST_CHANGES")
 
-    monkeypatch.setattr(p, "_open_pr", _boom_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _boom_pr)
 
 
 def _disable_auto_escalation(monkeypatch):

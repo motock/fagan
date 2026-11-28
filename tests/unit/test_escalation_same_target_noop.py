@@ -34,6 +34,7 @@ import pytest
 import pipeline.server as p
 import pipeline.triage as ptriage
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 
 SAME_BACKEND = "ollama"
 SAME_MODEL = "glm-5.3:cloud"
@@ -139,7 +140,7 @@ def _force_request_changes(monkeypatch, output=None):
     def _boom_pr(*a, **k):
         raise AssertionError("PR must not be opened on REQUEST_CHANGES")
 
-    monkeypatch.setattr(p, "_open_pr", _boom_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _boom_pr)
 
 
 def _assert_no_escalation_notification(calls):

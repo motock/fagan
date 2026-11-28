@@ -34,7 +34,7 @@ import harness
 # sys.path so the imports below resolve to THIS worktree's pipeline code.
 sys.path[:] = _ORIG_SYS_PATH
 
-import pipeline.server as _pserver
+import pipeline.pr as _ppr
 from app import pipeline_mcp_server as p
 
 
@@ -53,16 +53,13 @@ def _restore_patched_seams():
     seam_names = ("_open_pr", "_merge_pr")
     ci_seam_names = ("_ci_status", "_ci_status_once")
     originals = {
-        "p": {name: getattr(p, name) for name in seam_names},
-        "server": {name: getattr(_pserver, name) for name in seam_names},
+        "owner": {name: getattr(_ppr, name) for name in seam_names},
         "ci": {name: getattr(_pipeline_ci, name) for name in ci_seam_names},
     }
     readiness_original = _advance_merge._merge_readiness_forge
     yield
-    for name, orig in originals["p"].items():
-        setattr(p, name, orig)
-    for name, orig in originals["server"].items():
-        setattr(_pserver, name, orig)
+    for name, orig in originals["owner"].items():
+        setattr(_ppr, name, orig)
     for name, orig in originals["ci"].items():
         setattr(_pipeline_ci, name, orig)
     _advance_merge._merge_readiness_forge = readiness_original
@@ -175,8 +172,8 @@ def test_stubs_actually_patch_pipeline_server_not_just_the_compat_shim(tmp_path)
 
     assert _pipeline_ci._ci_status.__name__ == "_ci_status_stub"
     assert _pipeline_ci._ci_status_once.__name__ == "_ci_status_once_stub"
-    assert _pserver._open_pr is p._open_pr
-    assert _pserver._merge_pr is p._merge_pr
+    assert _ppr._open_pr.__name__ == "_open_pr_stub"
+    assert _ppr._merge_pr.__name__ == "_merge_pr_stub"
 
 
 def test_ci_status_stub_passes_when_worktree_directory_is_missing(tmp_path, monkeypatch):

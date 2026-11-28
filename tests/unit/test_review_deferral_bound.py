@@ -6,6 +6,7 @@ import json
 import pytest
 
 from app import backend
+from pipeline import pr as _pr_owner
 from pipeline import review_deferral as rd
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -38,7 +39,7 @@ def _arrange(plan_dir, monkeypatch, name, limit, *, count=0, raises=False):
         return _RATE_LIMIT_MSG
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
 

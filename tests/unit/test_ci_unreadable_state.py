@@ -15,6 +15,7 @@ import pipeline.ci as _pipeline_ci
 import pipeline.ci as pci
 import pipeline.server as p
 from pipeline import merge
+from pipeline import pr as _pr_owner
 from pipeline.ci import context_from_manifest as _context
 from pipeline.server import _advance_pipeline_locked
 
@@ -143,7 +144,7 @@ def gate_boundaries(monkeypatch):
     monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance", lambda s, w, k, **kw: {"state": "pass"})
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda w, **kw: {"state": "pass"})
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key, **kw: merged.append(key) or "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key, **kw: merged.append(key) or "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)

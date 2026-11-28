@@ -18,6 +18,7 @@ from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     plan_dir,
 )
 from tests.unit.test_plan_completion_wiring import _stub_approve_merge_boundaries
+from pipeline import pr as _pr_owner
 
 _WORKTREE = "/nonexistent-fcf02-worktree"
 
@@ -108,7 +109,7 @@ def test_should_not_emit_story_merged_when_the_merge_fails(
     def _boom(*a, **k):
         raise RuntimeError("gh merge failed")
 
-    monkeypatch.setattr(p, "_merge_pr", _boom)
+    monkeypatch.setattr(_pr_owner, "_merge_pr", _boom)
     _write_manifest(plan_dir, "fcf02-fail", {"S1": _parked()})
 
     result = p.approve_merge("fcf02-fail", "S1")

@@ -26,6 +26,7 @@ import pytest
 
 import pipeline.server as p
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 from pipeline.config import REWORK_MAX_ATTEMPTS
 
 
@@ -102,7 +103,7 @@ def test_first_review_approve_proceeds_normally(plan_dir, tmp_path, monkeypatch)
     worktree = init_repo(tmp_path)
     create_manifest(plan_dir, plan_name, story_key, worktree)
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
     result = p.review_story(plan_name, story_key)
     assert result["verdict"] == "APPROVE"
     assert result["status"] == "pr_open"
@@ -121,8 +122,8 @@ def test_approve_proceeds_when_tracked_file_was_touched(plan_dir, tmp_path, monk
     monkeypatch.setattr(
         p, "_run_reviewer",
         lambda *a, **k: "VERDICT: REQUEST_CHANGES\n- Blocking: foo.py: needs guard")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
-    monkeypatch.setattr(p, "_post_pr_comment", Mock())
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", Mock())
     p.review_story(plan_name, story_key)
     story = load_story(plan_dir, plan_name, story_key)
     assert story["status"] == "changes_requested"
@@ -132,7 +133,7 @@ def test_approve_proceeds_when_tracked_file_was_touched(plan_dir, tmp_path, monk
     reset_to_tests_passed(plan_dir, plan_name, story_key)
     # Second cycle: APPROVE.
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
     result = p.review_story(plan_name, story_key)
     assert result["verdict"] == "APPROVE"
     assert result["status"] == "pr_open"
@@ -153,8 +154,8 @@ def test_approve_downgraded_when_tracked_file_not_touched(plan_dir, tmp_path, mo
     monkeypatch.setattr(
         p, "_run_reviewer",
         lambda *a, **k: "VERDICT: REQUEST_CHANGES\n- Blocking: foo.py: needs guard")
-    monkeypatch.setattr(p, "_open_pr", Mock(return_value="https://gh/pr/1"))
-    monkeypatch.setattr(p, "_post_pr_comment", Mock())
+    monkeypatch.setattr(_pr_owner, "_open_pr", Mock(return_value="https://gh/pr/1"))
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", Mock())
     p.review_story(plan_name, story_key)
     story = load_story(plan_dir, plan_name, story_key)
     assert story.get("last_review_findings") == ["foo.py"]
@@ -165,9 +166,9 @@ def test_approve_downgraded_when_tracked_file_not_touched(plan_dir, tmp_path, mo
     # Second cycle: reviewer returns APPROVE anyway (the bug under test).
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
     open_pr = Mock(return_value="https://gh/pr/1")
-    monkeypatch.setattr(p, "_open_pr", open_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", open_pr)
     post_comment = Mock()
-    monkeypatch.setattr(p, "_post_pr_comment", post_comment)
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", post_comment)
     result = p.review_story(plan_name, story_key)
     # Downgraded to REQUEST_CHANGES, which now opens the PR and posts the
     # reviewer's findings so a human can see what the gate flagged.
@@ -198,14 +199,14 @@ def test_repeated_downgrade_parks_at_rework_cap(plan_dir, tmp_path, monkeypatch)
     monkeypatch.setattr(
         p, "_run_reviewer",
         lambda *a, **k: "VERDICT: REQUEST_CHANGES\n- Blocking: foo.py: needs guard")
-    monkeypatch.setattr(p, "_open_pr", Mock(return_value="https://gh/pr/1"))
-    monkeypatch.setattr(p, "_post_pr_comment", Mock())
+    monkeypatch.setattr(_pr_owner, "_open_pr", Mock(return_value="https://gh/pr/1"))
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", Mock())
     p.review_story(plan_name, story_key)
     # Now drive repeated cycles where the reviewer keeps APPROVEing but the
     # tracked file foo.py is never touched (only unrelated WIP commits land).
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", Mock(return_value="https://gh/pr/1"))
-    monkeypatch.setattr(p, "_post_pr_comment", Mock())
+    monkeypatch.setattr(_pr_owner, "_open_pr", Mock(return_value="https://gh/pr/1"))
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", Mock())
     # The first REQUEST_CHANGES already consumed one rework attempt. Drive
     # additional review cycles until the cap is reached and the story parks.
     # REWORK_MAX_ATTEMPTS is the cap for a plain (non-escalated, non-oracle)
@@ -217,8 +218,8 @@ def test_repeated_downgrade_parks_at_rework_cap(plan_dir, tmp_path, monkeypatch)
     monkeypatch.setattr(
         p, "_run_reviewer",
         lambda *a, **k: "VERDICT: REQUEST_CHANGES\n- Blocking: foo.py: needs guard")
-    monkeypatch.setattr(p, "_open_pr", Mock(return_value="https://gh/pr/1"))
-    monkeypatch.setattr(p, "_post_pr_comment", Mock())
+    monkeypatch.setattr(_pr_owner, "_open_pr", Mock(return_value="https://gh/pr/1"))
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", Mock())
     p.review_story(plan_name, story_key)
     story = load_story(plan_dir, plan_name, story_key)
     assert story.get("last_review_findings") == ["foo.py"]
@@ -226,8 +227,8 @@ def test_repeated_downgrade_parks_at_rework_cap(plan_dir, tmp_path, monkeypatch)
     # Each subsequent cycle: land an unrelated WIP commit, reset to
     # tests_passed, then review with an APPROVE that must be downgraded.
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", Mock(return_value="https://gh/pr/1"))
-    monkeypatch.setattr(p, "_post_pr_comment", Mock())
+    monkeypatch.setattr(_pr_owner, "_open_pr", Mock(return_value="https://gh/pr/1"))
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", Mock())
     while story.get("status") != "parked":
         commit(worktree, f"unrelated_{attempts}.txt", "wip", msg="wip checkpoint")
         reset_to_tests_passed(plan_dir, plan_name, story_key)
@@ -253,8 +254,8 @@ def test_approve_proceeds_when_no_trackable_findings(plan_dir, tmp_path, monkeyp
     monkeypatch.setattr(
         p, "_run_reviewer",
         lambda *a, **k: "VERDICT: REQUEST_CHANGES\nsome prose finding without a file path")
-    monkeypatch.setattr(p, "_open_pr", Mock(return_value="https://gh/pr/1"))
-    monkeypatch.setattr(p, "_post_pr_comment", Mock())
+    monkeypatch.setattr(_pr_owner, "_open_pr", Mock(return_value="https://gh/pr/1"))
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", Mock())
     p.review_story(plan_name, story_key)
     story = load_story(plan_dir, plan_name, story_key)
     assert story.get("last_review_findings") == []
@@ -263,7 +264,7 @@ def test_approve_proceeds_when_no_trackable_findings(plan_dir, tmp_path, monkeyp
     reset_to_tests_passed(plan_dir, plan_name, story_key)
     # Second cycle: APPROVE must proceed normally (nothing to verify).
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
     result = p.review_story(plan_name, story_key)
     assert result["verdict"] == "APPROVE"
     assert result["status"] == "pr_open"
@@ -293,8 +294,8 @@ def test_approve_proceeds_when_tracked_test_file_untouched_but_suite_passes(
     monkeypatch.setattr(
         p, "_run_reviewer",
         lambda *a, **k: "VERDICT: REQUEST_CHANGES\n- Blocking: test_foo.py: assertion fails")
-    monkeypatch.setattr(p, "_open_pr", Mock(return_value="https://gh/pr/1"))
-    monkeypatch.setattr(p, "_post_pr_comment", Mock())
+    monkeypatch.setattr(_pr_owner, "_open_pr", Mock(return_value="https://gh/pr/1"))
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", Mock())
     p.review_story(plan_name, story_key)
     story = load_story(plan_dir, plan_name, story_key)
     assert story.get("last_review_findings") == ["test_foo.py"]
@@ -307,7 +308,7 @@ def test_approve_proceeds_when_tracked_test_file_untouched_but_suite_passes(
     # Second cycle: a real reviewer's independent verdict is APPROVE.
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
     open_pr = Mock(return_value="https://gh/pr/1")
-    monkeypatch.setattr(p, "_open_pr", open_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", open_pr)
     result = p.review_story(plan_name, story_key)
     assert result["verdict"] == "APPROVE"
     assert result["status"] == "pr_open"
@@ -334,8 +335,8 @@ def test_approve_still_downgraded_for_untouched_non_test_file_alongside_exempt_t
             "- Blocking: test_foo.py: assertion fails\n"
             "- Blocking: server.py: logic bug unrelated to the test failure"
         ))
-    monkeypatch.setattr(p, "_open_pr", Mock(return_value="https://gh/pr/1"))
-    monkeypatch.setattr(p, "_post_pr_comment", Mock())
+    monkeypatch.setattr(_pr_owner, "_open_pr", Mock(return_value="https://gh/pr/1"))
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", Mock())
     p.review_story(plan_name, story_key)
     story = load_story(plan_dir, plan_name, story_key)
     assert set(story.get("last_review_findings", [])) == {"test_foo.py", "server.py"}
@@ -344,9 +345,9 @@ def test_approve_still_downgraded_for_untouched_non_test_file_alongside_exempt_t
     reset_to_tests_passed(plan_dir, plan_name, story_key)
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
     open_pr = Mock(return_value="https://gh/pr/1")
-    monkeypatch.setattr(p, "_open_pr", open_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", open_pr)
     post_comment = Mock()
-    monkeypatch.setattr(p, "_post_pr_comment", post_comment)
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", post_comment)
     result = p.review_story(plan_name, story_key)
     assert result["verdict"] == "REQUEST_CHANGES"
     assert result["status"] == "changes_requested"
@@ -370,8 +371,8 @@ def test_approve_fail_open_on_git_diff_error(plan_dir, tmp_path, monkeypatch):
     monkeypatch.setattr(
         p, "_run_reviewer",
         lambda *a, **k: "VERDICT: REQUEST_CHANGES\n- Blocking: foo.py: needs guard")
-    monkeypatch.setattr(p, "_open_pr", Mock(return_value="https://gh/pr/1"))
-    monkeypatch.setattr(p, "_post_pr_comment", Mock())
+    monkeypatch.setattr(_pr_owner, "_open_pr", Mock(return_value="https://gh/pr/1"))
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", Mock())
     p.review_story(plan_name, story_key)
     story = load_story(plan_dir, plan_name, story_key)
     assert story.get("last_review_findings") == ["foo.py"]
@@ -388,7 +389,7 @@ def test_approve_fail_open_on_git_diff_error(plan_dir, tmp_path, monkeypatch):
     manifest_path.write_text(json.dumps(manifest))
     # Second cycle: APPROVE must proceed despite the git-diff failure.
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
     result = p.review_story(plan_name, story_key)
     assert result["verdict"] == "APPROVE"
     assert result["status"] == "pr_open"

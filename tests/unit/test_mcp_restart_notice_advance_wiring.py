@@ -8,7 +8,7 @@ in test_pipeline_mcp_server.py: patch PIPELINE_AUTONOMY="gated",
 PIPELINE_RISK_THRESHOLD="low", a manifest with one pr_open/APPROVE/risk:low
 story with worktree "/x" (not a real dir, so the rebase/CI/reverify gate is
 skipped entirely and the loop falls straight through to _merge_pr), and patch
-_merge_pr / _mark_plane_done directly on pipeline.server.
+_mark_plane_done on pipeline.server and _merge_pr on pipeline.pr.
 
 advance_pipeline emits other, unrelated notifications during the same tick
 (rebase/CI/merge-attempt messages), so assertions filter collected messages
@@ -20,6 +20,7 @@ import json
 import pytest
 
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 
 
@@ -98,7 +99,7 @@ def test_server_module_reexports_self_modification_helpers():
 def test_notifies_when_pipeline_server_py_was_merged(plan_dir, monkeypatch):
     _gate_autonomy(monkeypatch)
     _write_manifest(plan_dir, "apsrv", {"P1": _approved_story()})
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     notes = []
     monkeypatch.setattr(
@@ -121,7 +122,7 @@ def test_notifies_when_pipeline_server_py_was_merged(plan_dir, monkeypatch):
 def test_notifies_when_only_the_app_module_was_merged(plan_dir, monkeypatch):
     _gate_autonomy(monkeypatch)
     _write_manifest(plan_dir, "apapp", {"P1": _approved_story()})
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     notes = []
     monkeypatch.setattr(
@@ -144,7 +145,7 @@ def test_notifies_when_only_the_app_module_was_merged(plan_dir, monkeypatch):
 def test_both_files_touched_produce_exactly_one_notification(plan_dir, monkeypatch):
     _gate_autonomy(monkeypatch)
     _write_manifest(plan_dir, "apboth", {"P1": _approved_story()})
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     notes = []
     monkeypatch.setattr(
@@ -173,7 +174,7 @@ def test_empty_detection_emits_no_reconnect_notice_and_notify_list_untouched(
 ):
     _gate_autonomy(monkeypatch)
     _write_manifest(plan_dir, "apnone", {"P1": _approved_story()})
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     notes = []
     monkeypatch.setattr(
@@ -200,7 +201,7 @@ def test_detection_runs_before_merge_pr(plan_dir, monkeypatch):
     _write_manifest(plan_dir, "aporder", {"P1": _approved_story()})
     order = []
     monkeypatch.setattr(
-        p, "_merge_pr", lambda wt, key: order.append("merge") or "merged"
+        _pr_owner, "_merge_pr", lambda wt, key: order.append("merge") or "merged"
     )
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
@@ -221,7 +222,7 @@ def test_detection_called_with_worktree_and_origin_default_branch(plan_dir, monk
     _gate_autonomy(monkeypatch)
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     _write_manifest(plan_dir, "apargs", {"P1": _approved_story(worktree="/some/worktree")})
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
     calls = []
@@ -259,7 +260,7 @@ def test_merge_pr_exception_suppresses_reconnect_notice_even_if_touched(
     def _boom(wt, key):
         raise RuntimeError("gh pr merge failed: conflict")
 
-    monkeypatch.setattr(p, "_merge_pr", _boom)
+    monkeypatch.setattr(_pr_owner, "_merge_pr", _boom)
     mark_plane_calls = []
     monkeypatch.setattr(
         p, "_mark_plane_done", lambda key, plan=None: mark_plane_calls.append(key)
@@ -294,7 +295,7 @@ def test_only_the_merged_story_with_touched_files_gets_notified(plan_dir, monkey
             "P2": _approved_story(worktree="/x2"),
         },
     )
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     notes = []
     monkeypatch.setattr(
@@ -320,7 +321,7 @@ def test_only_the_merged_story_with_touched_files_gets_notified(plan_dir, monkey
 def test_notified_story_key_recorded_in_summary_notify(plan_dir, monkeypatch):
     _gate_autonomy(monkeypatch)
     _write_manifest(plan_dir, "apsummary", {"P1": _approved_story()})
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
     monkeypatch.setattr(

@@ -17,6 +17,7 @@ import pytest
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 from pipeline import review_open_pr as rop
 
 PLAN = "openpr-plan"
@@ -177,8 +178,8 @@ def test_successful_open_clears_the_failure_count(monkeypatch, tmp_path):
     story = _story(pr_open_failures=1)
     manifest = {"epics": {}, "stories": {KEY: story}}
     (tmp_path / f"{PLAN}.manifest.json").write_text(json.dumps(manifest))
-    monkeypatch.setattr(p, "_open_pr", lambda *a, **k: "https://example.test/pr/1")
-    monkeypatch.setattr(p, "_post_pr_comment", lambda *a, **k: None)
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://example.test/pr/1")
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", lambda *a, **k: None)
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance", lambda *a, **k: {"state": "pass"})
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
     monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: False)
@@ -202,7 +203,7 @@ def test_two_consecutive_failed_opens_park_the_story_with_correlation_id(
     def _boom_pr(*a, **k):
         raise subprocess.CalledProcessError(1, "gh")
 
-    monkeypatch.setattr(p, "_open_pr", _boom_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _boom_pr)
     story = _story(correlation_id=CID, worktree=str(tmp_path / "wt"))
     manifest = {"epics": {}, "stories": {KEY: story}}
     (tmp_path / f"{PLAN}.manifest.json").write_text(json.dumps(manifest))

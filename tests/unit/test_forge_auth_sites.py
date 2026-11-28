@@ -16,6 +16,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 from pipeline import authorization, concurrency, forge_auth, merge, rebase, server
+from pipeline import pr as _pr_owner
 from pipeline.actor import bind_namespace, current_namespace
 from pipeline.store_memory import InMemoryRecordStore
 from pipeline.store_records import DEFAULT_NAMESPACE
@@ -188,7 +189,7 @@ def _merge_pushes_for(monkeypatch, tmp_path, namespace):
                         lambda story, wt, key, settings=None: {"state": "pass"})
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"})
     monkeypatch.setattr(server, "_mcp_self_source_touched", lambda wt, base: "")
-    monkeypatch.setattr(server, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(server, "_mark_plane_done", lambda *a, **k: None)
 
     with bind_namespace(namespace):

@@ -18,6 +18,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 from pipeline import self_modification as sm
 from pipeline import server as p
 
@@ -95,7 +96,7 @@ def test_detection_is_called_with_worktree_and_default_branch_base_ref(
 
     monkeypatch.setattr(p, "_mcp_self_source_touched", _detect)
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
 
@@ -123,7 +124,7 @@ def test_detection_not_invoked_when_review_verdict_is_not_approve(
         p, "_mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
     )
     merge_calls = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merge_calls.append(key))
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merge_calls.append(key))
 
     result = p.approve_merge("amrej", "P1")
 
@@ -161,7 +162,7 @@ def test_detection_not_invoked_when_ci_check_fails(plan_dir, monkeypatch):
         _pipeline_ci, "_ci_status", lambda branch, sha="", settings=None: {"state": "fail", "error": "red"}
     )
     merge_calls = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merge_calls.append(key))
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merge_calls.append(key))
 
     result = p.approve_merge("amci", "P1")
 
@@ -186,7 +187,7 @@ def test_detection_not_invoked_when_acceptance_reverify_fails(plan_dir, monkeypa
         lambda story, worktree, story_key="", settings=None: {"state": "fail", "error": "broke"},
     )
     merge_calls = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merge_calls.append(key))
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merge_calls.append(key))
 
     result = p.approve_merge("amacc", "P1")
 
@@ -214,7 +215,7 @@ def test_detection_not_invoked_when_build_reverify_fails(plan_dir, monkeypatch):
         _pipeline_ci, "_reverify_build", lambda worktree, settings=None: {"state": "fail", "error": "broke"}
     )
     merge_calls = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merge_calls.append(key))
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merge_calls.append(key))
 
     result = p.approve_merge("ambuild", "P1")
 
@@ -236,7 +237,7 @@ def test_no_reconnect_notice_when_worktree_missing_uses_real_detection(
 ):
     _write_manifest(plan_dir, "amreal", _approved_parked_story(worktree="/x"))
     notes = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
@@ -256,7 +257,7 @@ def test_no_reconnect_notice_when_worktree_missing_uses_real_detection(
 def test_notify_user_called_after_mark_plane_done(plan_dir, monkeypatch):
     _write_manifest(plan_dir, "amorder2", _approved_parked_story())
     order = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(
         p, "_mark_plane_done", lambda key, plan=None: order.append("mark_done")
     )
@@ -279,7 +280,7 @@ def test_notify_user_called_after_mark_plane_done(plan_dir, monkeypatch):
 def test_reconnect_notice_text_matches_helper_output(plan_dir, monkeypatch):
     _write_manifest(plan_dir, "amtext", _approved_parked_story())
     notes = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)

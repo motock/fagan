@@ -40,6 +40,7 @@ import pytest
 from app.identity import LOCAL_OPERATOR
 from pipeline import ci as ci_mod
 from pipeline import merge as merge_mod
+from pipeline import pr as pr_mod
 from pipeline import server as server_mod
 from pipeline.actor import ANONYMOUS, bind_principal
 
@@ -166,8 +167,8 @@ def test_anonymous_merge_is_refused_without_running_git_or_ci(plan_dir, monkeypa
     def _must_not_run(*args, **kwargs):
         raise AssertionError("merge helper ran")
 
+    monkeypatch.setattr(pr_mod, "_merge_pr", _must_not_run)
     for name in (
-        "_merge_pr",
         "_rebase_onto_master",
         "_mark_plane_done",
         "_mcp_restart_notice",

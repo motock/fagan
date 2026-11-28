@@ -34,6 +34,7 @@ import pytest
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 
 # ---------------------------------------------------------------------------
 # Fixtures (mirror test_final_rework_escalation.py - fully standalone).
@@ -119,9 +120,9 @@ def _force_request_changes(monkeypatch, output):
     monkeypatch.setattr(p, "_run_reviewer", _fake_reviewer)
 
     open_pr = Mock(return_value="https://gh/pr/1")
-    monkeypatch.setattr(p, "_open_pr", open_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", open_pr)
     post_comment = Mock()
-    monkeypatch.setattr(p, "_post_pr_comment", post_comment)
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", post_comment)
     return open_pr, post_comment
 
 
@@ -210,11 +211,11 @@ def test_open_pr_raises_called_process_error_is_swallowed(
 
     monkeypatch.setattr(p, "_run_reviewer", _fake_reviewer)
     monkeypatch.setattr(
-        p, "_open_pr",
+        _pr_owner, "_open_pr",
         Mock(side_effect=subprocess.CalledProcessError(1, "gh")),
     )
     post_comment = Mock()
-    monkeypatch.setattr(p, "_post_pr_comment", post_comment)
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", post_comment)
 
     # Must not raise.
     result = p.review_story("prc", "S1")
@@ -251,7 +252,7 @@ def test_open_pr_raises_called_process_error_on_approve_path_is_swallowed(
         p, "_run_reviewer", lambda wt, br, **k: "Looks good.\nVERDICT: APPROVE"
     )
     monkeypatch.setattr(
-        p, "_open_pr",
+        _pr_owner, "_open_pr",
         Mock(side_effect=subprocess.CalledProcessError(1, "git push")),
     )
 

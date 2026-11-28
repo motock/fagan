@@ -501,11 +501,10 @@ def install_merge_stubs(p, repo: Path) -> None:
     caused live 2026-07-25: every benchmark cell's merge gate was calling
     the REAL `_ci_status`/`_open_pr`/`_merge_pr` - which shell out to `gh` -
     against this harness's local-only bare-repo remote, not these hermetic
-    stubs). Patch the actual `pipeline.server` module directly; also patch
-    the shim for API-surface consistency with anything still reading `p.X`.
+    stubs). Patch the owning modules (`pipeline.ci`, `pipeline.pr`) directly.
     """
     import pipeline.ci as _pci
-    import pipeline.server as _pserver
+    import pipeline.pr as _ppr
 
     def _ci_status_stub(branch, *, sha=None, timeout_s=None, settings=None):
         """Actually run the story's worktree test suite, mirroring what a
@@ -562,9 +561,8 @@ def install_merge_stubs(p, repo: Path) -> None:
     # them from that module at call time.
     _pci._ci_status = _ci_status_stub
     _pci._ci_status_once = _ci_status_once_stub
-    for target in (p, _pserver):
-        target._open_pr = _open_pr_stub
-        target._merge_pr = _merge_pr_stub
+    _ppr._open_pr = _open_pr_stub
+    _ppr._merge_pr = _merge_pr_stub
 
     # The merge gate polls the host for a computed mergeability before it
     # calls _merge_pr. The real forge resolves this cell's local bare origin

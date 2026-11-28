@@ -32,6 +32,7 @@ import pytest
 import pipeline.server as p
 from pipeline import concurrency as pcon
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 
 # ---------------------------------------------------------------------------
 # Fixtures (mirror test_review_story_stale_guard.py / test_pipeline_mcp_server.py
@@ -112,7 +113,7 @@ def _approve_reviewer_and_pr(monkeypatch):
         pr_calls.append(True)
         return "https://gh/pr/1"
 
-    monkeypatch.setattr(p, "_open_pr", _fake_open_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _fake_open_pr)
     return reviewer_calls, pr_calls
 
 
@@ -134,7 +135,7 @@ def test_review_story_skips_when_lock_held(plan_dir, agents_dir, monkeypatch):
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda *a, **k: reviewer_calls.append((a, k)) or "VERDICT: APPROVE")
     pr_calls = []
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: pr_calls.append((a, k)) or "https://gh/x")
 
     # Simulate another process holding the per-plan flock, exactly like
@@ -216,7 +217,7 @@ def test_review_story_lock_released_after_call(plan_dir, agents_dir, monkeypatch
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda *a, **k: reviewer_calls.append((a, k)) or "VERDICT: APPROVE")
     pr_calls = []
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: pr_calls.append((a, k)) or "https://gh/x")
 
     result = p.review_story("rv", "S1")

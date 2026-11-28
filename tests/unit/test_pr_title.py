@@ -20,6 +20,7 @@ from pipeline import pr
 # pipeline.story_status imports pipeline.server at module level and
 # pipeline.server imports check_story_status back from story_status, so
 # pipeline.server must be imported FIRST or collection dies on the cycle.
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 
 
@@ -80,7 +81,7 @@ def test_open_pr_passes_the_non_repeating_title_to_gh(monkeypatch, tmp_path):
 
     monkeypatch.setattr(p.subprocess, "run", run_mock)
 
-    url = p._open_pr(str(worktree), "SU-2", {"summary": "SU-2: Stop doubling"})
+    url = _pr_owner._open_pr(str(worktree), "SU-2", {"summary": "SU-2: Stop doubling"})
 
     assert url == "https://github.com/x/y/pull/7"
     create = [c for c in seen if c[:3] == ["gh", "pr", "create"]]

@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pipeline.advance as adv
 import pipeline.ci as _pipeline_ci
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _hermetic_ollama_seams,
@@ -97,7 +98,7 @@ def _stub_tick(monkeypatch, *, gate_error=CONFLICT_ERROR, notify_spy=None):
     monkeypatch.setattr(
         p, "_ci_rework_feedback", lambda gate_error, attempts: "CI TEXT",
     )
-    monkeypatch.setattr(p, "_merge_pr", lambda worktree, key: None)
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda worktree, key: None)
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan: None)
     monkeypatch.setattr(p, "_maybe_record_retro", lambda plan, manifest: None)
     monkeypatch.setattr(p, "_mcp_restart_notice", lambda touched: "restart")
@@ -344,7 +345,7 @@ def test_conflict_reworked_high_risk_story_is_not_auto_merged(
 
     _stub_tick(monkeypatch)
     merged: list[str] = []
-    monkeypatch.setattr(p, "_merge_pr", lambda worktree, key: merged.append(key))
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda worktree, key: merged.append(key))
     monkeypatch.setattr(config_mod, "PIPELINE_AUTO_MERGE", True)
     monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
     _write_manifest(

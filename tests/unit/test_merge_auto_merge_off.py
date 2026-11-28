@@ -37,6 +37,7 @@ import pipeline.ci as _pipeline_ci
 from pipeline import config as config_mod
 from pipeline import merge as merge_mod
 from pipeline import plan_completion as plan_completion_mod
+from pipeline import pr as _pr_owner
 from pipeline import pr as pr_mod
 from pipeline import server as server_mod
 
@@ -268,7 +269,7 @@ def test_flag_off_does_not_block_human_approve_merge(monkeypatch, tmp_path):
         server_mod, "_mcp_self_source_touched", lambda wt, base: None
     )
     monkeypatch.setattr(
-        server_mod, "_merge_pr", lambda wt, key: merged.append((wt, key))
+        _pr_owner, "_merge_pr", lambda wt, key: merged.append((wt, key))
     )
     monkeypatch.setattr(server_mod, "_atomic_write_json", lambda path, data: None)
     monkeypatch.setattr(server_mod, "_mark_plane_done", lambda key, plan: None)

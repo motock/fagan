@@ -22,6 +22,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server  # noqa: F401 - pre-existing import cycle, import first
+from pipeline import pr as _pr_owner
 from pipeline.review_merge_binding import check
 
 PLAN = "go"
@@ -203,7 +204,7 @@ def _install_approve_merge_seams(monkeypatch, head):
     monkeypatch.setattr(pa, "authorize", lambda *a, **k: None)
     monkeypatch.setattr(p, "_scoped_repo_root", lambda *a, **k: contextlib.nullcontext())
     monkeypatch.setattr(p, "_rebase_onto_master", seams["rebase"])
-    monkeypatch.setattr(p, "_merge_pr", seams["merge_pr"])
+    monkeypatch.setattr(_pr_owner, "_merge_pr", seams["merge_pr"])
     monkeypatch.setattr(p, "_notify_user", seams["notify"])
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
@@ -315,7 +316,7 @@ def _install_scheduler_seams(monkeypatch, head, pushed="deadbeefcafe99"):
     monkeypatch.setattr(
         p, "_rebase_and_push_for_merge", lambda *a, **k: seams["rebase"](*a, **k)
     )
-    monkeypatch.setattr(p, "_merge_pr", seams["merge_pr"])
+    monkeypatch.setattr(_pr_owner, "_merge_pr", seams["merge_pr"])
     monkeypatch.setattr(p, "_notify_user", seams["notify"])
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr(p, "_mcp_self_source_touched", lambda *a, **k: [])
@@ -757,7 +758,7 @@ def test_a_fresh_approve_resets_the_rebind_attempt_counter(
     )
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
     monkeypatch.setattr(
-        p, "_open_pr", lambda *a, **k: "https://example.invalid/pr/2"
+        _pr_owner, "_open_pr", lambda *a, **k: "https://example.invalid/pr/2"
     )
 
     p.review_story(PLAN, KEY)

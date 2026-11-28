@@ -12,6 +12,7 @@ open. Drives the real ``review_story``; only the external seams (reviewers,
 import subprocess
 from pathlib import Path
 
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _read_manifest,
@@ -41,8 +42,8 @@ def _install(monkeypatch, security_reviewer):
     notices = []
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: APPROVE")
     monkeypatch.setattr(p, "_run_security_reviewer", security_reviewer)
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: _PR_URL)
-    monkeypatch.setattr(p, "_post_pr_comment", lambda wt, body: comments.append((wt, body)))
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: _PR_URL)
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", lambda wt, body: comments.append((wt, body)))
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: notices.append(a))
     return comments, notices
 
@@ -91,7 +92,7 @@ def test_a_failed_comment_post_does_not_block_the_approved_story(
     def _gh_fails(wt, body):
         raise subprocess.CalledProcessError(1, ["gh", "pr", "comment"])
 
-    monkeypatch.setattr(p, "_post_pr_comment", _gh_fails)
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", _gh_fails)
 
     result = p.review_story("svc3", "S1")
 

@@ -9,6 +9,7 @@ review outcome. It must increment ``review_deferred_count`` and leave
 # the shared helpers module and also used as same-named test-function
 # parameters; ruff's F811 flags that standard fixture-sharing pattern as a
 # "redefinition" false positive.
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _read_manifest,
@@ -43,7 +44,7 @@ def test_transient_502_on_both_calls_defers_without_burning_inconclusive(
         return "HTTP 502 Bad Gateway"
 
     monkeypatch.setattr(p, "_run_reviewer", _reviewer)
-    monkeypatch.setattr(p, "_open_pr", _no_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _no_pr)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
 
     result = p.review_story("defer_502", "S1")
@@ -67,7 +68,7 @@ def test_transient_503_at_inconclusive_boundary_does_not_park_or_escalate(
     _write_manifest(plan_dir, "defer_boundary", {"S1": story})
 
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "503 Service Unavailable")
-    monkeypatch.setattr(p, "_open_pr", _no_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _no_pr)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
 
     result = p.review_story("defer_boundary", "S1")
@@ -96,7 +97,7 @@ def test_transient_then_non_transient_unknown_still_charges_inconclusive(
         return "no verdict here"
 
     monkeypatch.setattr(p, "_run_reviewer", _reviewer)
-    monkeypatch.setattr(p, "_open_pr", _no_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _no_pr)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
 
     result = p.review_story("defer_mixed", "S1")
@@ -121,7 +122,7 @@ def test_transport_exception_defers_and_never_leaks_exception_text(
 
     notes = []
     monkeypatch.setattr(p, "_run_reviewer", _reviewer)
-    monkeypatch.setattr(p, "_open_pr", _no_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _no_pr)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: notes.append(a[1] if len(a) > 1 else ""))
 
     result = p.review_story("defer_timeout", "S1")
@@ -151,7 +152,7 @@ def test_chained_transport_exception_defers_without_leaking_text(
 
     notes = []
     monkeypatch.setattr(p, "_run_reviewer", _reviewer)
-    monkeypatch.setattr(p, "_open_pr", _no_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _no_pr)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: notes.append(a[1] if len(a) > 1 else ""))
 
     result = p.review_story("defer_chained", "S1")
@@ -175,7 +176,7 @@ def test_non_transport_exception_still_falls_to_inconclusive(
         raise OddBackendError("tool call shape")
 
     monkeypatch.setattr(p, "_run_reviewer", _reviewer)
-    monkeypatch.setattr(p, "_open_pr", _no_pr)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _no_pr)
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
 
     result = p.review_story("defer_odd", "S1")
@@ -200,7 +201,7 @@ def test_approving_review_after_deferral_resets_deferred_count(
         return "Looks good.\nVERDICT: APPROVE"
 
     monkeypatch.setattr(p, "_run_reviewer", _reviewer)
-    monkeypatch.setattr(p, "_open_pr", lambda *a, **k: "https://pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://pr/1")
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
 
     first = p.review_story("defer_then_approve", "S1")

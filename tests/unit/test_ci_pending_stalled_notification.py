@@ -30,6 +30,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
+from pipeline import pr as _pr_owner
 from pipeline.server import (
     MERGE_MAX_ATTEMPTS,
     _advance_pipeline_locked,
@@ -107,7 +108,7 @@ def _patch_merge_boundaries(monkeypatch, ci_once, *, rebase_push=None):
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_build", lambda worktree, **k: {"state": "pass"},
     )
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(
         p, "_mark_plane_done", lambda *a, **k: None,

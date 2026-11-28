@@ -13,6 +13,7 @@ from app import (
     backend,
     role_registry,
 )
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 from pipeline import ticketing as pt
 from pipeline.ci import context_from_manifest as _context
@@ -67,7 +68,7 @@ def test_advance_pipeline_dry_run_has_no_side_effects(plan_dir, monkeypatch):
         raise AssertionError("dry-run must not take actions")
 
     monkeypatch.setattr(p, "dispatch_story", _boom)
-    monkeypatch.setattr(p, "_merge_pr", _boom)
+    monkeypatch.setattr(_pr_owner, "_merge_pr", _boom)
 
     result = p.advance_pipeline("dr")
     assert result["dry_run"] is True
@@ -89,7 +90,7 @@ def test_advance_pipeline_gated_dispatches_merges_and_parks(plan_dir, monkeypatc
     dispatched = []
     monkeypatch.setattr(p, "dispatch_story", lambda plan, key: dispatched.append(key))
     merged = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
     notes = []
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
@@ -118,7 +119,7 @@ def test_advance_pipeline_merge_transitions_plane_issue_to_done(plan_dir, monkey
         story_key: {"summary": "approved", "status": "pr_open",
                      "review_verdict": "APPROVE", "review_verdict_sha": "stub-head", "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(pt, "_get_state", lambda group: f"state-{group}")
 
     patches = []
@@ -141,7 +142,7 @@ def test_advance_pipeline_merge_tolerates_plane_failure(plan_dir, monkeypatch):
         "P1": {"summary": "approved", "status": "pr_open",
                "review_verdict": "APPROVE", "review_verdict_sha": "stub-head", "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(pt, "plane_request",
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no plane")),
     )
@@ -158,7 +159,7 @@ def test_approve_merge_merges_a_parked_approved_story(plan_dir, monkeypatch):
                "review_verdict": "APPROVE", "review_verdict_sha": "stub-head", "risk": "medium", "worktree": "/x"},
     })
     merged = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
     plane_calls = []
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: plane_calls.append(key))
 
@@ -178,7 +179,7 @@ def test_approve_merge_merges_a_pr_open_approved_story(plan_dir, monkeypatch):
         "P1": {"summary": "approved, not yet adjudicated", "status": "pr_open",
                "review_verdict": "APPROVE", "review_verdict_sha": "stub-head", "risk": "high", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
 
     result = p.approve_merge("am2", "P1")
@@ -193,7 +194,7 @@ def test_approve_merge_rejects_story_without_approve_verdict(plan_dir, monkeypat
                "review_verdict": "REQUEST_CHANGES", "risk": "medium", "worktree": "/x"},
     })
     merge_calls = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merge_calls.append(key))
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merge_calls.append(key))
 
     result = p.approve_merge("am3", "P1")
 
@@ -209,7 +210,7 @@ def test_approve_merge_rejects_story_in_non_mergeable_status(plan_dir, monkeypat
                "review_verdict": "APPROVE", "review_verdict_sha": "stub-head", "risk": "low", "worktree": "/x"},
     })
     merge_calls = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merge_calls.append(key))
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merge_calls.append(key))
 
     result = p.approve_merge("am4", "P1")
 
@@ -241,7 +242,7 @@ def test_approve_merge_uses_plan_repo_root(plan_dir, monkeypatch, tmp_path):
         seen_repo_roots.append(p.REPO_ROOT)
         return "merged"
 
-    monkeypatch.setattr(p, "_merge_pr", _fake_merge_pr)
+    monkeypatch.setattr(_pr_owner, "_merge_pr", _fake_merge_pr)
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
 
     p.approve_merge("am6", "P1")
@@ -490,7 +491,7 @@ def test_advance_pipeline_paused_still_processes_merges(plan_dir, usage_state_pa
                "risk": "low", "worktree": "/x"},
     })
     merged = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
 
     result = p.advance_pipeline("pausemerge")
     assert merged == ["P1"]
@@ -508,7 +509,7 @@ def test_advance_pipeline_merge_failure_retries_within_budget(plan_dir, monkeypa
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x"},
     })
-    monkeypatch.setattr(p, "_merge_pr",
+    monkeypatch.setattr(_pr_owner, "_merge_pr",
                         lambda wt, key: (_ for _ in ()).throw(RuntimeError("gh hiccup")))
 
     result = p.advance_pipeline("mergeretry")
@@ -531,7 +532,7 @@ def test_advance_pipeline_merge_failure_exhausts_budget(plan_dir, monkeypatch):
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x", "merge_attempts": 2},
     })
-    monkeypatch.setattr(p, "_merge_pr",
+    monkeypatch.setattr(_pr_owner, "_merge_pr",
                         lambda wt, key: (_ for _ in ()).throw(RuntimeError("still broken")))
 
     result = p.advance_pipeline("mergegiveup")
@@ -554,7 +555,7 @@ def test_advance_pipeline_merge_success_clears_attempt_counter(plan_dir, monkeyp
         "P1": {"summary": "approved", "status": "pr_open", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "low", "worktree": "/x", "merge_attempts": 1},
     })
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
 
     result = p.advance_pipeline("mergerecover")

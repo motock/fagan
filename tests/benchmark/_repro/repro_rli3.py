@@ -89,7 +89,9 @@ def main() -> int:
         harness._sh(["git", "push", "-q", "origin", "master"], repo)
         return "merged (stub, worktree kept)"
 
-    p._merge_pr = _merge_pr_stub_keep_worktree
+    import pipeline.pr as _ppr
+
+    _ppr._merge_pr = _merge_pr_stub_keep_worktree
 
     story = dict(RLI3_STORY)
     story["dependencies"] = []  # RLI-1/RLI-2 are already baked into the seed

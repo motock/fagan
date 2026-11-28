@@ -11,6 +11,7 @@ import pytest
 
 import pipeline.server as p
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 from pipeline import review_logic as rl
 
 MODULES = [
@@ -213,7 +214,7 @@ def test_review_story_records_fingerprint_on_request_changes_and_clears_on_appro
     subprocess.run(["git", "commit", "-m", "change"], cwd=worktree, check=True)
     reset_to_tests_passed(p.PLAN_DIR, plan_name, story_key)
     monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
     result = p.review_story(plan_name, story_key)
     assert result["verdict"] == "APPROVE"
     story = read_story(p.PLAN_DIR, plan_name, story_key)

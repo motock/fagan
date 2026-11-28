@@ -34,6 +34,7 @@ import pytest
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 from pipeline import review_merge_binding
 from pipeline import triage_outcomes as to
 
@@ -546,7 +547,7 @@ def merge_boundary(monkeypatch):
     )
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"})
     monkeypatch.setattr(p, "_mcp_self_source_touched", lambda wt, base: "")
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda *a, **k: None)
     monkeypatch.setattr(review_merge_binding, "branch_head_sha", lambda branch, **k: "head-sha")
     monkeypatch.setattr(

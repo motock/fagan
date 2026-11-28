@@ -21,6 +21,7 @@ import pipeline.persistence as ppers
 import pipeline.usage as pusage
 from pipeline import server as p
 import pipeline.ci as _pipeline_ci
+from pipeline import pr as _pr_owner
 
 # Every method the class had before this change; the two new renderers are added
 # after the last of them (__getitem__) and none of these may be removed.
@@ -137,7 +138,7 @@ def test_merge_gate_ci_fail_notice_renders_the_retry_cap(tmp_path, monkeypatch, 
     monkeypatch.setattr(
         _pipeline_ci, "_ci_status_once", lambda br, **_: {"state": "fail", "error": "boom"}
     )
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: None)
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: None)
     notices = []
     monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **k: notices.append(msg))
 

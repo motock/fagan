@@ -8,6 +8,7 @@ import os
 import pytest
 
 import pipeline.ci as _pipeline_ci
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _RATE_LIMIT_MSG,
@@ -42,7 +43,7 @@ def test_review_story_unknown_leaves_rework_and_feedback_untouched(plan_dir, age
                "worktree": str(plan_dir / "wt"), "risk": "low"},
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "no verdict line here")
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR on UNKNOWN")))
 
     result = p.review_story("unk_untouched", "S1")
@@ -82,7 +83,7 @@ def test_review_story_unknown_parks_after_max_inconclusive_attempts(plan_dir, ag
     })
     pr_calls = []
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "no verdict line here")
-    monkeypatch.setattr(p, "_open_pr", lambda *a, **k: pr_calls.append(1))
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: pr_calls.append(1))
     notes = []
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
@@ -115,7 +116,7 @@ def test_review_story_unknown_park_excerpt_notes_empty_response(plan_dir, agents
                "worktree": str(plan_dir / "wt"), "risk": "low"},
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "")
-    monkeypatch.setattr(p, "_open_pr", lambda *a, **k: (_ for _ in ()).throw(
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: (_ for _ in ()).throw(
         AssertionError("no PR on UNKNOWN")))
     monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
 
@@ -169,7 +170,7 @@ def test_review_story_unknown_rate_limited_still_defers_not_inconclusive(plan_di
                "worktree": str(plan_dir / "wt"), "risk": "low"},
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: _RATE_LIMIT_MSG)
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
 
     result = p.review_story("unk_rl_regression", "S1")
@@ -190,7 +191,7 @@ def test_review_story_unknown_inconclusive_max_one_parks_on_first_attempt(plan_d
                "worktree": str(plan_dir / "wt"), "risk": "low"},
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "no verdict line here")
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR on UNKNOWN")))
 
     result = p.review_story("unk_max_one", "S1")
@@ -351,7 +352,7 @@ def test_review_story_escalated_story_reviews_via_claude_backend(
         return "VERDICT: APPROVE"
 
     monkeypatch.setattr(p, "_run_reviewer", _fake_reviewer)
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     p.review_story("escreview", "S1")
 
@@ -381,7 +382,7 @@ def test_review_story_escalated_story_reviews_via_escalation_target(
         return "VERDICT: APPROVE"
 
     monkeypatch.setattr(p, "_run_reviewer", _fake_reviewer)
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     p.review_story("escrevtgt", "S1")
 
@@ -519,7 +520,7 @@ def test_approve_merge_returns_retriable_busy_when_lock_held(plan_dir, monkeypat
                "risk": "medium", "worktree": "/x"},
     })
     merged = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
 
     lock_path = plan_dir / "ambusy.lock"
@@ -562,7 +563,7 @@ def test_approve_merge_rereads_manifest_inside_lock(plan_dir, monkeypatch):
     def _capture_merge(wt, key):
         seen_worktrees.append(wt)
         return "merged"
-    monkeypatch.setattr(p, "_merge_pr", _capture_merge)
+    monkeypatch.setattr(_pr_owner, "_merge_pr", _capture_merge)
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
 
     # Mutate the on-disk manifest to a fresh worktree path BEFORE calling
@@ -589,7 +590,7 @@ def test_approve_merge_revalidates_status_inside_lock(plan_dir, monkeypatch):
                "risk": "medium", "worktree": "/x"},
     })
     merged = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
 
     # Simulate the on-disk state changing to 'done' before approve_merge
@@ -614,7 +615,7 @@ def test_approve_merge_revalidates_review_verdict_inside_lock(plan_dir, monkeypa
                "risk": "medium", "worktree": "/x"},
     })
     merged = []
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
 
     # On-disk verdict changed to REQUEST_CHANGES before the lock was acquired.
@@ -656,7 +657,7 @@ def test_approve_merge_clears_parked_reason_on_done(plan_dir, monkeypatch):
         "P1": {"summary": "approved", "status": "parked", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "medium", "worktree": "/x", "parked_reason": "high risk held for human review"},
     })
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
 
     result = p.approve_merge("amclear", "P1")
@@ -684,7 +685,7 @@ def test_scheduler_merge_clears_parked_reason_on_done(plan_dir, monkeypatch):
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
                         lambda story, wt, *a, **k: {"state": "pass"})
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"})
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
 
     p.advance_pipeline("smclear")
@@ -769,7 +770,7 @@ def test_review_story_transient_500_retry_resolves_to_approve(
         return "Looks good.\nVERDICT: APPROVE"
 
     monkeypatch.setattr(p, "_run_reviewer", _reviewer)
-    monkeypatch.setattr(p, "_open_pr", lambda *a, **k: "https://pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://pr/1")
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
 
     result = p.review_story("transient_ok", "S1")
@@ -797,7 +798,7 @@ def test_review_story_transient_500_retry_also_fails_defers_without_burning_inco
         return _TRANSIENT_500_MSG  # always fails
 
     monkeypatch.setattr(p, "_run_reviewer", _reviewer)
-    monkeypatch.setattr(p, "_open_pr",
+    monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
     monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
 

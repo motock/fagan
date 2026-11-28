@@ -9,6 +9,7 @@ import json
 import pytest
 
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 
 
@@ -50,7 +51,7 @@ def _run(plan_dir, monkeypatch, touched, plan_name):
     monkeypatch.setattr(p, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
     _write_manifest(plan_dir, plan_name)
-    monkeypatch.setattr(p, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(
         p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
@@ -105,7 +106,7 @@ def test_detection_runs_before_merge_pr_destroys_the_worktree(plan_dir, monkeypa
     monkeypatch.setattr(p, "PIPELINE_RISK_THRESHOLD", "low")
     _write_manifest(plan_dir, "aporder")
     monkeypatch.setattr(
-        p, "_merge_pr", lambda wt, key: order.append("merge") or "merged"
+        _pr_owner, "_merge_pr", lambda wt, key: order.append("merge") or "merged"
     )
     monkeypatch.setattr(p, "_mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)

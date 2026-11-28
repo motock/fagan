@@ -13,6 +13,7 @@ from app import (
     role_registry,
 )
 from pipeline import persistence as ppers
+from pipeline import pr as _pr_owner
 from pipeline import server as p
 from pipeline import ticketing as pt
 from pipeline import usage as pusage
@@ -44,7 +45,7 @@ def test_review_story_high_risk_calls_security_reviewer(plan_dir, agents_dir, mo
     security_calls = []
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: APPROVE")
     monkeypatch.setattr(p, "_run_security_reviewer", lambda wt, br, **k: (security_calls.append(1), "VERDICT: APPROVE")[1])
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     p.review_story("secgate", "S1")
     assert len(security_calls) == 1, "security-engineer reviewer must be called for high-risk stories"
@@ -58,7 +59,7 @@ def test_review_story_high_risk_both_approve_opens_pr(plan_dir, agents_dir, monk
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: APPROVE")
     monkeypatch.setattr(p, "_run_security_reviewer", lambda wt, br, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     result = p.review_story("secboth", "S1")
     assert result["verdict"] == "APPROVE"
@@ -76,7 +77,7 @@ def test_review_story_high_risk_security_request_changes_blocks_merge(plan_dir, 
 
     def _boom(*a, **k):
         raise AssertionError("PR must not be opened when security reviewer blocks")
-    monkeypatch.setattr(p, "_open_pr", _boom)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _boom)
 
     result = p.review_story("secblock", "S1")
     assert result["verdict"] != "APPROVE", "combined verdict must not be APPROVE when security rejects"
@@ -91,7 +92,7 @@ def test_review_story_high_risk_security_verdict_recorded(plan_dir, agents_dir, 
     })
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: APPROVE")
     monkeypatch.setattr(p, "_run_security_reviewer", lambda wt, br, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     p.review_story("secrecord", "S1")
     story = _read_manifest(plan_dir, "secrecord")["stories"]["S1"]
@@ -107,7 +108,7 @@ def test_review_story_low_risk_skips_security_reviewer(plan_dir, agents_dir, mon
     security_calls = []
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: APPROVE")
     monkeypatch.setattr(p, "_run_security_reviewer", lambda wt, br, **k: (security_calls.append(1), "VERDICT: APPROVE")[1])
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     p.review_story("secskip", "S1")
     assert len(security_calls) == 0, "security reviewer must NOT be called for low-risk stories"
@@ -413,7 +414,7 @@ def test_review_story_approve_with_fix_verified_opens_pr(plan_dir, agents_dir, m
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: APPROVE_WITH_FIX")
     monkeypatch.setattr(p, "_verify_reviewer_auto_fix",
                         lambda wt, story, output, before_sha: ("APPROVE", "verified fix"))
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     result = p.review_story("autofixok", "S1")
 
@@ -443,7 +444,7 @@ def test_review_story_approve_with_fix_failed_verification_becomes_changes_reque
 
     def _boom(*a, **k):
         raise AssertionError("PR must not be opened when auto-fix verification fails")
-    monkeypatch.setattr(p, "_open_pr", _boom)
+    monkeypatch.setattr(_pr_owner, "_open_pr", _boom)
 
     result = p.review_story("autofixbad", "S1")
 
@@ -472,7 +473,7 @@ def test_review_story_passes_risk_to_run_reviewer(plan_dir, agents_dir, monkeypa
 
     monkeypatch.setattr(p, "_run_reviewer", _fake_reviewer)
     monkeypatch.setattr(p, "_run_security_reviewer", lambda wt, br, **k: "VERDICT: APPROVE")
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     p.review_story("riskthread", "S1")
 
@@ -496,7 +497,7 @@ def test_review_story_threads_last_reviewed_sha_as_since_sha(plan_dir, agents_di
         return "VERDICT: APPROVE"
 
     monkeypatch.setattr(p, "_run_reviewer", _capture)
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     p.review_story("incr", "S1")
 
@@ -519,7 +520,7 @@ def test_review_story_first_review_passes_no_since_sha(plan_dir, agents_dir, mon
         return "VERDICT: APPROVE"
 
     monkeypatch.setattr(p, "_run_reviewer", _capture)
-    monkeypatch.setattr(p, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda wt, key, story: "https://gh/pr/1")
 
     p.review_story("first", "S1")
 

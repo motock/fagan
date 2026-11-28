@@ -21,6 +21,7 @@ import pytest
 
 import pipeline.server as p
 from pipeline import advance as advance_mod
+from pipeline import persistence as _persistence_owner
 from pipeline import stall_scan
 
 PLAN = "sp"
@@ -110,7 +111,7 @@ def _install_notify_spy(monkeypatch):
     def spy(*args, **kwargs):
         emitted.append((args, kwargs))
 
-    monkeypatch.setattr(p, "_notify_user", spy)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", spy)
     return emitted
 
 

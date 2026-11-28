@@ -21,6 +21,7 @@ import types
 import pytest
 
 from pipeline import overlord
+from pipeline import persistence as _persistence_owner
 from pipeline.authorization import ENFORCE_ENV
 from pipeline.service import PipelineService
 
@@ -129,7 +130,7 @@ def seams(monkeypatch):
     monkeypatch.setenv(ENFORCE_ENV, "0")
     monkeypatch.setattr(p, "_plan_role_config", lambda plan_name: {})
     monkeypatch.setattr(p, "_load_policy", lambda: "policy")
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(
         p, "_scoped_repo_root", lambda plan_name: contextlib.nullcontext()
     )

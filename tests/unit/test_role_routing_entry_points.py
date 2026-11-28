@@ -94,7 +94,7 @@ def plan_dir(tmp_path, monkeypatch):
     plans.mkdir()
     monkeypatch.setattr(server, "PLAN_DIR", plans)
     monkeypatch.setattr(ppers, "PLAN_DIR", plans)
-    monkeypatch.setattr(server, "_notify_user", lambda *args, **kwargs: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda *args, **kwargs: None)
     return plans
 
 

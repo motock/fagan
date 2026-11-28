@@ -32,7 +32,6 @@ class ServerBindings(Protocol):
     LogicalState: type[LogicalState]
     _store: Store
     _validate_key: Callable[[str], None]
-    _notify_user: Callable[..., None]
 
     # pipeline.story_status / pipeline.detached_grade (check_story_status path)
     DETACHED_GRADE_WATCHDOG_SECONDS: int

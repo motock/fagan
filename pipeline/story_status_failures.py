@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, server_bindings
+from . import bound_records, persistence, server_bindings
 from .config import (
     INFRA_FAILURE_FALLBACK_THRESHOLD,
     INFRA_FAILURE_LOG_SUBSTRING,
@@ -66,7 +66,7 @@ def check_infra_failure(
         story["infra_failure_streak"] = 1
         story["infra_failure_streak_model"] = current_model
     if story["infra_failure_streak"] == 1:
-        server_bindings.server()._notify_user(
+        persistence._notify_user(
             plan_name,
             f"{story_key} dispatch died on an infrastructure failure "
             f"(LLM/Ollama transport error) on {current_model}; resuming "
@@ -102,7 +102,7 @@ def _infra_model_fallback(
         story["model"] = fallback_model
         story.pop("infra_failure_streak", None)
         story.pop("infra_failure_streak_model", None)
-        server_bindings.server()._notify_user(
+        persistence._notify_user(
             plan_name,
             f"{story_key} hit {INFRA_FAILURE_FALLBACK_THRESHOLD} consecutive "
             f"infrastructure failures on {current_model}; switching to "
@@ -121,7 +121,7 @@ def _infra_model_fallback(
         and story["infra_failure_streak"] >= INFRA_FAILURE_FALLBACK_THRESHOLD
     ):
         server_bindings.server()._escalate_to_claude(manifest, plan_name, story_key)
-        server_bindings.server()._notify_user(
+        persistence._notify_user(
             plan_name,
             f"{story_key} hit {INFRA_FAILURE_FALLBACK_THRESHOLD} consecutive "
             f"infrastructure failures on {current_model}; escalating to "
@@ -229,7 +229,7 @@ def _step_cap_model_fallback(
             story["model"] = fallback_model
             story.pop("step_cap_streak", None)
             story.pop("step_cap_streak_model", None)
-            server_bindings.server()._notify_user(
+            persistence._notify_user(
                 plan_name,
                 f"{story_key} hit the step cap {STEP_CAP_FALLBACK_THRESHOLD}x "
                 f"on {current_model}; switching to fallback model "
@@ -254,7 +254,7 @@ def _step_cap_model_fallback(
         _bump_step_cap_streak(story, current_model)
         if story["step_cap_streak"] >= STEP_CAP_FALLBACK_THRESHOLD:
             server_bindings.server()._escalate_to_claude(manifest, plan_name, story_key)
-            server_bindings.server()._notify_user(
+            persistence._notify_user(
                 plan_name,
                 f"{story_key} hit the step cap {STEP_CAP_FALLBACK_THRESHOLD}x "
                 f"on {current_model}; escalating to {server_bindings.server()._escalation_label()} (no "

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from pipeline import server as p
+from pipeline import persistence as _persistence_owner
 from pipeline import settings_store
 from pipeline import test_scope_dispatch as tsd
 
@@ -54,7 +54,7 @@ def notifications(monkeypatch):
     def _fake(plan_name, message, **kwargs):
         sent.append((plan_name, message, kwargs))
 
-    monkeypatch.setattr(p, "_notify_user", _fake)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", _fake)
     return sent
 
 

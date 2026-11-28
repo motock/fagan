@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, server_bindings
+from . import bound_records, persistence, server_bindings
 from .no_progress import classify_no_progress
 from .story_fields import merge_into_fresh_manifest
 
@@ -124,7 +124,7 @@ def _no_commit_budget_exhausted(
         "agent keeps parking/crashing without writing code."
     )
     bound_records.put_manifest(server_bindings.server()._store, plan_name, manifest)
-    server_bindings.server()._notify_user(
+    persistence._notify_user(
         plan_name,
         f"{story_key} parked: no new commit after {attempts} rework "
         f"redispatches - needs human review.",

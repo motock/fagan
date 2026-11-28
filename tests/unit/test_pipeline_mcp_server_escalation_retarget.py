@@ -9,6 +9,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -66,7 +67,7 @@ def test_review_story_unknown_notifies_user_will_retry(plan_dir, agents_dir, mon
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "no verdict line here")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.review_story("unk_notify", "S1")
@@ -87,7 +88,7 @@ def test_review_story_unknown_parks_after_max_inconclusive_attempts(plan_dir, ag
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: pr_calls.append(1))
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     result1 = p.review_story("unk_park", "S1")
@@ -119,7 +120,7 @@ def test_review_story_unknown_park_excerpt_notes_empty_response(plan_dir, agents
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "")
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: (_ for _ in ()).throw(
         AssertionError("no PR on UNKNOWN")))
-    monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda plan, msg, **kwargs: None)
 
     p.review_story("unk_park_empty", "S1")
     p.review_story("unk_park_empty", "S1")
@@ -640,7 +641,7 @@ def test_merge_gate_park_sets_parked_reason(plan_dir, monkeypatch):
     })
     monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     # advance_pipeline will adjudicate the merge; high risk -> park.
     p.advance_pipeline("mgpark")
@@ -678,7 +679,7 @@ def test_scheduler_merge_clears_parked_reason_on_done(plan_dir, monkeypatch):
     })
     monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, sha, settings=None: {"state": "pass"})
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
@@ -770,7 +771,7 @@ def test_review_story_transient_500_retry_resolves_to_approve(
 
     monkeypatch.setattr(p, "_run_reviewer", _reviewer)
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://pr/1")
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     result = p.review_story("transient_ok", "S1")
 
@@ -799,7 +800,7 @@ def test_review_story_transient_500_retry_also_fails_defers_without_burning_inco
     monkeypatch.setattr(p, "_run_reviewer", _reviewer)
     monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     result = p.review_story("transient_fail", "S1")
 

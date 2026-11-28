@@ -19,6 +19,7 @@ from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
 )
 from tests.unit.test_plan_completion_wiring import _stub_approve_merge_boundaries
 from pipeline import pr as _pr_owner
+from pipeline import persistence as _persistence_owner
 
 _WORKTREE = "/nonexistent-fcf02-worktree"
 
@@ -40,7 +41,7 @@ def notices(monkeypatch):
     def _capture(plan_name, message, **kwargs):
         calls.append({"plan_name": plan_name, "message": message, **kwargs})
 
-    monkeypatch.setattr(p, "_notify_user", _capture)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", _capture)
     monkeypatch.setattr(ppc, "notify_if_plan_completed", lambda *a, **k: False)
     return calls
 

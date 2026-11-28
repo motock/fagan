@@ -264,4 +264,10 @@ _validate_key = _ServerRef("_validate_key")
 WORKTREE_ROOT = _ServerRef("WORKTREE_ROOT")
 _PATCHABLE_STORY_FIELDS = _ServerRef("_PATCHABLE_STORY_FIELDS")
 _VALID_STORY_BACKENDS = _ServerRef("_VALID_STORY_BACKENDS")
-_notify_user = _ServerRef("_notify_user")
+
+
+def _notify_user(*args, **kwargs):
+    """Call ``pipeline.persistence._notify_user`` resolved at call time."""
+    from . import persistence
+
+    return persistence._notify_user(*args, **kwargs)

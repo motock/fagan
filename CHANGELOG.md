@@ -11,6 +11,7 @@ in practice.
 
 ### Added
 
+- `_notify_user` and `_append_decision` are no longer re-exported by `pipeline.server`: production code reads them from `pipeline.persistence` at call time and tests patch them there; no behaviour change.
 - Ruff now selects `BLE001` (broad `except`); a `# noqa: BLE001` must carry ` - <reason of three or more words>`, enforced for production code by `tests/unit/test_broad_except_reasons.py`.
 - `tests/unit/test_function_length_ceiling.py` fails when any function in `pipeline/`, `app/` or `scripts/` is over 150 lines and not in its baseline, or when a baseline entry is stale or has grown; the baseline may only shrink.
 - `pipeline.ingest` now passes the mypy gate and the baseline override list is removed, so every module in `pipeline` and `app` is checked; no behaviour change.

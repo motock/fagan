@@ -187,7 +187,7 @@ def _dispatch_resumed(
     monkeypatch.setattr(backend.subprocess, "Popen", _discriminating_popen)
 
     if notify_calls is not None:
-        monkeypatch.setattr(p, "_notify_user",
+        monkeypatch.setattr(ppers, "_notify_user",
                             lambda plan, msg, **kwargs: notify_calls.append((plan, msg)))
 
     return p.dispatch_story(plan_name, story_key)

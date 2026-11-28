@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from pipeline import file_size_policy_dispatch as fsp
-from pipeline import server as p
+from pipeline import persistence as _persistence_owner
 from pipeline import test_scope_dispatch as tsd
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -195,7 +195,7 @@ def test_stamp_test_scope_result_is_unchanged_and_story_gains_file_size_stamp(
     notifications,
 ):
     monkeypatch.setattr(tsd, "policy_settings", lambda namespace, team: {})
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     story = {}
     result = tsd.stamp_test_scope(
         "plan-a",

@@ -63,6 +63,7 @@ import pipeline.ci as _pipeline_ci
 import pipeline.merge as merge_mod
 import pipeline.server as p
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline.server import _advance_pipeline_locked
 
@@ -215,7 +216,7 @@ def _stub_tick_env(plan_dir, repo, monkeypatch):
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     if hasattr(p, "_maybe_record_retro"):
         monkeypatch.setattr(p, "_maybe_record_retro", lambda *a, **k: None)
     return recorded, ci_calls

@@ -22,10 +22,10 @@ from __future__ import annotations
 import subprocess
 from typing import Any
 
-from .review_refs import _ServerRef
+from .module_ref import _ModuleRef
 from .story_commit import commit_story
 
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 
 #: Failed pull-request opens tolerated before parking, for a non-auth failure.
 PR_OPEN_OTHER_PARK_AFTER = 2

@@ -46,6 +46,7 @@ import pipeline.ci as _pipeline_ci
 import pipeline.server as p
 from pipeline import config as _owner_config
 from pipeline import merge
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline.server import _advance_pipeline_locked
 
@@ -195,7 +196,7 @@ class TestMergeGateResolvedAliasBranch:
         recorded = _spy_on_git(monkeypatch)
         monkeypatch.setattr(p, "REPO_ROOT", repo)
         monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
-        monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+        monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
         monkeypatch.setattr(p, "_default_branch", lambda: "master")
 
         gate_error, pushed_sha = _call_rebase_and_push_for_merge(
@@ -253,7 +254,7 @@ class TestMergeGateResolvedAliasBranch:
         recorded = _spy_on_git(monkeypatch)
         monkeypatch.setattr(p, "REPO_ROOT", repo)
         monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
-        monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+        monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
         monkeypatch.setattr(p, "_default_branch", lambda: "master")
 
         gate_error, pushed_sha = _call_rebase_and_push_for_merge(
@@ -336,7 +337,7 @@ class TestAdvanceMergeGateResolvedAliasBranch:
         monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
         monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
         monkeypatch.setattr(
-            p, "_notify_user",
+            _persistence_owner, "_notify_user",
             lambda *a, **k: notify_msgs.append(
                 a[1] if len(a) > 1 else str(a)
             ),
@@ -411,7 +412,7 @@ class TestApproveMergeManualPathResolvedAliasBranch:
         monkeypatch.setattr(p, "REPO_ROOT", repo)
         monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
         monkeypatch.setattr(p, "_default_branch", lambda: "master")
-        monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+        monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
         monkeypatch.setattr(
             p, "_scoped_repo_root",
             lambda plan_name: contextlib.nullcontext(),

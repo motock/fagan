@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from app import backend
+from pipeline import persistence as _persistence_owner
 from pipeline import persona as pp
 from pipeline import server as p
 from pipeline import ticketing as pt
@@ -981,7 +982,7 @@ def test_advance_pipeline_give_up_failure_gets_distinguishing_notify(
     monkeypatch.setattr(p, "_role_resource_ok", lambda role, plan_role_config=None: (True, ""))
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     result = p.advance_pipeline("giveupnotify")

@@ -38,6 +38,7 @@ from datetime import UTC, datetime
 
 from . import bound_records, testfiles
 from .build_detect import failed_node_ids
+from .module_ref import _ModuleRef
 from .plan_conflict import (
     _GIT_TIMEOUT_SECONDS,
     branch_file_sets,
@@ -56,7 +57,7 @@ PLAN_CONFLICT_HEADER = "=== PLAN-CONFLICT RULING (pre-authorized test edit) ==="
 # published five-argument signature; the intercept pops it again immediately.
 _PRODUCTION_DIFF_KEY = "_plan_conflict_production_diff"
 
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 _invoke_overlord = _ServerRef("_invoke_overlord")
 _atomic_write_json = _ServerRef("_atomic_write_json")
 

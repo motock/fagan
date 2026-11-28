@@ -38,6 +38,7 @@ import pipeline.ci as _pipeline_ci
 import pipeline.server as p
 from pipeline import config as _owner_config
 from pipeline import merge
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 
 
@@ -139,7 +140,7 @@ class TestApproveMergePushesToScopedRepoNotDefaultRepoRoot:
         monkeypatch.setattr(p, "REPO_ROOT", decoy_repo_root)
         monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
         monkeypatch.setattr(p, "_default_branch", lambda: "master")
-        monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+        monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
         # _scoped_repo_root runs FOR REAL here (not stubbed to a no-op) so
         # the reassignment timing bug is actually exercised.
         monkeypatch.setattr(_pipeline_ci, "_ci_status", ci_status)

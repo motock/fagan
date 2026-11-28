@@ -69,7 +69,7 @@ def builds(worktree_root, monkeypatch):
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no plane")),
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
-    monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kw: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda plan, msg, **kw: None)
     real_build = p._build_dispatch_command
     calls = []
 

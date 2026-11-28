@@ -24,6 +24,7 @@ import pytest
 
 import pipeline.server  # noqa: F401 - imported before other pipeline imports on purpose: pre-existing import cycle (see test_triage_cap_silent_skip.py)
 from app.identity import Principal
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 from pipeline import service_decisions
 from pipeline.actor import bind_principal
@@ -114,7 +115,7 @@ def quiet_notify(monkeypatch):
     themselves; that patch is applied after this one and therefore wins.
     """
     sent: list = []
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: sent.append((a, k)))
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: sent.append((a, k)))
     return sent
 
 
@@ -164,7 +165,7 @@ def test_fail_open_records_routing_target_and_notifies_owner(plan_dir, agents_di
     monkeypatch.setattr(p, "_invoke_overlord", _raiser(RuntimeError("backend down")))
     sent = []
     monkeypatch.setattr(
-        p,
+        _persistence_owner,
         "_notify_user",
         lambda plan_name, message, **kwargs: sent.append((plan_name, message, kwargs)),
     )
@@ -253,7 +254,7 @@ def test_unreadable_manifest_falls_back_without_raising(plan_dir, agents_dir, mo
     monkeypatch.setattr(p, "_invoke_overlord", _raiser(RuntimeError("backend down")))
     sent = []
     monkeypatch.setattr(
-        p,
+        _persistence_owner,
         "_notify_user",
         lambda plan_name, message, **kwargs: sent.append((plan_name, message, kwargs)),
     )

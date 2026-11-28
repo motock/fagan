@@ -98,7 +98,7 @@ def test_detection_is_called_with_worktree_and_default_branch_base_ref(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
-    monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kwargs: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda plan, msg, **kwargs: None)
 
     result = p.approve_merge("amargs", "P1")
 
@@ -235,7 +235,7 @@ def test_no_reconnect_notice_when_worktree_missing_uses_real_detection(
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        ppers, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     result = p.approve_merge("amreal", "P1")
@@ -260,7 +260,7 @@ def test_notify_user_called_after_mark_plane_done(plan_dir, monkeypatch):
         if "/mcp reconnect" in msg:
             order.append("notify")
 
-    monkeypatch.setattr(p, "_notify_user", _notify)
+    monkeypatch.setattr(ppers, "_notify_user", _notify)
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: ["pipeline/server.py"]
     )
 
@@ -276,7 +276,7 @@ def test_reconnect_notice_text_matches_helper_output(plan_dir, monkeypatch):
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        ppers, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: ["pipeline/server.py"]
     )

@@ -5,6 +5,7 @@ import json
 import pytest
 
 import pipeline.advance as advance_module
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 from pipeline import ticketing as pt
 
@@ -24,7 +25,7 @@ def plan_dir(tmp_path, monkeypatch):
 def notes(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kw: calls.append((plan, msg, kw))
+        _persistence_owner, "_notify_user", lambda plan, msg, **kw: calls.append((plan, msg, kw))
     )
     advance_module._NOTIFIED_FILE_OVERLAPS.clear()
     return calls

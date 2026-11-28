@@ -22,6 +22,7 @@ Run with: cd ~/.claude/mcp-servers/pipeline && .venv/bin/python -m pytest -q
 import httpx
 import pytest
 
+from pipeline import persistence as _persistence_owner
 from pipeline import ticketing as pt
 
 
@@ -98,11 +99,10 @@ def test_plane_set_state_silenced_short_circuits_future_calls(monkeypatch, capsy
     monkeypatch.setattr(pt, "_notify_user",
                         lambda plan, msg, **kwargs: notify.append(msg),
                         raising=False)
-    # _notify_user lives on the server module; _plane_set_state imports it
-    # lazily, so patch the server attribute the lazy import resolves to.
-    import pipeline.server as pserver
+    # _notify_user lives on pipeline.persistence; _plane_set_state imports it
+    # lazily, so patch the persistence attribute the lazy import resolves to.
     monkeypatch.setattr(
-        pserver, "_notify_user", lambda plan, msg, **kwargs: notify.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notify.append(msg)
     )
 
     assert pt._plane_set_state("B", "completed", plan_name="pl") is True
@@ -148,9 +148,8 @@ def test_plane_set_state_runtime_error_still_retries_and_notifies(monkeypatch):
                         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("502 bad gateway")))
 
     notify = []
-    import pipeline.server as pserver
     monkeypatch.setattr(
-        pserver, "_notify_user", lambda plan, msg, **kwargs: notify.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notify.append(msg)
     )
 
     result = pt._plane_set_state("S1", "completed", plan_name="pl")

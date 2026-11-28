@@ -55,7 +55,7 @@ def _record_notify(monkeypatch):
     def _fake_notify(*args, **kwargs):
         calls.append({"args": args, "kwargs": kwargs})
 
-    monkeypatch.setattr(p, "_notify_user", _fake_notify)
+    monkeypatch.setattr(ppers, "_notify_user", _fake_notify)
     return calls
 
 

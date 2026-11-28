@@ -19,6 +19,7 @@ real findings still routes to rework.
 # the shared helpers module and also used as same-named test-function
 # parameters; ruff's F811 flags that standard fixture-sharing pattern as a
 # "redefinition" false positive.
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
@@ -52,7 +53,7 @@ def _install(monkeypatch, security_reviewer, open_pr=None):
     monkeypatch.setattr(p, "_run_reviewer", _approving_main_reviewer)
     monkeypatch.setattr(p, "_run_security_reviewer", security_reviewer)
     monkeypatch.setattr(_pr_owner, "_open_pr", open_pr or _no_pr)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
 
 def test_rate_limited_security_reviewer_defers_without_rework_or_crash(

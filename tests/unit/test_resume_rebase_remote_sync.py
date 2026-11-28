@@ -118,7 +118,7 @@ def _resume_rebase_harness(monkeypatch, plans, wts, behind,
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no plane")),
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
-    monkeypatch.setattr(p, "_notify_user", lambda plan, msg, **kw: notes.append(msg))
+    monkeypatch.setattr(ppers, "_notify_user", lambda plan, msg, **kw: notes.append(msg))
     return wt, notes, rebase_calls
 
 

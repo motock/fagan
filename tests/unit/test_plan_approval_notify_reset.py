@@ -131,7 +131,7 @@ def records(monkeypatch):
             }
         )
 
-    monkeypatch.setattr(p, "_notify_user", recorder)
+    monkeypatch.setattr(persistence, "_notify_user", recorder)
     return captured
 
 

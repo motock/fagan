@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, server_bindings
+from . import bound_records, persistence, server_bindings
 from .config import STEP_CAP_FALLBACK_THRESHOLD
 
 
@@ -109,7 +109,7 @@ def _watchdog_kill(
         step="dispatch_watchdog_timeout",
         summary=watchdog_summary,
     )
-    server_bindings.server()._notify_user(
+    persistence._notify_user(
         plan_name,
         f"{story_key} killed by the dispatch watchdog; the "
         f"re-dispatch counts as a rework cycle.",
@@ -160,7 +160,7 @@ def _watchdog_model_fallback(
         and story.get("backend", "local") in server_bindings.server()._LOCAL_BACKEND_NAMES
     ):
         story["model"] = fallback_model
-        server_bindings.server()._notify_user(
+        persistence._notify_user(
             plan_name,
             f"{story_key} hit the watchdog kill {STEP_CAP_FALLBACK_THRESHOLD}x "
             f"on {current_model}; switching to fallback model "
@@ -178,7 +178,7 @@ def _watchdog_model_fallback(
         and server_bindings.server()._escalation_target() != (story.get("backend"), story.get("model"))
     ):
         server_bindings.server()._escalate_to_claude(manifest, plan_name, story_key)
-        server_bindings.server()._notify_user(
+        persistence._notify_user(
             plan_name,
             f"{story_key} hit the watchdog kill {STEP_CAP_FALLBACK_THRESHOLD}x "
             f"on {current_model}; escalating to {server_bindings.server()._escalation_label()} (no "
@@ -234,7 +234,7 @@ def check_empty_launch_log(
         story["dispatch_error"] = (
             f"agent produced no output in {attempts} launch attempts"
         )
-        server_bindings.server()._notify_user(
+        persistence._notify_user(
             plan_name,
             f"{story_key} failed to launch {attempts}x; "
             f"giving up - needs human intervention.",

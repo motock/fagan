@@ -256,7 +256,7 @@ class _Harness:
             server_mod, "_maybe_record_retro", lambda *a, **k: None, raising=False
         )
         monkeypatch.setattr(
-            server_mod, "_notify_user", lambda *a, **k: None, raising=False
+            persistence_mod, "_notify_user", lambda *a, **k: None, raising=False
         )
 
         def fake_merge_pr(worktree, key):

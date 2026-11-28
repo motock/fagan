@@ -32,13 +32,13 @@ import logging
 from urllib.parse import quote
 
 from . import plan_review
+from .module_ref import _ModuleRef
 from .notification_links import (  # noqa: F401  (re-exported for callers and tests)
     LINK_PATH_ENV,
     PUBLIC_URL_ENV,
     _link_path,
     _origin,
 )
-from .service import _ServerRef
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ APPROVAL_EVENTS = (
 _HEX_PREFIX_CHARS = 12
 _RISKS = ("high", "medium", "low", "unset")
 
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 
 
 def _approval(manifest: dict) -> dict:

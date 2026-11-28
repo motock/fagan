@@ -119,7 +119,7 @@ def _dispatch(
     )
     if notifications is not None:
         monkeypatch.setattr(
-            p, "_notify_user", lambda plan, msg: notifications.append(msg)
+            ppers, "_notify_user", lambda plan, msg: notifications.append(msg)
         )
 
     real_popen = backend.subprocess.Popen

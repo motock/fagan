@@ -40,8 +40,9 @@ from pathlib import Path
 # copy would freeze the real ~/.claude/plans path and the real notifier into
 # every test run.
 from .concurrency import _ServerRef
+from .module_ref import _ModuleRef
 
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 _store = _ServerRef("_store")
 backend = _ServerRef("backend")
 _completed_dep_ids = _ServerRef("_completed_dep_ids")

@@ -40,7 +40,7 @@ def _setup(tmp_path, monkeypatch, done_text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(manifest))
     notes = []
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: notes.append((a, k)))
+    monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: notes.append((a, k)))
     return story, manifest, path, worktree, notes
 
 
@@ -146,7 +146,7 @@ def _e2e(tmp_path, monkeypatch, done_text):
     monkeypatch.setattr(p, "detect_test_command", lambda wt: (wt, ["true"]))
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(p, "_worktree_has_new_commits", lambda *a, **k: True)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(p, "_escalate_review_to_claude", lambda *a, **k: None)
     monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: False)
     monkeypatch.setattr(p, "diagnose_failure", lambda *a, **k: None)

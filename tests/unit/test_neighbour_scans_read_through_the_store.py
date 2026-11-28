@@ -14,6 +14,7 @@ import json
 
 import pytest
 
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 
 
@@ -160,7 +161,7 @@ def test_should_refuse_dispatch_on_a_key_held_by_a_neighbour_from_the_record_sto
     """The colliding key lives only in the store, not in any plan file."""
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kw: notes.append((plan, msg, kw))
+        _persistence_owner, "_notify_user", lambda plan, msg, **kw: notes.append((plan, msg, kw))
     )
     _install(
         monkeypatch,

@@ -187,7 +187,7 @@ def _reviewed_story(repo, **overrides):
 
 def _quiet_environment(monkeypatch):
     """No e-mail spooling and no auto-escalation while a review runs."""
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: False)
 
 

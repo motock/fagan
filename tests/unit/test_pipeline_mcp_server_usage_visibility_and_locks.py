@@ -10,6 +10,7 @@ import pytest
 import pipeline.ci as _pipeline_ci
 from pipeline import ci as pci
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from pipeline import ticketing as pt
@@ -479,7 +480,7 @@ def test_plane_set_state_gives_up_after_budget_and_notifies(plan_dir, monkeypatc
                         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("plane down")))
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     result = p._plane_set_state("S1", "completed", plan_name="pl")

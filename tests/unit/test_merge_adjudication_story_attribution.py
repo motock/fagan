@@ -44,7 +44,6 @@ import logging
 
 import pytest
 
-from pipeline import server as server_mod
 from pipeline import ci as ci_mod
 from pipeline import merge as merge_mod
 from pipeline import overlord as overlord_mod
@@ -170,7 +169,7 @@ def test_ordinary_pr_open_path_record_names_the_manifest_key(plan_dir, monkeypat
     """
     _full_autonomy(monkeypatch)
     _stub_overlord(monkeypatch, PARK_REPLY)
-    monkeypatch.setattr(server_mod, "_notify_user", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(persistence_mod, "_notify_user", lambda *a, **k: None, raising=False)
     key = "MERGEATTR-ORDINARY"
     story = {
         "status": "pr_open",

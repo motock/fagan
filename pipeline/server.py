@@ -237,16 +237,14 @@ from .paths import (  # noqa: F401
 )
 
 # Persistence helpers. Tests patch pipeline_persistence directly for the
-# names whose moved code reads them as free vars (PLAN_DIR, _notify_user,
+# names whose moved code reads them as free vars (PLAN_DIR,
 # _plan_role_config, ...) - see PIPELINE_MCP_DECOMPOSITION_PLAN.md §4. The
 # plan_dir fixture in the test suite patches both p.PLAN_DIR and
 # pipeline_persistence.PLAN_DIR so server-side reads and persistence-module
 # reads both see the same temp dir.
 from .persistence import (
-    _append_decision,  # noqa: F401  (re-exported for pipeline.store free vars)
     _append_journal,  # noqa: F401  (re-exported for pipeline.store free vars)
     _decisions_path,  # noqa: F401 (re-exported for pipeline.service free vars)
-    _notify_user,
     _plan_role_config,
     _read_journal,
 )

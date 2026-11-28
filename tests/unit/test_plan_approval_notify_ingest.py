@@ -84,7 +84,7 @@ def notices(monkeypatch):
             }
         )
 
-    monkeypatch.setattr(p, "_notify_user", recorder)
+    monkeypatch.setattr(persistence, "_notify_user", recorder)
     return records
 
 
@@ -275,7 +275,7 @@ def test_should_still_write_the_manifest_when_the_notifier_raises(
         if event == PENDING:
             raise RuntimeError("transport down")
 
-    monkeypatch.setattr(p, "_notify_user", boom)
+    monkeypatch.setattr(persistence, "_notify_user", boom)
 
     result = p.ingest_plan("ap")
 

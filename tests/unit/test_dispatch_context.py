@@ -36,7 +36,7 @@ def env(plan_dir, tmp_path, monkeypatch):
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes, builds = [], []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kw: notes.append((msg, kw)))
+        ppers, "_notify_user", lambda plan, msg, **kw: notes.append((msg, kw)))
     real_build = p._build_dispatch_command
 
     def spy(*a, **kw):

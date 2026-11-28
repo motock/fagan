@@ -19,6 +19,7 @@ import pytest
 
 import pipeline.server as p
 from pipeline import config, story_metrics, wedge_io
+from pipeline import persistence as _persistence_owner
 from pipeline.story_metrics import compute_plan_rollup, compute_story_metrics
 
 PLAN = "wp"
@@ -188,7 +189,7 @@ def _wedge_rig(monkeypatch, story):
     monkeypatch.setattr(config, "WEDGE_NOTIFY_COOLDOWN_SECONDS", 600)
     monkeypatch.setattr(p, "_store", _StubStore({"stories": {KEY: story}}))
     emitted = []
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: emitted.append((a, k)))
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: emitted.append((a, k)))
     monkeypatch.setattr(wedge_io, "_pid_is_alive", lambda pid: False)
     return emitted
 

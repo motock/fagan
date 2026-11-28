@@ -126,7 +126,7 @@ def test_park_path_notifies_with_story_parked_event(plan_dir, monkeypatch):
     can select it and the scheduler can e-mail it."""
     _park_setup(plan_dir, monkeypatch, rework_attempts=2)
     spy = _NotifySpy()
-    monkeypatch.setattr(p, "_notify_user", spy)
+    monkeypatch.setattr(ppers, "_notify_user", spy)
 
     result = p.check_story_status("plan", "S1")
 
@@ -144,7 +144,7 @@ def test_park_notify_kwargs_are_exactly_the_event(plan_dir, monkeypatch):
     fixture story has no correlation_id, so none is passed)."""
     _park_setup(plan_dir, monkeypatch, rework_attempts=2)
     spy = _NotifySpy()
-    monkeypatch.setattr(p, "_notify_user", spy)
+    monkeypatch.setattr(ppers, "_notify_user", spy)
 
     p.check_story_status("plan", "S1")
 
@@ -163,7 +163,7 @@ def test_park_notify_message_text_is_unchanged(plan_dir, monkeypatch):
     """The human-readable message must not be reworded by the stamp."""
     _park_setup(plan_dir, monkeypatch, rework_attempts=2)
     spy = _NotifySpy()
-    monkeypatch.setattr(p, "_notify_user", spy)
+    monkeypatch.setattr(ppers, "_notify_user", spy)
 
     p.check_story_status("plan", "S1")
 
@@ -182,7 +182,7 @@ def test_park_status_and_reason_are_unchanged(plan_dir, monkeypatch):
     """Stamping the notification must not change the status assignment, the
     parked_reason text, the rework counter, or the returned dict."""
     _park_setup(plan_dir, monkeypatch, rework_attempts=2)
-    monkeypatch.setattr(p, "_notify_user", _NotifySpy())
+    monkeypatch.setattr(ppers, "_notify_user", _NotifySpy())
 
     result = p.check_story_status("plan", "S1")
 
@@ -211,7 +211,7 @@ def test_non_park_notification_does_not_carry_story_parked(plan_dir, monkeypatch
                 last_reviewed_sha=None, head_sha="any")
     monkeypatch.setattr(_pipeline_ci, "_acceptance_tampered", lambda story, wt: ["t.py"])
     spy = _NotifySpy()
-    monkeypatch.setattr(p, "_notify_user", spy)
+    monkeypatch.setattr(ppers, "_notify_user", spy)
 
     result = p.check_story_status("plan", "S1")
 
@@ -227,7 +227,7 @@ def test_changes_requested_path_does_not_carry_story_parked(plan_dir, monkeypatc
     _park_setup(plan_dir, monkeypatch, rework_attempts=0,
                 last_reviewed_sha="abc123", head_sha="abc123")
     spy = _NotifySpy()
-    monkeypatch.setattr(p, "_notify_user", spy)
+    monkeypatch.setattr(ppers, "_notify_user", spy)
 
     result = p.check_story_status("plan", "S1")
 
@@ -248,7 +248,7 @@ def test_escalation_path_does_not_carry_story_parked(plan_dir, monkeypatch):
         lambda story, key, plan, reason: escalated.append((key, reason)),
     )
     spy = _NotifySpy()
-    monkeypatch.setattr(p, "_notify_user", spy)
+    monkeypatch.setattr(ppers, "_notify_user", spy)
 
     result = p.check_story_status("plan", "S1")
 
@@ -270,7 +270,7 @@ def test_notify_failure_does_not_lose_the_park(plan_dir, monkeypatch):
     def boom(*args, **kwargs):
         raise RuntimeError("smtp down")
 
-    monkeypatch.setattr(p, "_notify_user", boom)
+    monkeypatch.setattr(ppers, "_notify_user", boom)
 
     try:
         result = p.check_story_status("plan", "S1")
@@ -292,13 +292,13 @@ def test_notify_failure_does_not_lose_the_park(plan_dir, monkeypatch):
 # --------------------------------------------------------------------------
 
 def test_park_notify_call_keeps_noqa_f821_marker():
-    """The edited call reads `_notify_user` through server_bindings.server(),
+    """The edited call reads `_notify_user` from pipeline.persistence,
     so no noqa F821 suppression remains anywhere in story_status."""
     source = (Path(p.__file__).parent / "story_status_review_reuse.py").read_text()
     anchor = "parked: no new commit after"
     idx = source.index(anchor)
     window = source[max(0, idx - 400):idx]
-    assert "server_bindings.server()._notify_user(" in window
+    assert "persistence._notify_user(" in window
     assert "noqa: F821" not in source
 
 

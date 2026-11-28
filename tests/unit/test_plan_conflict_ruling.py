@@ -32,6 +32,7 @@ import pytest
 # cold-importability (every pipeline module imports cold, see
 # tests/unit/test_hub_satellite_cold_imports.py).
 import pipeline.server
+from pipeline import persistence as _persistence_owner
 from pipeline import plan_conflict_ruling as pcr
 from pipeline.service import _ServerRef
 
@@ -108,7 +109,7 @@ def notifications(monkeypatch):
     def fake(plan_name, message, **kwargs):
         calls.append({"plan_name": plan_name, "message": message, **kwargs})
 
-    monkeypatch.setattr(pipeline.server, "_notify_user", fake)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", fake)
     return calls
 
 

@@ -196,7 +196,7 @@ class _RecordingBus:
 def recorder(monkeypatch):
     rec = _Recorder()
     rec.bus = _RecordingBus()
-    monkeypatch.setattr(p, "_notify_user", rec.notify)
+    monkeypatch.setattr(ppers, "_notify_user", rec.notify)
 
     from pipeline import event_wiring
 

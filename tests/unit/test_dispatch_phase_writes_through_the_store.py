@@ -24,6 +24,7 @@ from pipeline import (
     dispatch_worktree,
     no_progress,
 )
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 from pipeline import test_author as ptest_author
 from pipeline.store_records import InvalidRecordKeyError, validate_plan_name
@@ -88,7 +89,7 @@ def _no_progress_case(tmp_path, monkeypatch, fake_store, log, done_text=None):
     manifest = {"epics": {}, "stories": {"S1": story}}
     path = tmp_path / "plan.manifest.json"
     path.write_text(json.dumps(manifest))
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None, raising=False)
     monkeypatch.setattr(
         no_progress.usage_cooldown, "trip", lambda *a, **k: None
     )

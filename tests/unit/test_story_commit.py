@@ -145,7 +145,7 @@ def test_review_story_keeps_other_story_update_made_during_review(
         return "VERDICT: REQUEST_CHANGES\nsome finding"
 
     monkeypatch.setattr(p, "_run_reviewer", fake_reviewer)
-    monkeypatch.setattr(p, "_notify_user", lambda *_a, **_k: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda *_a, **_k: None)
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *_a, **_k: "https://example.invalid/pr/1")
     monkeypatch.setattr(_pr_owner, "_post_pr_comment", lambda *_a, **_k: None)
 

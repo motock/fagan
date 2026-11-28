@@ -29,6 +29,7 @@ import json
 
 import pipeline.server as p
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 
 # --------------------------------------------------------------------------- #
 # Import wiring
@@ -166,7 +167,7 @@ def _write_manifest(plan_dir, **extra):
 def _stub_tick_boundaries(monkeypatch):
     monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "gated")
     monkeypatch.setattr(p, "_role_resource_ok", lambda *a, **k: (True, ""))
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
 
 def test_sweep_called_with_plan_name_before_impl(plan_dir, monkeypatch):

@@ -54,12 +54,13 @@ from . import bound_records, config
 # pipeline.server binding (the _ServerRef pattern from pipeline/concurrency.py
 # and pipeline/store.py): a module-load copy would freeze the real
 # ~/.claude/plans path and the real notifier into every test run, so
-# monkeypatch.setattr(pipeline.server, "_notify_user", ...) would never land.
+# monkeypatch.setattr(pipeline.persistence, "_notify_user", ...) would never land.
 from .concurrency import _ServerRef
+from .module_ref import _ModuleRef
 
 logger = logging.getLogger(__name__)
 
-_notify_user = _ServerRef("_notify_user")
+_notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 _store = _ServerRef("_store")
 
 

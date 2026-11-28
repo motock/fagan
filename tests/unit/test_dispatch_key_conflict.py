@@ -42,7 +42,7 @@ def env(plan_dir, worktree_root, monkeypatch):
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no plane")))
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kw: notes.append((plan, msg, kw)))
+        ppers, "_notify_user", lambda plan, msg, **kw: notes.append((plan, msg, kw)))
     return run_calls, popen_calls, notes
 
 

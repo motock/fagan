@@ -33,6 +33,7 @@ write manifests with _write_manifest, record dispatch_story calls).
 import os
 
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _hermetic_ollama_seams,
@@ -97,7 +98,7 @@ def _stub_tick_seams(monkeypatch, max_agents, fail_tags=()):
     )
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
     return dispatched, interrupted, notes
 

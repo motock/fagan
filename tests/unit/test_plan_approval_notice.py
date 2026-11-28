@@ -200,7 +200,7 @@ def test_notify_calls_notify_user_once(monkeypatch):
     def _stub(plan_name, message, **kwargs):
         calls.append((plan_name, message, kwargs))
 
-    monkeypatch.setattr("pipeline.server._notify_user", _stub)
+    monkeypatch.setattr("pipeline.persistence._notify_user", _stub)
     monkeypatch.delenv("PIPELINE_DASHBOARD_PUBLIC_URL", raising=False)
     notify_approval_event("p1", _manifest(), "plan_approved")
     assert len(calls) == 1
@@ -215,7 +215,7 @@ def test_notify_never_raises(monkeypatch, caplog):
     def _boom(plan_name, message, **kwargs):
         raise RuntimeError("SENTINEL-NOTIFY-FAILURE")
 
-    monkeypatch.setattr("pipeline.server._notify_user", _boom)
+    monkeypatch.setattr("pipeline.persistence._notify_user", _boom)
     monkeypatch.delenv("PIPELINE_DASHBOARD_PUBLIC_URL", raising=False)
     with caplog.at_level(logging.WARNING):
         notify_approval_event("p1", _manifest(), "plan_approved")

@@ -14,6 +14,7 @@ from app import (
     role_registry,
 )
 from pipeline import config as _owner_config
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import rebase as _owner_rebase
 from pipeline import server as p
@@ -95,7 +96,7 @@ def test_advance_pipeline_gated_dispatches_merges_and_parks(plan_dir, monkeypatc
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged.append(key) or "merged")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     result = p.advance_pipeline("go")

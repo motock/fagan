@@ -40,6 +40,7 @@ from pathlib import Path
 
 import pytest
 
+from pipeline import persistence as _persistence_owner
 from pipeline import server, store
 
 _PROBE_PATH = "_live_ref_probe_path"
@@ -233,7 +234,7 @@ def test_store_module_bindings_keep_names_and_behaviour(monkeypatch):
     monkeypatch.setattr(server, "PLAN_DIR", plans, raising=False)
     monkeypatch.setattr(server, "WORKTREE_ROOT", worktree, raising=False)
     monkeypatch.setattr(server, "_plan_lock", lock, raising=False)
-    monkeypatch.setattr(server, "_append_decision", fake_append_decision, raising=False)
+    monkeypatch.setattr(_persistence_owner, "_append_decision", fake_append_decision, raising=False)
     monkeypatch.setattr(
         server, "_append_journal", lambda entry: f"journal:{entry}", raising=False
     )

@@ -4,6 +4,7 @@ Split out of test_pipeline_mcp_server.py to keep it under the project's line-cou
 """
 
 from app import backend
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from pipeline import ticketing as pt
@@ -52,7 +53,7 @@ def test_dispatch_warns_on_loaded_model_mismatch(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.dispatch_story("swap_warn", "S1")
@@ -90,7 +91,7 @@ def test_dispatch_warns_on_loaded_model_mismatch_under_explicit_provider_name(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.dispatch_story("swap_warn_lmstudio", "S1")
@@ -122,7 +123,7 @@ def test_dispatch_no_warn_when_same_model_loaded(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.dispatch_story("same_model", "S1")
@@ -158,7 +159,7 @@ def test_dispatch_no_warn_when_no_agents_in_progress(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.dispatch_story("fresh", "S1")
@@ -192,7 +193,7 @@ def test_dispatch_no_warn_when_max_concurrent_agents_is_one(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.dispatch_story("single_slot", "S1")
@@ -225,7 +226,7 @@ def test_dispatch_no_warn_for_claude_backend(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.dispatch_story("claude", "S1")
@@ -264,7 +265,7 @@ def test_dispatch_no_warn_when_resolved_tier_matches_loaded(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.dispatch_story("tier_resolves_to_loaded", "S1")
@@ -300,7 +301,7 @@ def test_dispatch_warns_with_resolved_tag_when_tier_mismatches_loaded(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.dispatch_story("tier_resolves_to_mismatch", "S1")
@@ -346,7 +347,7 @@ def test_dispatch_warns_when_serving_parallelism_below_max_concurrent(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.dispatch_story("np_dropped", "S1")
@@ -387,7 +388,7 @@ def test_dispatch_no_warn_when_serving_parallelism_unknown(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.dispatch_story("np_unknown", "S1")
@@ -423,7 +424,7 @@ def test_dispatch_no_warn_when_serving_parallelism_meets_max_concurrent(
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.dispatch_story("np_ok", "S1")
@@ -516,7 +517,7 @@ def test_review_story_rate_limited_notifies_user(plan_dir, agents_dir, monkeypat
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     p.review_story("rl_notify", "S1")
@@ -533,7 +534,7 @@ def test_review_story_genuine_request_changes_still_increments_rework(plan_dir, 
     })
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda wt, br, **k: "The error path is untested.\nVERDICT: REQUEST_CHANGES")
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     p.review_story("rl_regression", "S1")
 
@@ -558,7 +559,7 @@ def test_review_story_bare_request_changes_is_treated_as_inconclusive(plan_dir, 
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR on empty REQUEST_CHANGES")))
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     result = p.review_story("rc_empty", "S1")
@@ -586,7 +587,7 @@ def test_review_story_bare_request_changes_parks_after_max_inconclusive_attempts
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: pr_calls.append(1))
     notes = []
     monkeypatch.setattr(
-        p, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
+        _persistence_owner, "_notify_user", lambda plan, msg, **kwargs: notes.append(msg)
     )
 
     result1 = p.review_story("rc_empty_park", "S1")
@@ -621,7 +622,7 @@ def test_review_story_defers_on_ollama_rate_limited(plan_dir, agents_dir, monkey
         raise backend.RateLimitedError("simulated 429 from ollama-cloud")
 
     monkeypatch.setattr(p, "_run_reviewer", _raise_429)
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
     # _open_pr must NOT be called on deferral.
     def _boom(*a, **k):
         raise AssertionError("PR must not be opened on rate-limit deferral")
@@ -654,7 +655,7 @@ def test_review_story_ollama_rate_limited_does_not_burn_inconclusive_budget(
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda wt, br, **k: (_ for _ in ()).throw(
                             backend.RateLimitedError("simulated 429")))
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
 
     p.review_story("rl_ollama_noincr", "S1")
 
@@ -680,7 +681,7 @@ def test_review_story_ollama_rate_limited_accumulates_deferred_count(
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda wt, br, **k: (_ for _ in ()).throw(
                             backend.RateLimitedError("simulated 429")))
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
 
     p.review_story("rl_ollama_acc", "S1")
 
@@ -703,7 +704,7 @@ def test_review_story_non_rate_limited_exception_still_falls_to_inconclusive(
         raise ValueError("malformed tool call shape")
 
     monkeypatch.setattr(p, "_run_reviewer", _raise_other)
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
 
     p.review_story("rl_ollama_other", "S1")
 
@@ -726,7 +727,7 @@ def test_review_story_high_risk_security_rate_limited_defers(plan_dir, agents_di
     monkeypatch.setattr(p, "_run_security_reviewer", lambda wt, br, **k: _RATE_LIMIT_MSG)
     monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR on security defer")))
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
 
     result = p.review_story("rl_sec", "S1")
 
@@ -753,7 +754,7 @@ def test_advance_pipeline_reports_review_deferred_on_rate_limit(plan_dir, agents
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: _RATE_LIMIT_MSG)
     monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR on defer")))
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
 
     result = p.advance_pipeline("defer_visible")
 
@@ -769,7 +770,7 @@ def test_advance_pipeline_does_not_report_genuine_verdict_as_deferred(plan_dir, 
     })
     monkeypatch.setattr(p, "_run_reviewer",
                         lambda wt, br, **k: "The error path is untested.\nVERDICT: REQUEST_CHANGES")
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     result = p.advance_pipeline("no_defer")
 
@@ -800,7 +801,7 @@ def test_review_story_review_fallback_to_local_after_repeated_rate_limit(plan_di
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
 
     result1 = p.review_story("fb_local", "S1")
     assert result1.get("deferred") == "rate_limited"
@@ -839,7 +840,7 @@ def test_review_story_review_fallback_to_explicit_provider_after_repeated_rate_l
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
 
     p.review_story("fb_lmstudio", "S1")
     result2 = p.review_story("fb_lmstudio", "S1")
@@ -867,7 +868,7 @@ def test_review_story_fallback_disabled_by_default_keeps_deferring(plan_dir, age
     monkeypatch.setattr(p, "_run_reviewer", _stub)
     monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
 
     for _ in range(5):
         result = p.review_story("fb_off", "S1")
@@ -888,7 +889,7 @@ def test_review_story_review_fallback_off_setting_keeps_deferring(plan_dir, agen
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, backend_name=None, **k: _RATE_LIMIT_MSG)
     monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
 
     result = p.review_story("fb_explicit_off", "S1")
 
@@ -914,7 +915,7 @@ def test_review_story_deferred_count_resets_on_genuine_verdict(plan_dir, agents_
         return "The error path is untested.\nVERDICT: REQUEST_CHANGES"
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     result1 = p.review_story("fb_reset", "S1")
     assert result1.get("deferred") == "rate_limited"
@@ -947,7 +948,7 @@ def test_review_story_review_fallback_after_one_triggers_on_first_deferral(plan_
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
 
     result = p.review_story("fb_after_one", "S1")
 
@@ -978,7 +979,7 @@ def test_review_story_high_risk_security_ignores_review_fallback(plan_dir, agent
     monkeypatch.setattr(p, "_run_security_reviewer", _sec_stub)
     monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR on security defer")))
-    monkeypatch.setattr(p, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
 
     result = p.review_story("fb_sec", "S1")
 

@@ -62,7 +62,14 @@ WORKTREE_ROOT = _ServerRef("WORKTREE_ROOT")
 # allowlist pins this module as the store's own implementation).
 STORY_LOG_ROOT = PLAN_DIR
 _plan_lock = _ServerRef("_plan_lock")
-_append_decision = _ServerRef("_append_decision")
+
+
+def _append_decision(*args: Any, **kwargs: Any) -> Any:
+    from . import persistence
+
+    return persistence._append_decision(*args, **kwargs)
+
+
 _append_journal = _ServerRef("_append_journal")
 _atomic_write_json = _ServerRef("_atomic_write_json")
 

@@ -56,7 +56,7 @@ def _send_back_or_review(plan_dir, monkeypatch, repo):
     """Run review_story on ``repo`` (story scope: pipeline/foo.py only) with the
     LLM reviewer stubbed; return the review_feedback stored in the manifest."""
     monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: False)
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(
         p, "_run_reviewer", lambda *a, **k: "Add a test.\nVERDICT: REQUEST_CHANGES"
     )

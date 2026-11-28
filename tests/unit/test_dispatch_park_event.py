@@ -238,7 +238,7 @@ def _dispatch_resumed(
         else:
             def fake_notify(*args, **kwargs):
                 notify_calls.append({"args": args, "kwargs": kwargs})
-        monkeypatch.setattr(p, "_notify_user", fake_notify)
+        monkeypatch.setattr(ppers, "_notify_user", fake_notify)
         monkeypatch.setattr(pdisp, "_notify_user", fake_notify)
 
     if entry is None:

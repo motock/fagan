@@ -16,6 +16,7 @@ import ast
 import inspect
 import sys
 
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (
@@ -142,7 +143,7 @@ def test_inconclusive_park_without_correlation_id_is_attributed_to_story(
     monkeypatch.setattr(p, "_run_reviewer", lambda wt, br, **k: "VERDICT: REQUEST_CHANGES")
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: None)
     calls = []
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: calls.append((a, k)))
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: calls.append((a, k)))
 
     p.review_story("rc_empty_park_attr", "S1")
     result2 = p.review_story("rc_empty_park_attr", "S1")

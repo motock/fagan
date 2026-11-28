@@ -6,6 +6,7 @@ import json
 import pytest
 
 from app import backend
+from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import review_deferral as rd
 from pipeline import server as p
@@ -41,7 +42,7 @@ def _arrange(plan_dir, monkeypatch, name, limit, *, count=0, raises=False):
     monkeypatch.setattr(p, "_run_reviewer", _stub)
     monkeypatch.setattr(_pr_owner, "_open_pr",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no PR")))
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
 
 # ---------- review_defer_park_after ----------
@@ -74,7 +75,7 @@ def test_should_return_zero_and_negative_limits_unchanged(monkeypatch):
 
 # ---------- park_rate_limited_review ----------
 def _park(plan_dir, monkeypatch):
-    monkeypatch.setattr(p, "_notify_user", lambda *a, **k: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     story = {"status": "tests_passed", "review_deferred_count": 7, "rework_attempts": 2}
     manifest = {"stories": {"S1": story}}
     # The write goes through the record store, which lands on the store's own

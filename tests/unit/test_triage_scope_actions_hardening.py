@@ -32,6 +32,7 @@ PROTECTED = [
     "pipeline/review_approve_path.py",
     "pipeline/dispatch_lease.py",
     "pipeline/pin_guard.py",
+    "pipeline/merge_moved_code.py",
     "pipeline/security_audit.py",
 ]
 

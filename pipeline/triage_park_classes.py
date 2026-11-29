@@ -128,9 +128,9 @@ def reason_key(view: dict) -> str:
     or newline within ``_REASON_KEY_MAX`` characters, then lowercased; digit runs become
     ``N`` and runs of 7 or more hex characters become ``H``. Empty gives ``(none)``.
     """
-    from .story_evidence import (
-        redact,  # deferred: story_evidence reaches this module through parsers
-    )
+    # Deferred: story_evidence reaches this module through parsers.
+    from .story_evidence import redact
+
     view = view if isinstance(view, dict) else {}
     text = redact((_reason(view) or _text(view, "failure_reason")).strip())[:_REASON_KEY_MAX]
     head = _REASON_CUT_RE.split(text, maxsplit=1)[0]

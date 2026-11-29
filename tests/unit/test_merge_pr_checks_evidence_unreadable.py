@@ -354,12 +354,29 @@ def test_gather_returning_none_renders_none_without_error(monkeypatch):
 
 
 def test_no_gather_outside_full_autonomy_records_no_error(monkeypatch):
+    monkeypatch.setattr(_owner_config, "PIPELINE_MERGE_SHADOW_RULING", False)
     h = _Harness(monkeypatch, autonomy="gated", ruling=PROCEED_REPLY, gather=PASS_STATE)
     story = _story()
 
     assert h.decide(story) == {"action": "park", "reason": HOLD_REASON}
     assert h.gather_calls == []
     assert "pr_checks_error" not in story
+
+
+def test_gated_shadow_with_unreadable_checks_makes_no_ruling_and_no_record(monkeypatch):
+    monkeypatch.setattr(_owner_config, "PIPELINE_MERGE_SHADOW_RULING", True)
+    h = _Harness(
+        monkeypatch,
+        autonomy="gated",
+        ruling=PROCEED_REPLY,
+        gather_exc=RuntimeError("gh unavailable"),
+    )
+    story = _story()
+
+    assert h.decide(story) == {"action": "park", "reason": HOLD_REASON}
+    assert len(h.gather_calls) == 1
+    assert h.invocations == []
+    assert h.decisions == []
 
 
 # --------------------------------------------------------------------------

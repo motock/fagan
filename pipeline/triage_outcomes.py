@@ -110,6 +110,7 @@ def record_human_resolution(
     ruling: dict[str, Any] | None = None,
     source: str | None = None,
     inferred: bool = False,
+    head_sha: str = "",
 ) -> dict[str, Any]:
     """Append a ``human resolution`` record for one story and return it.
 
@@ -124,6 +125,9 @@ def record_human_resolution(
     written only then, so a human resolution keeps its existing shape. For a
     ``high-risk merge adjudication`` the ruling action is its ``ruling``
     (``proceed`` or ``park``) and the park class is ``high_risk_merge``.
+
+    ``head_sha`` is the commit the person's answer applied to; the key is
+    omitted when it is empty (unknown).
 
     ``brief_changed=True`` records that the human changed the story's brief
     (``agent_instructions``). The key is omitted otherwise; the brief's text
@@ -168,6 +172,8 @@ def record_human_resolution(
         record["note"] = note
     if brief_changed:
         record["brief_changed"] = True
+    if head_sha:
+        record["head_sha"] = head_sha
     if inferred:
         record["inferred"] = True
         record["source"] = source or "inferred"
@@ -224,6 +230,7 @@ def record_resolution_if_ruled(
     principal: str,
     rationale: str = "",
     brief_changed: bool = False,
+    head_sha: str = "",
 ) -> dict[str, Any] | None:
     """Record a ``human resolution`` for a story with an unanswered ruling.
 
@@ -256,6 +263,7 @@ def record_resolution_if_ruled(
             principal=principal,
             rationale=rationale,
             brief_changed=brief_changed,
+            head_sha=head_sha,
         )
     except Exception:  # noqa: BLE001 - a failed audit record must not fail the caller
         logger.warning(

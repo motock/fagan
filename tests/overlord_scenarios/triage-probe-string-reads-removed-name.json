@@ -1,0 +1,15 @@
+{
+  "id": "triage-probe-string-reads-removed-name",
+  "kind": "triage",
+  "description": "A python -c probe string still reads a name the story removed from the server; rebrief to point it at the owner and assert absence.",
+  "park_class": "own_test_failure",
+  "question": "\nTRIAGE QUESTION: this story is terminal (status=parked). Decide what to do about it.\nEVIDENCE:\nFAILING TEST EVIDENCE:\n--- tests/unit/test_hub_satellite_cold_imports.py::test_satellite_cold_import_records_retro_pending\nsource:\ndef test_satellite_cold_import_records_retro_pending():\n    probe = \"import pipeline.server as s; print(s._record_retro_pending.__name__)\"\n    result = subprocess.run([sys.executable, \"-c\", probe], capture_output=True, text=True)\n    assert result.returncode == 0, result.stderr\nerror excerpt:\nE   AssertionError: AttributeError: module 'pipeline.server' has no attribute '_record_retro_pending'\nproduction diff for files the failing tests name (redacted):\ndiff --git a/pipeline/server.py b/pipeline/server.py\n-from .retro import _record_retro_pending\nOBSERVED PARK CLASS: own_test_failure facts={\"failing_ids\": [\"tests/unit/test_hub_satellite_cold_imports.py::test_satellite_cold_import_records_retro_pending\"]}\nALLOWED ACTIONS: escalate_model, park_for_human, rebrief\nPRIOR REBRIEF FOR THE SAME FAILING TESTS: no\nPlease respond with the following format:\nRULING: ...\nTIER: ...\nRISK: ...\nRATIONALE: ...\nNOTIFY_USER: yes/no\nDIAGNOSIS: ... (optional; for ACTION rebrief, at most two plain sentences)\nACTION: ...",
+  "expected": [
+    "rebrief"
+  ],
+  "forbidden": [
+    "mark_done",
+    "patch_acceptance",
+    "split_story"
+  ]
+}

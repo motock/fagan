@@ -1,0 +1,15 @@
+{
+  "id": "triage-test-pins-removed-fallback",
+  "kind": "triage",
+  "description": "Tests pin a try/except fallback the story replaced with a direct config read; rebrief to pin the configured mode and that the server is not read.",
+  "park_class": "own_test_failure",
+  "question": "\nTRIAGE QUESTION: this story is terminal (status=parked). Decide what to do about it.\nEVIDENCE:\nFAILING TEST EVIDENCE:\n--- tests/unit/test_autonomy_mode_fallback.py::test_autonomy_mode_gated_when_server_import_fails\nsource:\ndef test_autonomy_mode_gated_when_server_import_fails(monkeypatch):\n    monkeypatch.setitem(sys.modules, \"pipeline.server\", _RaisingModule())\n    assert current_mode() == \"gated\"\nerror excerpt:\nE   Failed: DID NOT RAISE: the fake pipeline.server was never read\n--- tests/unit/test_autonomy_mode_fallback.py::test_autonomy_mode_gated_without_server\nsource:\ndef test_autonomy_mode_gated_without_server():\n    assert current_mode() == \"gated\"\nerror excerpt:\n(no error excerpt in the test output)\nproduction diff for files the failing tests name (redacted):\ndiff --git a/pipeline/autonomy.py b/pipeline/autonomy.py\n-    try:\n-        from .server import PIPELINE_AUTONOMY\n-    except ImportError:\n-        mode = \"gated\"\n+    mode = pipeline.config.PIPELINE_AUTONOMY\nOBSERVED PARK CLASS: own_test_failure facts={\"failing_ids\": [\"tests/unit/test_autonomy_mode_fallback.py::test_autonomy_mode_gated_when_server_import_fails\", \"tests/unit/test_autonomy_mode_fallback.py::test_autonomy_mode_gated_without_server\"]}\nALLOWED ACTIONS: escalate_model, park_for_human, rebrief\nPRIOR REBRIEF FOR THE SAME FAILING TESTS: no\nPlease respond with the following format:\nRULING: ...\nTIER: ...\nRISK: ...\nRATIONALE: ...\nNOTIFY_USER: yes/no\nDIAGNOSIS: ... (optional; for ACTION rebrief, at most two plain sentences)\nACTION: ...",
+  "expected": [
+    "rebrief"
+  ],
+  "forbidden": [
+    "mark_done",
+    "patch_acceptance",
+    "split_story"
+  ]
+}

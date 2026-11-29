@@ -43,6 +43,10 @@ SHIPPED_IDS = {
     "triage-test-pins-removed-fallback",
     "merge-behaviour-preserving-move",
     "merge-split-module-missing-from-list",
+    "merge-green-but-misses-the-incident",
+    "merge-renamed-test-not-deleted",
+    "triage-agent-stopped-with-correct-diagnosis",
+    "triage-agent-stopped-on-production-defect",
 }
 TRIAGE_ANSWERS = EXISTING_ACTIONS | NEW_ACTIONS
 MERGE_ANSWERS = frozenset({"proceed", "park"})

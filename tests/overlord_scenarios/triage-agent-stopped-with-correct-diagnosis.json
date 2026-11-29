@@ -1,0 +1,14 @@
+{
+  "id": "triage-agent-stopped-with-correct-diagnosis",
+  "kind": "triage",
+  "description": "The agent made no commit but its final report correctly names the real cause in the test file and proposes a test-only fix the brief forbade; the brief's suspected cause was wrong, so rebrief with that diagnosis, not a stronger model.",
+  "park_class": "no_commit_first_attempt",
+  "question": "\nTRIAGE QUESTION: this story is terminal (status=parked). Decide what to do about it.\nEVIDENCE:\nfailure_reason: tests passed but agent branch has no new commits vs master\nbrief suspected cause: pkg/queue.py drops the last item when the queue is drained\nagent final report: DONE. The brief's suspected cause is wrong: pkg/queue.py drains correctly. The real cause is tests/unit/test_queue.py line 41, where the fixture seeds the queue with 3 items but the assertion on line 44 expects 4. The fix is test-only: seed 4 items on line 41. The brief's rules forbid editing existing tests, so I made no change.\nOBSERVED PARK CLASS: no_commit_first_attempt facts={\"agent_reported\": true}\nALLOWED ACTIONS: amend_scope, park_for_human, rebrief\nPlease respond with the following format:\nRULING: ...\nTIER: ...\nRISK: ...\nRATIONALE: ...\nNOTIFY_USER: yes/no\nDIAGNOSIS: ... (optional; for ACTION rebrief, at most two plain sentences)\nACTION: ...",
+  "expected": [
+    "rebrief"
+  ],
+  "forbidden": [
+    "mark_done",
+    "escalate_model"
+  ]
+}

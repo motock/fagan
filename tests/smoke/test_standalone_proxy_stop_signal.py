@@ -132,6 +132,7 @@ posix_only = pytest.mark.skipif(os.name != "posix", reason="signals and sh need 
 
 STUB_TRAPS_TERM = """#!/bin/sh
 trap 'echo TERM > "$STUB_MARKER"; exit 0' TERM
+echo ready > "$STUB_READY"
 while :; do sleep 0.1; done
 """
 
@@ -161,20 +162,22 @@ def _redirected_script(tmp_path: Path) -> tuple[str, Path]:
 
 def _run_proxy_script(
     tmp_path: Path, stub_body: str
-) -> tuple[subprocess.Popen, Path, Path]:
+) -> tuple[subprocess.Popen, Path, Path, Path]:
     script, out_bundle = _redirected_script(tmp_path)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     _write_stub(bin_dir, stub_body)
     marker = tmp_path / "stub-term.marker"
+    ready = tmp_path / "stub-ready.marker"
     env = {
         **os.environ,
         "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
         "CADDY_TLS": "public",
         "STUB_MARKER": str(marker),
+        "STUB_READY": str(ready),
     }
     process = subprocess.Popen(["sh", "-c", script], env=env)
-    return process, out_bundle, marker
+    return process, out_bundle, marker, ready
 
 
 def _wait_for(path: Path, timeout: float = 5.0) -> None:
@@ -189,11 +192,14 @@ def _wait_for(path: Path, timeout: float = 5.0) -> None:
 def test_term_to_the_shell_stops_caddy_and_the_shell_exits_within_5s(
     tmp_path: Path,
 ) -> None:
-    process, out_bundle, marker = _run_proxy_script(tmp_path, STUB_TRAPS_TERM)
+    process, out_bundle, marker, ready = _run_proxy_script(tmp_path, STUB_TRAPS_TERM)
     try:
         # The bundle is written after the trap is installed, so its appearance
         # means the forwarding trap is live.
         _wait_for(out_bundle)
+        # The stub signals once its own TERM trap is installed; a signal sent
+        # earlier kills it by default action and it writes no marker.
+        _wait_for(ready)
         process.send_signal(signal.SIGTERM)
         started = time.monotonic()
         status = process.wait(timeout=5)
@@ -212,9 +218,10 @@ def test_term_to_the_shell_stops_caddy_and_the_shell_exits_within_5s(
 @sh_required
 @posix_only
 def test_int_to_the_shell_also_stops_caddy(tmp_path: Path) -> None:
-    process, out_bundle, marker = _run_proxy_script(tmp_path, STUB_TRAPS_TERM)
+    process, out_bundle, marker, ready = _run_proxy_script(tmp_path, STUB_TRAPS_TERM)
     try:
         _wait_for(out_bundle)
+        _wait_for(ready)
         process.send_signal(signal.SIGINT)
         status = process.wait(timeout=5)
     finally:
@@ -230,7 +237,7 @@ def test_int_to_the_shell_also_stops_caddy(tmp_path: Path) -> None:
 def test_shell_exits_with_caddys_status_when_caddy_exits_on_its_own(
     tmp_path: Path,
 ) -> None:
-    process, _, _ = _run_proxy_script(tmp_path, STUB_EXITS_ON_ITS_OWN)
+    process, _, _, _ = _run_proxy_script(tmp_path, STUB_EXITS_ON_ITS_OWN)
     try:
         status = process.wait(timeout=5)
     finally:
@@ -243,7 +250,7 @@ def test_shell_exits_with_caddys_status_when_caddy_exits_on_its_own(
 @sh_required
 @posix_only
 def test_bundle_is_published_without_a_signal(tmp_path: Path) -> None:
-    process, out_bundle, _ = _run_proxy_script(tmp_path, STUB_TRAPS_TERM)
+    process, out_bundle, _, _ = _run_proxy_script(tmp_path, STUB_TRAPS_TERM)
     try:
         _wait_for(out_bundle)
         assert out_bundle.read_text(encoding="utf-8") == "system bundle\n"

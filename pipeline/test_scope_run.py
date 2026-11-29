@@ -64,7 +64,7 @@ def usable_always_entries(worktree, entries) -> list[str]:
 
 
 def scoped_test_cmd(test_cmd: list[str], *, acceptance: list[str], own: list[str], ci_failures: list[str], test_dir,
-                    always: list[str] = ()) -> list[str]:  # type: ignore[assignment]  # immutable empty default
+                    always: list[str] | tuple[str, ...] = ()) -> list[str]:
     if _is_pytest_cmd(test_cmd):
         targets = list(dict.fromkeys([*acceptance, *own, *ci_failures, *always]))
         if not targets:

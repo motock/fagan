@@ -219,6 +219,7 @@ ENV_VAR_CATALOG: tuple[EnvVarSpec, ...] = (
     EnvVarSpec("PIPELINE_REVIEW_INCONCLUSIVE_MAX", "2"),
     EnvVarSpec("PIPELINE_PLANE_MAX_ATTEMPTS", "3"),
     # Reviewer auto-fix vars
+    EnvVarSpec("PIPELINE_TEST_SCOPE_ALWAYS", ""),
     EnvVarSpec("PIPELINE_REVIEWER_AUTO_FIX", "0"),
     EnvVarSpec("PIPELINE_REVIEWER_AUTO_FIX_MAX_FILES", "1"),
     EnvVarSpec("PIPELINE_REVIEWER_AUTO_FIX_MAX_LINES", "40"),

@@ -177,6 +177,7 @@ def test_local_scope_kwargs_returns_spec_for_local_backend_in_scoped_mode(repo, 
             "acceptance": ["tests/acceptance_x.py"],
             "ci_failures": ["tests/unit/test_a.py::test_x"],
             "base_branch": "main",
+            "always": [],
         }
     }
 

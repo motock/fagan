@@ -279,6 +279,8 @@ class SettingKey:
                 return False
             low, high = self.bounds or (1, value)
             return low <= value <= high
+        if self.type == "str":
+            return isinstance(value, str)
         if self.type == "routing":
             return _accepts_role_routing(value)
         if self.type == "notification_routes":
@@ -341,6 +343,16 @@ CORE_REGISTRY: dict[str, SettingKey] = {
             kind="lock",
             safe_value=False,
             allowed_layers=("deployment",),
+            legacy_env="",
+        ),
+        # Comma-separated repository-relative test paths or node ids that a
+        # scoped run always includes (see pipeline.test_scope_always).
+        SettingKey(
+            name="test_scope_always",
+            type="str",
+            kind="pref",
+            safe_value="",
+            allowed_layers=_ALL_LAYERS,
             legacy_env="",
         ),
         # Deployment-only: when True, the scheduler dispatches no new story and

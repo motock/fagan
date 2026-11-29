@@ -108,12 +108,33 @@ def test_missing_job_fields_stay_fail(monkeypatch):
     assert ci_mod._aggregate_ci_states(snap) == "fail"
 
 
-def test_more_than_three_failing_checks_reads_only_three_jobs(monkeypatch):
-    gh = FakeGh(_all_fail(5), dict.fromkeys(range(100, 105), NEVER_RAN))
+def _job_reads(gh):
+    return [p for p in gh.api_calls if "/actions/jobs/" in p]
+
+
+def test_incident_six_failing_checks_all_never_started_is_not_started(monkeypatch):
+    gh = FakeGh(_all_fail(6), dict.fromkeys(range(100, 106), NEVER_RAN))
     snap = _snapshot(monkeypatch, gh)
-    job_calls = [p for p in gh.api_calls if "/actions/jobs/" in p]
-    assert len(job_calls) == 3
-    assert ci_mod._aggregate_ci_states(snap) == "fail"  # two unverified failures remain
+    assert len(_job_reads(gh)) == 6
+    assert ci_mod._aggregate_ci_states(snap) == NOT_STARTED
+    assert snap.not_started_reason == BILLING
+
+
+def test_twenty_one_failing_checks_reads_twenty_jobs_and_stays_fail(monkeypatch):
+    gh = FakeGh(_all_fail(21), dict.fromkeys(range(100, 121), NEVER_RAN))
+    snap = _snapshot(monkeypatch, gh)
+    assert len(_job_reads(gh)) == 20
+    assert ci_mod._aggregate_ci_states(snap) == "fail"
+
+
+def test_first_check_really_ran_reads_one_job_and_stays_fail(monkeypatch):
+    ran = {"runner_name": "GitHub Actions 1", "steps": [{"name": "x"}]}
+    jobs = dict.fromkeys(range(100, 105), NEVER_RAN)
+    jobs[100] = ran
+    gh = FakeGh(_all_fail(5), jobs)
+    snap = _snapshot(monkeypatch, gh)
+    assert len(_job_reads(gh)) == 1
+    assert ci_mod._aggregate_ci_states(snap) == "fail"
 
 
 def test_passing_snapshot_makes_no_extra_call(monkeypatch):

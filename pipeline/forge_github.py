@@ -735,7 +735,7 @@ _FAILING_CHECK_RUN_IDS_JQ = (
 
 
 #: Most failing checks inspected for a never-started job per poll.
-_NOT_STARTED_MAX_CHECKS = 3
+_NOT_STARTED_MAX_CHECKS = 20
 #: Longest not-started reason kept (the redacted first annotation message).
 _NOT_STARTED_REASON_MAX = 200
 
@@ -780,11 +780,12 @@ def _not_started_reason(run_id: int, cwd: str) -> str:
 def _mark_not_started(snapshot: CISnapshot, ref: str, cwd: str) -> None:
     """Re-label FAIL checks whose job never started as NOT_STARTED, in place.
 
-    Inspects at most three failing checks (one job read each, ids from one
-    listing of ``ref``'s check runs). A check stays FAIL when any read fails
-    or the data is missing, and when more than three checks fail the rest stay
-    FAIL, so the snapshot only reads not-started when every failure was
-    verified. Never raises.
+    Inspects up to 20 failing checks (one job read each, ids from one listing
+    of ``ref``'s check runs). Reading stops at the first check not positively
+    never-started (read failed, id missing, or the job ran): that check stays
+    FAIL, so the snapshot is FAIL and further reads would be wasted. Checks
+    beyond 20 stay FAIL, so the snapshot only reads not-started when every
+    failure was verified. Never raises.
     """
     from urllib.parse import quote
 
@@ -805,10 +806,11 @@ def _mark_not_started(snapshot: CISnapshot, ref: str, cwd: str) -> None:
     for name in failing[:_NOT_STARTED_MAX_CHECKS]:
         run_id = ids.get(name)
         if run_id is None:
-            continue
-        if _job_never_started(_gh_json([f"repos/{{owner}}/{{repo}}/actions/jobs/{run_id}"], cwd)):
-            snapshot[name] = NOT_STARTED
-            started.append(run_id)
+            break
+        if not _job_never_started(_gh_json([f"repos/{{owner}}/{{repo}}/actions/jobs/{run_id}"], cwd)):
+            break
+        snapshot[name] = NOT_STARTED
+        started.append(run_id)
     if started and NOT_STARTED in snapshot.values() and FAIL not in snapshot.values():
         snapshot.not_started_reason = _not_started_reason(started[0], cwd)
 

@@ -33,6 +33,7 @@ RESTRICTIVE = {
     "auto_merge": False,
     "triage_mode": "shadow",
     "overlord_precedent_limit": 0,
+    "test_scope_always": "",
 }
 
 _WARNING = "autonomy setting unreadable; using the restrictive value"

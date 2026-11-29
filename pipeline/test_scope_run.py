@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from .config import _LOCAL_BACKEND_NAMES
 
 NO_TESTS_CMD = [sys.executable, "-c", "print('test_scope=scoped: no tests in scope on the pipeline host; the full suite runs in remote CI')"]
 MAX_CI_FAILURE_TARGETS = 200
+logger = logging.getLogger("pipeline.test_scope_run")
 _NODE_ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*\.py(::\S+)?$")
 
 
@@ -46,9 +48,25 @@ def ci_failure_targets(review_feedback: str | None) -> list[str]:
     return targets
 
 
-def scoped_test_cmd(test_cmd: list[str], *, acceptance: list[str], own: list[str], ci_failures: list[str], test_dir) -> list[str]:
+def usable_always_entries(worktree, entries) -> list[str]:
+    """The configured always-run entries that are safe and exist in *worktree*.
+
+    An unsafe entry is dropped and counted in one warning (never its value); an
+    entry whose file is missing is dropped silently.
+    """
+    if not isinstance(entries, list):
+        return []
+    unique = list(dict.fromkeys(entries))
+    safe = [e for e in unique if isinstance(e, str) and _is_safe_node_id(e)]
+    if len(safe) != len(unique):
+        logger.warning("test_scope_always: dropped unsafe entries", extra={"dropped": len(unique) - len(safe)})
+    return [e for e in safe if (Path(worktree) / e.split("::", 1)[0]).is_file()]
+
+
+def scoped_test_cmd(test_cmd: list[str], *, acceptance: list[str], own: list[str], ci_failures: list[str], test_dir,
+                    always: list[str] = ()) -> list[str]:  # type: ignore[assignment]  # immutable empty default
     if _is_pytest_cmd(test_cmd):
-        targets = list(dict.fromkeys([*acceptance, *own, *ci_failures]))
+        targets = list(dict.fromkeys([*acceptance, *own, *ci_failures, *always]))
         if not targets:
             return list(NO_TESTS_CMD)
         return [*test_cmd, *targets]
@@ -116,16 +134,19 @@ def grade_test_cmd(story: dict, story_key: str, worktree, test_dir, base_test_cm
     acceptance = _acceptance_rel_paths(story)
     own = changed_test_paths(worktree, _default_branch())
     ci = ci_failure_targets(story.get("review_feedback")) if story.get("ci_rework") else []
-    targets = [*acceptance, *own, *ci]
+    always = usable_always_entries(worktree, story.get("test_scope_always")) if _is_pytest_cmd(base_test_cmd) else []
+    targets = [*acceptance, *own, *ci, *always]
     cmd = scoped_test_cmd(
         base_test_cmd,
         acceptance=_absolute(worktree, acceptance),
         own=_absolute(worktree, own),
         ci_failures=_absolute(worktree, ci),
+        always=_absolute(worktree, always),
         test_dir=test_dir,
     )
     story["test_scope_grade"] = {
         "targets": list(dict.fromkeys(targets)),
+        "always": always,
         "no_tests": is_no_tests_cmd(cmd),
         "ts": datetime.now(UTC).isoformat(),
     }
@@ -142,6 +163,7 @@ def local_scope_kwargs(story: dict, dispatch_backend: str, worktree) -> dict:
             "acceptance": _acceptance_rel_paths(story),
             "ci_failures": ci_failure_targets(story.get("review_feedback")) if story.get("ci_rework") else [],
             "base_branch": _default_branch(),
+            "always": list(story.get("test_scope_always") or []),
         }
     }
 
@@ -153,6 +175,9 @@ def _malformed_spec(spec) -> bool:
     if not isinstance(acceptance, list) or not all(isinstance(p, str) for p in acceptance):
         return True
     if not isinstance(ci_failures, list) or not all(isinstance(p, str) for p in ci_failures):
+        return True
+    always = spec.get("always", [])
+    if not isinstance(always, list) or not all(isinstance(p, str) for p in always):
         return True
     return not isinstance(spec.get("base_branch"), str)
 
@@ -170,10 +195,12 @@ def agent_scoped_test_argv(cwd, test_dir, test_cmd: list[str], raw_spec: str | N
     acceptance = spec["acceptance"]
     ci = [node_id for node_id in spec["ci_failures"] if _is_safe_node_id(node_id)]
     own = changed_test_paths(cwd, spec["base_branch"])
+    always = usable_always_entries(cwd, spec.get("always", [])) if _is_pytest_cmd(test_cmd) else []
     return scoped_test_cmd(
         test_cmd,
         acceptance=_absolute(cwd, acceptance),
         own=_absolute(cwd, own),
         ci_failures=_absolute(cwd, ci),
+        always=_absolute(cwd, always),
         test_dir=test_dir,
     )

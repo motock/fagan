@@ -7,8 +7,10 @@ The environment is not a source; the plan and story carry the request.
 """
 
 import logging
+import os
 from datetime import UTC, datetime
 
+from .autonomy_settings import effective
 from .ci import SettingsContext, context_from_manifest
 from .file_size_policy_dispatch import stamp_file_size_policy
 from .forge import get_forge
@@ -19,6 +21,7 @@ from .test_scope import deployment_host_tests_skipped, resolve_test_scope
 
 _notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 TEST_SCOPE_ENV = "PIPELINE_TEST_SCOPE"
+TEST_SCOPE_ALWAYS_ENV = "PIPELINE_TEST_SCOPE_ALWAYS"
 
 
 def rework_on_ci_fail_enabled(settings: SettingsContext) -> bool:
@@ -76,6 +79,20 @@ def _test_scope_resolution(manifest, *, plan_value, story_value=None, layers=Non
     )
 
 
+def test_scope_always_entries(manifest):
+    """The configured always-run entries for the plan's repository, unvalidated.
+
+    The environment value stands in for the deployment layer; a team_repo,
+    team or org value overrides it.
+    """
+    raw = effective(
+        "test_scope_always", os.environ.get(TEST_SCOPE_ALWAYS_ENV, ""), _context(manifest)
+    )
+    if not isinstance(raw, str):
+        return []
+    return [entry for entry in (part.strip() for part in raw.split(",")) if entry]
+
+
 def stamp_test_scope(plan_name, story_key, manifest, story):
     context = _context(manifest)
     settings = policy_settings(context.namespace, context.team)
@@ -103,6 +120,9 @@ def stamp_test_scope(plan_name, story_key, manifest, story):
                 event="test_scope_degraded",
                 dedup_key=f"test_scope_degraded:{plan_name}:{reason}",
             )
+    story["test_scope_always"] = (
+        test_scope_always_entries(manifest) if result["test_scope"] == "scoped" else []
+    )
     # Only a story CI gates keeps no host tests; a degraded story is full above.
     if result["test_scope"] == "scoped" and deployment_host_tests_skipped(layers):
         result["host_tests"] = "skipped"

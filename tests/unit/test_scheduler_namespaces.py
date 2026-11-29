@@ -23,6 +23,11 @@ from pipeline.store_memory import InMemoryRecordStore
 SENTINEL = {"ok": True, "plans": {"default-plan": {"ok": True}}}
 
 
+@pytest.fixture(autouse=True)
+def _reset_namespace_rotation(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(scheduler_namespaces, "_namespace_rotation", 0, raising=False)
+
+
 class _FakeStore:
     """Stands in for ``server._store``: exposes a namespaced record view."""
 

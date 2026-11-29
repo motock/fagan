@@ -125,6 +125,7 @@ in practice.
 
 ### Changed
 
+- Context sources: a prompt that carries an `authority: policy` section now tells the agent to apply policy sections as the organization's rules, within stated limits. Prompts with reference sources only are unchanged.
 - `httpx` is pinned exactly (`httpx==0.28.1`) in `requirements.txt`, matching every other runtime requirement, and `tests/unit/test_runtime_requirements_pins.py` fails if a runtime requirement drops its `==` pin.
 - The narrowed test run can always include a configured list of tests (PIPELINE_TEST_SCOPE_ALWAYS) and tests that read a changed file, up to a cap (PIPELINE_TEST_SCOPE_RELATED_MAX, default 100).
 - Plan authors are told to check the connected repositories before planning a change to an interface, a version or a shared contract: the `list_repositories` tool description says to search the other repositories and to order a dependent repository's work with `blocked_by`, and the shipped story schema rule (`.claude/rules/pipeline-story-schema.md`, "A change that crosses repositories") gives the cross-repository authoring steps. No pipeline behaviour changes.

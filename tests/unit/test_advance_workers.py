@@ -367,3 +367,79 @@ def test_stop_without_start_is_a_noop() -> None:
     pool = module.AdvanceWorkerPool(size=2, queue=_queue(), plan_timeout_s=_plan_timeout())
     pool.stop(timeout_s=0.5)
     assert pool.stats()["advances"] == 0
+
+
+class _GatedPopen:
+    """Wrap ``Popen`` so the *gated_call*-th spawn blocks after its process exists."""
+
+    def __init__(self, gated_call: int) -> None:
+        self.gated_call = gated_call
+        self.recorded: list[subprocess.Popen] = []
+        self.reached = threading.Event()
+        self.release = threading.Event()
+        self._real = subprocess.Popen
+
+    def __call__(self, *args, **kwargs):
+        proc = self._real(*args, **kwargs)
+        self.recorded.append(proc)
+        if len(self.recorded) == self.gated_call:
+            self.reached.set()
+            assert self.release.wait(30.0)
+        return proc
+
+
+def _stop_while_spawn_is_blocked(gate: _GatedPopen, pool) -> float:
+    """Stop *pool* while the gated spawn is blocked, then release it."""
+    assert gate.reached.wait(10.0)
+    started = time.monotonic()
+    pool.stop(timeout_s=1.0)
+    elapsed = time.monotonic() - started
+    gate.release.set()
+    return elapsed
+
+
+def test_stop_terminates_a_child_registered_after_stop_began(
+    worker_script: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = _pool_module()
+    gate = _GatedPopen(gated_call=1)
+    monkeypatch.setattr(module.subprocess, "Popen", gate)
+    queue = _queue()
+    queue.request("slow")
+    pool = module.AdvanceWorkerPool(size=1, queue=queue, plan_timeout_s=_plan_timeout(300.0))
+    pool.start()
+    try:
+        elapsed = _stop_while_spawn_is_blocked(gate, pool)
+
+        assert elapsed < 10.0
+        assert _wait_for(lambda: gate.recorded[0].poll() is not None, 5.0)
+        assert pool.stats()["spawns"] == 1
+    finally:
+        gate.release.set()
+        for proc in gate.recorded:
+            proc.kill()
+            proc.wait()
+
+
+def test_a_respawn_attempted_after_stop_began_leaves_no_child_alive(
+    worker_script: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = _pool_module()
+    gate = _GatedPopen(gated_call=2)
+    monkeypatch.setattr(module.subprocess, "Popen", gate)
+    queue = _queue()
+    queue.request("die")
+    queue.request("slow")
+    pool = module.AdvanceWorkerPool(size=1, queue=queue, plan_timeout_s=_plan_timeout(300.0))
+    pool.start()
+    try:
+        elapsed = _stop_while_spawn_is_blocked(gate, pool)
+
+        assert elapsed < 10.0
+        assert _wait_for(lambda: all(p.poll() is not None for p in gate.recorded), 5.0)
+        assert len(gate.recorded) == 2
+    finally:
+        gate.release.set()
+        for proc in gate.recorded:
+            proc.kill()
+            proc.wait()

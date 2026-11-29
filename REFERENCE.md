@@ -2078,6 +2078,8 @@ source can never override the safety core.
 
 When the sections for a phase do not all fit `max_total_chars`, room is granted to `authority: policy` sections first and then to reference sections, each group in render order. A required section that does not fit blocks the phase; an optional one is left out with a visible line. The rendered order does not change.
 
+A block that renders at least one `authority: policy` section tells the agent, in its preamble, to apply policy sections as the organization's engineering rules, above the story's instructions. The same preamble states the limits: a policy rule can add a requirement or a restriction, and cannot widen permissions or tools, waive a test, review or security check, or direct the agent to reveal or send data. Reference sections stay data only.
+
 ---
 
 ## Preflight ingest gate

@@ -457,6 +457,47 @@ def _ruled_head_sha(story: dict[str, Any]) -> str:
     return ""
 
 
+def _adjudication_record(
+    *,
+    story_key: Any,
+    parsed: dict[str, str] | None,
+    prompt: str,
+    sent_prompt: str,
+    ctx_digests: Any,
+    plan_name: str,
+    prior_status: Any,
+    prior_parked_reason: Any,
+    evidence_ok: Any,
+    mode: str,
+    head_sha: str,
+) -> dict[str, Any]:
+    """The decisions-log record for a high-risk merge ruling.
+
+    ``parsed`` is None for an unparseable overlord reply, which fails closed
+    with an empty ruling.
+    """
+    from .persistence import _plan_role_config
+
+    return {
+        "story_key": story_key,
+        "question": "high-risk merge adjudication",
+        "ruling": "" if parsed is None else parsed["ruling"],
+        "rationale": (
+            "unparseable overlord reply; failed closed to the hold"
+            if parsed is None
+            else parsed["rationale"]
+        ),
+        "input": ruling_input(evidence=prompt, prompt=sent_prompt, policy=None, context_digests=ctx_digests, park_class="high_risk_merge", plan_role_config=_plan_role_config(plan_name)),
+        "prior_status": prior_status,
+        "prior_parked_reason": prior_parked_reason,
+        "decided_by": "overlord",
+        "decided_at": datetime.now(UTC).isoformat(),
+        "evidence_complete": evidence_ok,
+        "mode": mode,
+        "head_sha": head_sha,
+    }
+
+
 def _adjudicate_high_risk_merge(
     story: dict[str, Any], plan_name: str | None = None, mode: str = "live"
 ) -> dict[str, str]:
@@ -569,36 +610,19 @@ def _adjudicate_high_risk_merge(
             story_key,
             type(exc).__name__,
         )
-    if parsed is None:
-        record = {
-            "story_key": story_key,
-            "question": "high-risk merge adjudication",
-            "ruling": "",
-            "rationale": "unparseable overlord reply; failed closed to the hold",
-            "input": ruling_input(evidence=prompt, prompt=sent_prompt, policy=None, context_digests=ctx_digests, park_class="high_risk_merge", plan_role_config=_plan_role_config(plan_name)),
-            "prior_status": prior_status,
-            "prior_parked_reason": prior_parked_reason,
-            "decided_by": "overlord",
-            "decided_at": datetime.now(UTC).isoformat(),
-            "evidence_complete": evidence_complete(story),
-            "mode": mode,
-            "head_sha": head_sha,
-        }
-    else:
-        record = {
-            "story_key": story_key,
-            "question": "high-risk merge adjudication",
-            "ruling": parsed["ruling"],
-            "rationale": parsed["rationale"],
-            "input": ruling_input(evidence=prompt, prompt=sent_prompt, policy=None, context_digests=ctx_digests, park_class="high_risk_merge", plan_role_config=_plan_role_config(plan_name)),
-            "prior_status": prior_status,
-            "prior_parked_reason": prior_parked_reason,
-            "decided_by": "overlord",
-            "decided_at": datetime.now(UTC).isoformat(),
-            "evidence_complete": evidence_complete(story),
-            "mode": mode,
-            "head_sha": head_sha,
-        }
+    record = _adjudication_record(
+        story_key=story_key,
+        parsed=parsed,
+        prompt=prompt,
+        sent_prompt=sent_prompt,
+        ctx_digests=ctx_digests,
+        plan_name=plan_name,
+        prior_status=prior_status,
+        prior_parked_reason=prior_parked_reason,
+        evidence_ok=evidence_complete(story),
+        mode=mode,
+        head_sha=head_sha,
+    )
     try:
         _append_adjudication_decision(plan_name, record)
     except Exception:  # noqa: BLE001 - audit write must never break the gate

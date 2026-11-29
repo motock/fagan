@@ -139,3 +139,14 @@ def test_other_classes_do_not_gain_a_superseded_outcome_from_head_sha():
     report = tr.readiness([ruling, human])["own_test_failure"]
 
     assert (report["superseded"], report["paired_count"]) == (0, 1)
+
+
+def test_inferred_superseded_pairing_is_counted_apart_and_never_paired():
+    ruling = _ruling(0, "park", "aaa")
+    human = {**_human(ruling, "bbb"), "inferred": True}
+
+    off = tr.readiness([ruling, human])[_CLASS]
+    on = tr.readiness([ruling, human], include_inferred=True)[_CLASS]
+
+    assert (off["superseded_inferred"], off["superseded"], off["paired_inferred"]) == (1, 0, 0)
+    assert (on["superseded_inferred"], on["superseded"], on["paired_count"]) == (1, 1, 0)

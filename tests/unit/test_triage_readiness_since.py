@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from pipeline import server
 from pipeline import triage_readiness as tr
 
 _CLASS = "rebase_conflict"
@@ -108,7 +107,7 @@ def test_since_applies_to_high_risk_merge_adjudications() -> None:
 
 @pytest.fixture
 def plan_log(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(server, "_store", type("S", (), {"get_decisions": lambda self, plan: _boundary_records()})())
+    monkeypatch.setattr(tr, "_read_decisions", lambda plan: _boundary_records())
 
 
 def test_cli_json_carries_since_and_latest(plan_log: None, capsys: pytest.CaptureFixture[str]) -> None:

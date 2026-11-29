@@ -321,6 +321,29 @@ def test_approve_merge_ci_fail_returns_error(plan_dir, monkeypatch):
     assert merged_calls == []
 
 
+def test_approve_merge_on_ci_failed_after_approval_story_still_fails_closed(plan_dir, monkeypatch):
+    # A story flipped to the CI-failed park keeps APPROVE; the manual override
+    # must still refuse to land it while CI is red.
+    _write_manifest(plan_dir, "amcira", {
+        "P1": {"summary": "approved", "status": "parked", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
+               "risk": "medium", "worktree": "/x",
+               "parked_reason": "CI failed after approval: tests/test_x.py::test_y",
+               "merge_hold_reason": "high risk held for human review",
+               "merge_park_evidence": {"pr_checks": {"state": "fail"}}},
+    })
+    monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
+    monkeypatch.setattr(_pipeline_ci, "_ci_status",
+                        lambda br, **_: {"state": "fail", "error": "ruff"})
+    merged_calls = []
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged_calls.append(key))
+
+    result = p.approve_merge("amcira", "P1")
+
+    assert result["ok"] is False
+    assert "CI failing" in result["error"]
+    assert merged_calls == []
+
+
 def test_approve_merge_returns_error_on_merge_failure(plan_dir, monkeypatch):
     # The manual override surfaces a merge failure as a structured error to the
     # human invoking it rather than raising an unhandled exception.

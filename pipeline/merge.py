@@ -42,7 +42,10 @@ from .merge_adjudication_evidence import (
     ci_evidence_note,
     evidence_complete,
 )
-from .merge_diff_evidence import render_diff_evidence_with_module_lists
+from .merge_diff_evidence import (
+    diff_was_truncated,
+    render_diff_evidence_with_module_lists,
+)
 from .merge_local_checks import render_local_checks_line
 from .merge_module_lists import missing_entries
 from .overlord_class_mode import class_mode, matrix_tier
@@ -471,6 +474,7 @@ def _adjudication_record(
     evidence_ok: Any,
     mode: str,
     head_sha: str,
+    diff_truncated: bool = False,
 ) -> dict[str, Any]:
     """The decisions-log record for a high-risk merge ruling.
 
@@ -494,6 +498,7 @@ def _adjudication_record(
         "decided_by": "overlord",
         "decided_at": datetime.now(UTC).isoformat(),
         "evidence_complete": evidence_ok,
+        "diff_truncated": diff_truncated,
         "mode": mode,
         "head_sha": head_sha,
     }
@@ -624,6 +629,7 @@ def _adjudicate_high_risk_merge(
         evidence_ok=evidence_complete(story),
         mode=mode,
         head_sha=head_sha,
+        diff_truncated=diff_was_truncated(evidence_block),
     )
     forced = _force_module_list_park(record, module_list_lines, plan_name, story_key)
     try:

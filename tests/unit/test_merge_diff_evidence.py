@@ -9,7 +9,7 @@ These tests pin:
 
 * each line of the block for in-scope, out-of-scope, test-deletion and new-test
   changes;
-* the production excerpt is redacted before it is cut at 12000 characters;
+* the production excerpt is redacted before it is cut at 24000 characters;
 * any git failure, timeout, OSError or missing worktree renders exactly
   ``DIFF EVIDENCE: unavailable``;
 * the block sits in the adjudication prompt before the response format;
@@ -32,7 +32,9 @@ from pipeline import merge_diff_evidence as evidence
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOKEN = "ghp_" + "aB3dE5fG7hI9jK1lM3nO5pQ7rS9tU1vW3xY5"
 TRUNCATION_MARKER = "\n[truncated]"
-EXCERPT_HEADER = "production diff (redacted, first 12000 chars):\n"
+EXCERPT_HEADER = (
+    "production diff (redacted, decision-forming modules first, up to 24000 chars):\n"
+)
 
 
 def _git(cwd, *args):
@@ -190,14 +192,15 @@ def test_production_paths_are_not_test_files(path):
 # ---------------------------------------------------------------------------
 
 
-def test_oversized_production_diff_is_cut_at_12000_characters_and_marked(repo):
-    _commit(repo, "pipeline/app.py", "x = 'a'\n" * 4000)
+def test_oversized_production_diff_is_cut_within_budget_and_marked(repo):
+    _commit(repo, "pipeline/app.py", "x = 'a'\n" * 8000)
 
     block = evidence.render_diff_evidence(_story(repo))
 
     assert block.endswith(TRUNCATION_MARKER)
-    excerpt = block.split(EXCERPT_HEADER, 1)[1][: -len(TRUNCATION_MARKER)]
-    assert len(excerpt) == evidence.DIFF_EXCERPT_MAX_CHARS == 12000
+    assert evidence.DIFF_EXCERPT_MAX_CHARS == 24000
+    excerpt = block.split(EXCERPT_HEADER, 1)[1].split("\nnot fully shown:", 1)[0]
+    assert len(excerpt.split("\n[pipeline/app.py:")[0]) <= 24000
 
 
 def test_small_production_diff_is_not_marked_truncated(repo):
@@ -477,3 +480,153 @@ def test_overlord_policy_documents_diff_evidence():
 
 def test_reference_documents_diff_evidence():
     assert "DIFF EVIDENCE" in (REPO_ROOT / "REFERENCE.md").read_text()
+
+
+# ---------------------------------------------------------------------------
+# Per-file budget, ordering and the cut report (oes-01)
+# ---------------------------------------------------------------------------
+
+
+def _excerpt(block):
+    return block.split(EXCERPT_HEADER, 1)[1]
+
+
+def test_small_diff_is_shown_whole_with_no_not_fully_shown_line(repo):
+    _commit(repo, "pipeline/app.py", "x = 2\n")
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    assert "not fully shown" not in block
+    assert not evidence.diff_was_truncated(block)
+
+
+def test_large_reference_change_does_not_hide_small_merge_approve_change(repo):
+    big = "".join(f"| row {i} | " + "w" * 80 + " |\n" for i in range(1000))
+    _commit(repo, "REFERENCE.md", big, "pipeline/merge_approve.py", "def approve():\n    return 1\n")
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    assert "+def approve():\n+    return 1\n" in _excerpt(block)
+    cut = _line(block, "not fully shown:")
+    assert cut.startswith("not fully shown: REFERENCE.md (")
+    assert "merge_approve" not in cut
+    assert "of 1006 lines shown]" in block
+    assert block.endswith(TRUNCATION_MARKER)
+
+
+def test_cut_file_footer_and_counts_agree(repo):
+    _commit(repo, "REFERENCE.md", "".join(f"row {i} " + "w" * 90 + "\n" for i in range(1000)))
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    footer = next(l for l in block.splitlines() if l.startswith("[REFERENCE.md:"))
+    shown, total = footer.split(": ")[1].split(" of ")[0], footer.split(" of ")[1].split(" ")[0]
+    assert f"REFERENCE.md ({shown}/{total} lines)" in block
+
+
+def _list_protected_on_base(work, *modules):
+    _git(work, "checkout", "main")
+    listed = ", ".join(f'"{m}"' for m in modules)
+    _commit(work, "pipeline/triage_scope_actions.py", f"PROTECTED_MODULES = frozenset({{{listed}}})\n")
+    _git(work, "push", "origin", "main")
+    _git(work, "checkout", "agent/coa-06")
+    _git(work, "reset", "--hard", "main")
+
+
+def test_protected_module_sorts_before_pipeline_module_before_docs(repo):
+    _list_protected_on_base(repo, "pipeline/merge_approve.py")
+    _commit(
+        repo,
+        "CHANGELOG.md", "- doc\n",
+        "pipeline/aaa_other.py", "o = 1\n",
+        "pipeline/merge_approve.py", "m = 1\n",
+    )
+    story = _story(repo)
+    forming = evidence._decision_forming(story)
+    assert "pipeline/merge_approve.py" in forming
+
+    text = _excerpt(evidence.render_diff_evidence(story))
+
+    order = [text.index(f"+++ b/{p}") for p in
+             ("pipeline/merge_approve.py", "pipeline/aaa_other.py", "CHANGELOG.md")]
+    assert order == sorted(order)
+
+
+def test_unreadable_lists_keep_path_order_inside_the_pipeline_group(repo, monkeypatch):
+    monkeypatch.setattr(evidence, "decision_forming_paths", lambda sources: None)
+    _commit(repo, "pipeline/zzz.py", "z = 1\n", "pipeline/merge_approve.py", "m = 1\n", "CHANGELOG.md", "d\n")
+
+    text = _excerpt(evidence.render_diff_evidence(_story(repo)))
+
+    order = [text.index(f"+++ b/{p}") for p in
+             ("pipeline/merge_approve.py", "pipeline/zzz.py", "CHANGELOG.md")]
+    assert order == sorted(order)
+
+
+def test_unused_share_is_redistributed():
+    sizes = [20000, 100, 100, 100]
+
+    allowed = evidence._shares(sizes, 24000)
+
+    assert allowed[1:] == [100, 100, 100]
+    assert allowed[0] == 20000
+    assert evidence._shares([30000, 100, 100, 100], 24000)[0] == 24000 - 300
+
+
+def test_shares_never_exceed_budget():
+    allowed = evidence._shares([50000, 40000, 100], 24000)
+
+    assert allowed == [11950, 11950, 100]
+    assert sum(allowed) <= 24000
+
+
+def test_more_than_twenty_cut_files_end_with_and_n_more(repo):
+    files = []
+    for i in range(23):
+        files += [f"docs/f{i:02d}.md", "".join(f"l{j} " + "w" * 90 + "\n" for j in range(60))]
+    _commit(repo, *files)
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    cut = _line(block, "not fully shown:")
+    assert cut.endswith("... and 3 more")
+    assert cut.count("(") == 20
+    assert block.endswith(TRUNCATION_MARKER)
+
+
+def test_excerpt_stays_within_budget_plus_marker_lines(repo):
+    _commit(repo, "pipeline/a.py", "a = 1\n" * 9000, "docs/b.md", "b\n" * 20000)
+
+    body = _excerpt(evidence.render_diff_evidence(_story(repo)))
+    body = body.split("\nnot fully shown:", 1)[0]
+
+    footers = sum(len(l) + 1 for l in body.splitlines() if l.startswith("[") and "lines shown]" in l)
+    assert len(body) <= evidence.DIFF_EXCERPT_MAX_CHARS + footers
+
+
+def test_secret_in_first_hunk_is_redacted_before_cutting(repo):
+    _commit(repo, "pipeline/app.py", f"token = '{TOKEN}'\n" + "x = 1\n" * 9000)
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    assert TOKEN not in block
+
+
+def test_ruling_record_carries_diff_truncated_flag():
+    kwargs = {
+        "story_key": "k", "parsed": None, "prompt": "p", "sent_prompt": "p",
+        "ctx_digests": [], "plan_name": "plan", "prior_status": "s",
+        "prior_parked_reason": "r", "evidence_ok": True, "mode": "live",
+        "head_sha": "abc",
+    }
+    cut = merge_mod._adjudication_record(**kwargs, diff_truncated=True)
+    whole = merge_mod._adjudication_record(**kwargs, diff_truncated=False)
+
+    assert cut["diff_truncated"] is True
+    assert whole["diff_truncated"] is False
+    assert whole["evidence_complete"] is True
+
+
+def test_diff_was_truncated_reads_the_not_fully_shown_line():
+    assert evidence.diff_was_truncated("a\nnot fully shown: x (1/2 lines)\n[truncated]")
+    assert not evidence.diff_was_truncated("a\nb")

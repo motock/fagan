@@ -253,6 +253,10 @@ class AdvanceWorkerPool:
                 "closing the advance queue failed during pool stop",
                 extra={"error": type(exc).__name__},
             )
+        # Invariant: ``stop`` set ``_stopping`` before this snapshot, and
+        # ``_spawn`` registers a child and checks ``_stopping`` under this same
+        # lock, so every child is either in the snapshot or refused at
+        # registration.
         with self._lock:
             children = list(self._children)
             threads = list(self._threads)
@@ -336,6 +340,8 @@ class AdvanceWorkerPool:
             child = None
         if child is None:
             child = self._spawn()
+            if child is None:
+                return None
 
         timeout_s = self._plan_timeout_s()
         try:
@@ -371,8 +377,12 @@ class AdvanceWorkerPool:
             self._advances += 1
         return child
 
-    def _spawn(self) -> _Child:
-        """Start one worker child rooted at the control plane's source root."""
+    def _spawn(self) -> _Child | None:
+        """Start one worker child rooted at the control plane's source root.
+
+        Returns ``None`` when the pool began stopping before the child could be
+        registered: the child is terminated at once and never handed out.
+        """
         child_in_read, child_in_write = os.pipe()
         child_out_read, child_out_write = os.pipe()
         try:
@@ -392,8 +402,14 @@ class AdvanceWorkerPool:
         _close_fd(child_out_write)
         child = _Child(proc, child_in_write, child_out_read)
         with self._lock:
-            self._children.append(child)
             self._spawns += 1
+            refused = self._stopping.is_set()
+            if not refused:
+                self._children.append(child)
+        if refused:
+            logger.warning("terminating an advance worker spawned during pool stop")
+            self._drop(child)
+            return None
         logger.info("advance worker spawned", extra={"pid": proc.pid})
         return child
 

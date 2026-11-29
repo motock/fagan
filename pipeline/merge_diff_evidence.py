@@ -240,11 +240,16 @@ def _test_edit_lines(test_diff: str) -> list[str]:
 
 def render_diff_evidence(story: dict[str, Any]) -> str:
     """The ``DIFF EVIDENCE:`` block for *story*, or ``DIFF EVIDENCE: unavailable``."""
+    return render_diff_evidence_with_module_lists(story)[0]
+
+
+def render_diff_evidence_with_module_lists(story: dict[str, Any]) -> tuple[str, list[str]]:
+    """The evidence block and the ``module lists:`` lines it carries (empty if unavailable)."""
     stat = _git_diff(story, "--stat", _DIFF_RANGE)
     names = _git_diff(story, "--name-only", _DIFF_RANGE)
     name_status = _git_diff(story, "--name-status", "--diff-filter=MD", _DIFF_RANGE)
     if stat is None or names is None or name_status is None:
-        return UNAVAILABLE
+        return UNAVAILABLE, []
 
     declared = list(story.get("files") or [])
     changed = [path for path in names.splitlines() if path]
@@ -253,22 +258,23 @@ def render_diff_evidence(story: dict[str, Any]) -> str:
     # An empty pathspec would make ``git diff`` print the test files too.
     diff = _git_diff(story, _DIFF_RANGE, "--", *production) if production else ""
     if diff is None:
-        return UNAVAILABLE
+        return UNAVAILABLE, []
 
     all_names = _git_diff(story, "--name-only", "--no-renames", _DIFF_RANGE)
     if all_names is None:
-        return UNAVAILABLE
+        return UNAVAILABLE, []
     tests = [path for path in all_names.splitlines() if path and is_test_file(path)]
     test_diff = (
         _git_diff(story, "--no-renames", _DIFF_RANGE, "--", *tests) if tests else ""
     )
     if test_diff is None:
-        return UNAVAILABLE
+        return UNAVAILABLE, []
 
     all_production = [path for path in all_names.splitlines() if path and not is_test_file(path)]
     redacted = redact(diff)
     excerpt = redacted[:DIFF_EXCERPT_MAX_CHARS]
     modified_tests = _joined(_modified_or_deleted_tests(name_status))
+    module_lists = _module_list_lines(story, all_production)
     lines = [
         "DIFF EVIDENCE:",
         "diff stat:",
@@ -277,11 +283,11 @@ def render_diff_evidence(story: dict[str, Any]) -> str:
         f"outside declared files: {_joined(outside)}",
         f"existing tests modified or deleted: {modified_tests}",
         *_moved_code_lines(story, all_production),
-        *_module_list_lines(story, all_production),
+        *module_lists,
         *_test_edit_lines(test_diff),
         "production diff (redacted, first 12000 chars):",
         excerpt or "(none)",
     ]
     if len(redacted) > DIFF_EXCERPT_MAX_CHARS:
         lines.append("[truncated]")
-    return "\n".join(lines)
+    return "\n".join(lines), module_lists

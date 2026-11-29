@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from pipeline import merge_diff_evidence as evidence
-from pipeline.merge_module_lists import ListSources, module_lists_report
+from pipeline.merge_module_lists import (
+    ListSources,
+    missing_entries,
+    module_lists_report,
+)
 
 PROTECTED = "PROTECTED_MODULES"
 VERDICT = "_VERDICT_FORMING_MODULES"
@@ -43,8 +47,8 @@ def test_split_with_new_module_listed_is_complete():
 def test_split_with_new_module_unlisted_is_named():
     report = _split(_sources(_protected("pipeline/old.py")))
     assert (
-        "pipeline/new.py: new module, split from listed pipeline/old.py, "
-        "MISSING from PROTECTED_MODULES"
+        "pipeline/new.py: new module, MISSING from PROTECTED_MODULES "
+        "(listed modules that lost code: pipeline/old.py)"
     ) in report
     assert "module lists: complete" not in report
 
@@ -84,7 +88,7 @@ def test_missing_from_one_list_is_reported_once_for_that_list():
     sources = _sources(_protected("pipeline/old.py", "pipeline/new.py"), _verdict("old.py"))
     report = _split(sources)
     assert len(report) == 1
-    assert report[0].endswith("MISSING from _VERDICT_FORMING_MODULES")
+    assert "MISSING from _VERDICT_FORMING_MODULES (" in report[0]
 
 
 def test_verdict_list_names_are_matched_under_pipeline_directory():
@@ -169,7 +173,40 @@ def test_render_diff_evidence_reports_missing_module(monkeypatch):
     monkeypatch.setattr(evidence, "_git_output", fake_git)
     block = evidence.render_diff_evidence({"key": "k", "worktree": "/w", "files": []})
     assert (
-        "pipeline/new.py: new module, split from listed pipeline/old.py, "
-        "MISSING from PROTECTED_MODULES"
+        "pipeline/new.py: new module, MISSING from PROTECTED_MODULES "
+        "(listed modules that lost code: pipeline/old.py)"
     ) in block
     assert "MISSING from _VERDICT_FORMING_MODULES" not in block
+
+
+def test_missing_line_no_longer_guesses_the_source():
+    report = _split(_sources(_protected("pipeline/old.py")))
+    assert not any("split from listed" in line for line in report)
+
+
+def test_missing_line_names_three_modules_then_counts_the_rest():
+    changed = [(f"pipeline/old{i}.py", OLD_LISTED, NEW_LISTED) for i in range(5)]
+    listed = _protected(*(f"pipeline/old{i}.py" for i in range(5)))
+    report = module_lists_report(
+        added=["pipeline/new.py"],
+        changed=changed,
+        sources={PROTECTED: (listed, listed), VERDICT: (_verdict("old.py"), _verdict("old.py"))},
+    )
+    assert report == [
+        (
+            "pipeline/new.py: new module, MISSING from PROTECTED_MODULES "
+            "(listed modules that lost code: pipeline/old0.py, pipeline/old1.py, "
+            "pipeline/old2.py, and 2 more)"
+        )
+    ]
+
+
+def test_missing_entries_returns_only_the_missing_lines():
+    report = _split(_sources(_protected("pipeline/old.py")))
+    assert missing_entries(report + ["module lists: unavailable"]) == report
+
+
+def test_missing_entries_is_empty_for_complete_and_unavailable():
+    assert missing_entries(["module lists: complete"]) == []
+    assert missing_entries(["module lists: unavailable (PROTECTED_MODULES)"]) == []
+    assert missing_entries([]) == []

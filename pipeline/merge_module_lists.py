@@ -21,6 +21,12 @@ MIN_REMOVED_LINES = 20
 
 COMPLETE = "module lists: complete"
 
+#: Marks a report line that states a missing list entry; see ``missing_entries``.
+MISSING_MARKER = ": new module, MISSING from "
+
+#: Most listed modules named on a MISSING line before ``and <k> more``.
+MAX_NAMED_SOURCES = 3
+
 #: ``(list name, file holding the list, directory its entries are relative to)``.
 LISTS = (
     ("PROTECTED_MODULES", "pipeline/triage_scope_actions.py", ""),
@@ -31,6 +37,17 @@ LISTS = (
 ListSources = Mapping[str, tuple[str | None, str | None]]
 
 _SCANNED_PREFIXES = ("pipeline/", "app/", "scripts/")
+
+
+def missing_entries(lines: list[str]) -> list[str]:
+    """The report lines that state a module MISSING from a protected list."""
+    return [line for line in lines if MISSING_MARKER in line]
+
+
+def _lost_code_text(split_from: list[str]) -> str:
+    named = ", ".join(split_from[:MAX_NAMED_SOURCES])
+    extra = len(split_from) - MAX_NAMED_SOURCES
+    return f"{named}, and {extra} more" if extra > 0 else named
 
 
 def unavailable(name: str) -> str:
@@ -143,7 +160,8 @@ def _report(
         if not split_from:
             continue
         lines.extend(
-            f"{new}: new module, split from listed {split_from[0]}, MISSING from {name}"
+            f"{new}{MISSING_MARKER}{name} "
+            f"(listed modules that lost code: {_lost_code_text(split_from)})"
             for new in new_paths
             if new not in head
         )

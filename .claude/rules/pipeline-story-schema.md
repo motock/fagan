@@ -199,3 +199,35 @@ it.
   API in the other repository" is not an instruction the agent can follow.
 - Read the other repository's default branch only as the state before the
   change; the brief carries the state after it.
+
+## Authoring rules from run evidence
+
+On 2026-11-28 and 2026-11-29, 40 core stories ran. Seven were approved by review or passed their own test run and then failed CI. Each failure traced to something the plan author could have put in the brief. Apply these before ingesting.
+
+### Name the guard tests the change can trip
+
+Repository-wide ratchet and inventory tests are not selected by a narrowed test run from the changed files. In this repository they are `tests/unit/test_seam_baseline.py`, `tests/unit/test_function_length_ceiling.py`, the protected and verdict-forming module lists, and the environment-variable coverage test. The brief names each one the change can trip and says the baseline must not be raised. A repository can list such tests in the `test_scope_always` setting so a `scoped` run includes them, but the brief still names them: the agent must know what to do when one fails. Example: three stories on 2026-11-29 passed their own run and failed CI on the seam baseline or the 150-line ceiling.
+
+### For a story that moves or renames code, list the tests that read it indirectly
+
+Before writing the brief, search the tests for the moved names inside strings: `inspect.getsource`, `read_text`, subprocess probe strings, and monkeypatch target strings. A grep for the import finds none of these. Put the file list in the brief with the rewrite each one expects. See also "A blanket \"never modify existing tests\" instruction breaks..." above. Example: a review function moved to a new module, and two tests that searched the old module's text failed in CI after review approved.
+
+### For a failure, give the diagnosis and a fork
+
+Do not write "fix the failing test". State the evidence (run id, test id, the assertion text) and the suspected cause with its line. Then give two branches: if the cause is in the test, do X; if it is in production code, stop and report, and do not loosen the test. Example: the three flaky-test stories of 2026-11-29. See also Step 9 in CLAUDE.md.
+
+### Pre-authorise the exact existing-test edits
+
+When the story deliberately changes wording or a value that a test pins, quote the old and new text in the brief and say that only those assertions may change. Anything else the agent edits is then visibly out of scope. Example: a reworded evidence line. The brief named the two assertions and the agent edited exactly those.
+
+### Set `risk` from the path touched, not the size
+
+Anything that changes what the merge gate, the review verdict, triage or the overlord decides is `risk: high`, even at twenty lines. Only `risk: high` gets the security pass and the human merge hold. Example: a 26-line change to the merge ruling path.
+
+### Plan the activation
+
+If the feature ships off, empty or behind a setting, the plan contains the step that turns it on (a setting write, a pin bump, a deploy), or the last story's brief says who does it and when. Merged is not live. Example: an always-run test list that defaulted to empty did nothing until the setting was written after deploy.
+
+### Enforce a mechanical finding in code
+
+If a check is deterministic (a module missing from a list, a file outside the declared set), the story makes the code act on it and records that it did. It does not hand the finding to a model and hope. Example: a known-answer scenario with the finding in the prompt still got `proceed` in one of three runs.

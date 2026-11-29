@@ -352,7 +352,8 @@ def test_re_ruling_with_setting_off_makes_no_call(monkeypatch, plan_dir, tmp_pat
 
     h.run(story)
 
-    assert h.overlord_calls == [] and h.ci_calls == []
+    assert h.overlord_calls == []
+    assert len(h.ci_calls) == 1
 
 
 def test_re_ruling_overlord_failure_keeps_the_story_parked(

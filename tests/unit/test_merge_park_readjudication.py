@@ -645,7 +645,11 @@ def test_guard_rails_never_re_adjudicate(monkeypatch, plan_dir, tmp_path, overri
     h.run(story)
 
     assert h.decisions == [], f"{overrides} must never re-adjudicate"
-    assert h.ci_calls == [], f"{overrides} must never even gather CI state"
+    # An approved park with a PR and merge evidence is polled once for CI
+    # (ci_red_after_approval) whatever its reason; the re-ruling itself
+    # never runs, and nothing else is gathered.
+    polled_for_ci_watch = "parked_reason" in overrides
+    assert len(h.ci_calls) == (1 if polled_for_ci_watch else 0)
     assert h.story() == before, f"{overrides} must leave the story untouched"
 
 
@@ -673,9 +677,9 @@ def test_non_full_autonomy_never_re_adjudicates_or_gathers(
     assert h.decisions == [], (
         f"autonomy={autonomy} never adjudicated in the first place"
     )
-    assert h.ci_calls == [], (
-        "PIPELINE_AUTONOMY must be checked BEFORE gathering the CI state"
-    )
+    # The re-ruling gathers nothing here; the single poll is the CI-after-
+    # approval watch, which runs in every autonomy mode and never rules.
+    assert len(h.ci_calls) == 1
     assert h.story() == before
 
 

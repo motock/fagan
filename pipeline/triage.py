@@ -42,6 +42,7 @@ from .triage_executors import EXECUTORS
 from .triage_rebrief import parse_diagnosis
 from .git_ops import _worktree_has_new_commits, _worktree_new_commits, _resolve_base_branch
 from .triage_story_actions import _MARK_DONE_UNCORROBORATED_REASON, _SUITE_PASSES_SENTINEL, _execute_mark_done, _execute_split_story  # noqa: E402,F401
+from .ci_red_after_approval import is_ci_failed_park  # noqa: E402
 from .triage_sweep_helpers import _exception_type_chain, _merge_hold_is_stale, _merge_sweep_changes  # noqa: E402,F401
 from .triage_repo_issue import _execute_repo_issue  # noqa: E402
 from .triage_scope_actions import _execute_amend_scope  # noqa: E402,F401
@@ -573,7 +574,8 @@ def triage_candidates(stories: dict) -> list[str]:
         if status in ("parked", "failed", "blocked_oracle"):
             evidence = story.get("merge_park_evidence")
             if isinstance(evidence, dict) and "pr_checks" in evidence:
-                if _merge_hold_is_stale(story):
+                # A CI failure after approval is not a hold: act on it now.
+                if is_ci_failed_park(story) or _merge_hold_is_stale(story):
                     # G5: a merge-gate hold untouched longer than the grace
                     # window is handed to the triage ladder instead of
                     # dead-ending forever.

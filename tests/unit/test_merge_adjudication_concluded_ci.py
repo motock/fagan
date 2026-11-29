@@ -289,13 +289,13 @@ def test_an_unreadable_hold_is_re_adjudicated_once_ci_concludes(plan_dir, monkey
     _park_as_the_gate_does(story, story["pr_checks"])
     assert overlord.prompts == []
 
-    forge.answer(_snapshot("fail"))
+    forge.answer(_snapshot("pass"))
     merge_readjudication._readjudicate_parked_merge_hold(
         PLAN, "CICONCL-STORY", story
     )
 
     assert len(overlord.prompts) == 1
-    assert "PR CHECKS: {'state': 'fail', 'error': ''}" in overlord.prompts[0]
+    assert "PR CHECKS: {'state': 'pass', 'error': ''}" in overlord.prompts[0]
     assert len(_records(plan_dir)) == 1
 
 

@@ -67,6 +67,7 @@ UNPARKABLE_FIELDS: frozenset[str] = frozenset(
         "last_reviewed_logic_fingerprint",
         "last_reviewed_sha",
         "merge_attempts",
+        "merge_hold_reason",
         "merge_park_evidence",
         "merge_parked_at",
         "parked_reason",

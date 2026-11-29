@@ -11,6 +11,7 @@ in practice.
 
 ### Added
 
+- An approved story held by the merge gate whose PR CI then fails is now parked as `CI failed after approval: <names>` (the old reason is kept in `merge_hold_reason`), notifies once with event `story_ci_failed_after_approval`, and is eligible for the triage sweep immediately instead of after the hold window; if CI goes green again the original hold reason is restored. CI is polled once per tick for every approved park that carries merge-gate evidence.
 - The overlord's merge diff evidence now shows `moved code:` (whether code moved between functions or modules is unchanged) and `module lists:`, which flags a module added by splitting a listed one when it is missing from `PROTECTED_MODULES` or `_VERDICT_FORMING_MODULES`; each section prints `unavailable` rather than failing the evidence.
 - Under gated autonomy the overlord now records a shadow ruling on each high-risk merge (`PIPELINE_MERGE_SHADOW_RULING`, on by default; `0`, `false`, `no` or `off` disables it), at the first merge gate and at the re-ruling once pending PR checks conclude. The ruling is discarded and the merge stays held for a human; decision records gain `mode: shadow` (gated) or `mode: live` (full), and a shadow re-ruling sends no second hold notification and counts no second park. Gated autonomy still runs no pre-merge local checks.
 - `_notify_user` and `_append_decision` are no longer re-exported by `pipeline.server`: production code reads them from `pipeline.persistence` at call time and tests patch them there; no behaviour change.

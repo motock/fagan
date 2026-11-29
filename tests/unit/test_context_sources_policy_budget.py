@@ -3,6 +3,7 @@ import copy
 import pytest
 
 from pipeline.context_sources import (
+    _POLICY_PREAMBLE,
     ContextSourceError,
     render_context_block_with_digests,
 )
@@ -57,7 +58,7 @@ def test_should_end_with_truncation_marker_when_reference_is_skipped_for_policy(
 def test_should_keep_reference_before_policy_in_render_order_when_everything_fits():
     resolved = [_resolved("ref", "reference text"), _resolved("pol", "policy text", authority="policy")]
     block, _ = render_context_block_with_digests(resolved, max_total_chars=5000)
-    assert block.index("reference text") < block.index("policy text")
+    assert block.index("\nreference text\n") < block.index("\npolicy text\n")
 
 
 def test_should_raise_when_required_policy_does_not_fit_even_alone():
@@ -71,7 +72,8 @@ def test_should_keep_first_policy_in_resolved_order_and_skip_second_optional_pol
         _resolved("first", "a" * 900, authority="policy"),
         _resolved("second", "b" * 900, authority="policy", required=False),
     ]
-    block, _ = render_context_block_with_digests(resolved, max_total_chars=BUDGET)
+    # The policy preamble is part of the budget; BUDGET was sized for _PREAMBLE alone.
+    block, _ = render_context_block_with_digests(resolved, max_total_chars=BUDGET + len(_POLICY_PREAMBLE))
     assert "a" * 900 in block
     assert "\n[... skipped optional context source second: does not fit ...]\n" in block
 

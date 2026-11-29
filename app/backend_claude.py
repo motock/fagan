@@ -19,7 +19,13 @@ from app.harness import (
     get_harness,
     resolve_harness_name,
 )
-from pipeline import claude_log_translate, execution, tenant_exec, usage_record
+from pipeline import (
+    claude_log_translate,
+    execution,
+    tenant_exec,
+    usage_record,
+    worktree_files,
+)
 from pipeline.actor import current_namespace
 
 # Vars that can redirect the `claude` CLI off the first-party Anthropic API
@@ -397,8 +403,9 @@ class ClaudeCliDriver:
         def _capture_raw_and_translate(line):
             nonlocal first_raw_write
             try:
-                mode = "w" if first_raw_write else "a"
-                with open(raw_log_path, mode) as raw_fh:
+                with worktree_files.open_write(
+                    raw_log_path.parent, raw_log_path.name, append=not first_raw_write
+                ) as raw_fh:
                     raw_fh.write(line if line.endswith("\n") else line + "\n")
                 first_raw_write = False
             except OSError:

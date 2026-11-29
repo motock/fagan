@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import worktree_files
+
 
 def downgrade_unaddressed_approve(
     verdict, reviewer_output, *, story_key, story, worktree,
@@ -200,7 +202,7 @@ def reverify_acceptance_feedback(
             # Best-effort: a missing/unwritable transcript must not block
             # the review outcome itself.
             transcript_path = _home.Path(worktree) / ".agent_transcript.json" if worktree else None
-            if transcript_path and transcript_path.exists():
+            if transcript_path and worktree_files.is_regular_file(worktree, ".agent_transcript.json"):
                 try:
                     transcript_path.unlink()
                     _home._notify_user(

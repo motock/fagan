@@ -16,6 +16,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from . import worktree_files
 from .branch_names import story_branch
 from .checkpoint_drop import DROP_NAME
 from .paths import _AGENT_RUNTIME_FILES
@@ -48,7 +49,7 @@ def _last_nonempty_line(path: Path) -> str:
     just to grab the last line; the file is read in binary mode and decoded
     per-line so a partial trailing line (no newline) is still considered."""
     last = ""
-    with open(path, "rb") as fh:
+    with worktree_files.open_read(Path(path).parent, Path(path).name) as fh:
         for raw in fh:
             line = raw.decode("utf-8", errors="replace").strip()
             if line:

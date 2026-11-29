@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, checkpoint_drop
+from . import bound_records, checkpoint_drop, worktree_files
 from .git_ops import _commit_wip
 from .store_records import InvalidRecordKeyError
 
@@ -63,9 +63,8 @@ def _last_log_line(worktree: Any) -> str | None:
     field is simply omitted from the entry.
     """
     try:
-        log_path = os.path.join(str(worktree), "agent.log")
-        with open(log_path, encoding="utf-8", errors="replace") as fh:
-            lines = fh.read().splitlines()
+        with worktree_files.open_read(worktree, "agent.log") as fh:
+            lines = fh.read().decode("utf-8", errors="replace").splitlines()
         for line in reversed(lines):
             if line.strip():
                 return line[:_MAX_LOG_LINE]
@@ -109,8 +108,8 @@ def _agent_done_marker(worktree: Any) -> bool | None:
         if not worktree or not os.path.isdir(str(worktree)):
             return None
         return (
-            os.path.exists(os.path.join(str(worktree), ".agent_done"))
-            or os.path.exists(os.path.join(str(worktree), ".agent_done.consumed"))
+            worktree_files.is_regular_file(worktree, ".agent_done")
+            or worktree_files.is_regular_file(worktree, ".agent_done.consumed")
         )
     except Exception:  # noqa: BLE001 - expected: a missing marker probe reads as unknown; evidence never gates the watchdog
         return None
@@ -146,13 +145,12 @@ def _snapshot_agent_log(plan_name: str, story_key: str, worktree: Any) -> str | 
 
         if not worktree:
             return None
-        log_path = Path(worktree) / "agent.log"
-        if not log_path.is_file():
+        if not worktree_files.is_regular_file(worktree, "agent.log"):
             return None
         validate_plan_name(plan_name)
         validate_story_key(story_key)
-        size = log_path.stat().st_size
-        with log_path.open("rb") as fh:
+        with worktree_files.open_read(worktree, "agent.log") as fh:
+            size = os.fstat(fh.fileno()).st_size
             if size > 65536:
                 fh.seek(-65536, os.SEEK_END)
             tail = fh.read(65536)

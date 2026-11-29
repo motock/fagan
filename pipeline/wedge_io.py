@@ -48,7 +48,7 @@ import time
 from pathlib import Path
 from typing import cast
 
-from . import bound_records, config
+from . import bound_records, config, worktree_files
 
 # Server-owned names are resolved at CALL time through the live
 # pipeline.server binding (the _ServerRef pattern from pipeline/concurrency.py
@@ -159,7 +159,7 @@ def _journal_updated_at(plan_name: str, journal_key: str) -> float | None:
 _LOG_TAIL_BYTES = 8192
 
 
-def _log_ends_with_done(agent_log: Path) -> bool:
+def _log_ends_with_done(worktree: Path) -> bool:
     """True when the log's last non-empty line is a ``[step N] DONE:`` line.
 
     Only the last line counts: agent.log is appended to on a rework resume,
@@ -167,7 +167,7 @@ def _log_ends_with_done(agent_log: Path) -> bool:
     Reads just the tail of the file and never raises.
     """
     try:
-        with agent_log.open("rb") as fh:
+        with worktree_files.open_read(worktree, "agent.log") as fh:
             fh.seek(0, os.SEEK_END)
             fh.seek(max(0, fh.tell() - _LOG_TAIL_BYTES))
             tail = fh.read()
@@ -199,11 +199,10 @@ def collect_story_wedge_signals(plan_name: str, story_key: str, story: dict) -> 
 
     worktree = story.get("worktree")
     if isinstance(worktree, str) and worktree:
-        agent_log = Path(worktree) / "agent.log"
         try:
-            mtime = agent_log.stat().st_mtime
+            mtime = worktree_files.mtime(worktree, "agent.log")
         except OSError:
-            pass  # missing / broken symlink -> treat as absent (fail open)
+            pass  # missing or linked -> treat as absent (fail open)
         else:
             newest_mtime = mtime if newest_mtime is None else max(newest_mtime, mtime)
 
@@ -216,9 +215,9 @@ def collect_story_wedge_signals(plan_name: str, story_key: str, story: dict) -> 
     if isinstance(worktree, str) and worktree:
         wt = Path(worktree)
         agent_done = (
-            (wt / ".agent_done").exists()
-            or (wt / ".agent_done.consumed").exists()
-            or _log_ends_with_done(wt / "agent.log")
+            worktree_files.is_regular_file(wt, ".agent_done")
+            or worktree_files.is_regular_file(wt, ".agent_done.consumed")
+            or _log_ends_with_done(wt)
         )
 
     return {

@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, usage_cooldown, usage_transitions
+from . import bound_records, usage_cooldown, usage_transitions, worktree_files
 from .build_detect import _last_done_summary
 from .module_ref import _ModuleRef
 from .parsers import _RATE_LIMIT_PATTERNS
@@ -102,7 +102,8 @@ def _wait_for_capacity(
 
 def _read_log(worktree: str) -> str:
     try:
-        return (Path(worktree) / "agent.log").read_text(errors="replace")
+        with worktree_files.open_read(worktree, "agent.log") as fh:
+            return fh.read().decode("utf-8", errors="replace")
     except OSError:
         return ""
 

@@ -26,11 +26,10 @@ import os
 import re
 import subprocess
 from collections import Counter
-from pathlib import Path
 from typing import Any
 
 from app import backend, role_registry
-from pipeline import tenant_exec
+from pipeline import tenant_exec, worktree_files
 
 DIAGNOSIS_HEADER = "=== PRIOR-ATTEMPT DIAGNOSIS (read this FIRST) ==="
 
@@ -113,9 +112,9 @@ def collect_failure_evidence(
             sections.append(f"LAST TEST FAILURE (rc={last_test_check['returncode']}):\n{tail}")
 
     try:
-        log_path = Path(worktree) / "agent.log"
-        if log_path.is_file():
-            text = log_path.read_text(errors="replace")
+        if worktree_files.is_regular_file(worktree, "agent.log"):
+            with worktree_files.open_read(worktree, "agent.log") as fh:
+                text = fh.read().decode("utf-8", errors="replace")
             sections.append(f"AGENT LOG TAIL:\n{text[-4000:]}")
     except OSError:
         pass
@@ -218,10 +217,10 @@ def _current_attempt_log(worktree) -> str | None:
     across resumes, so counting the whole file reports dozens of attempts'
     nudges as if they happened in the last few dozen steps."""
     try:
-        log_path = Path(worktree) / "agent.log"
-        if not log_path.is_file():
+        if not worktree_files.is_regular_file(worktree, "agent.log"):
             return None
-        text = log_path.read_text(errors="replace")
+        with worktree_files.open_read(worktree, "agent.log") as fh:
+            text = fh.read().decode("utf-8", errors="replace")
     except OSError:
         return None
     boot = text.rfind("[boot]")

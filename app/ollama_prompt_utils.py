@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TypedDict
 
 from app.cloud_served import is_cloud_served
+from pipeline import worktree_files
 from pipeline.config_provenance import ENV_VAR_CATALOG
 
 _LOCAL_TIER_ENV = {
@@ -373,7 +374,7 @@ def _append_review_log(cwd: str, text: str) -> None:
     path, read-only tree, review.log pre-empted by a directory) must be
     swallowed rather than breaking the review."""
     try:
-        with open(Path(cwd) / "review.log", "a") as f:
+        with worktree_files.open_write(cwd, "review.log", append=True) as f:
             f.write(text)
     except OSError:
         pass

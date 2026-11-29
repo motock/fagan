@@ -33,12 +33,12 @@ import logging
 import os
 import time
 from datetime import UTC, datetime
-from pathlib import Path
 
 # Server-owned names resolve at CALL time through the live pipeline.server
 # binding (the _ServerRef pattern from pipeline/concurrency.py): a module-load
 # copy would freeze the real ~/.claude/plans path and the real notifier into
 # every test run.
+from . import worktree_files
 from .concurrency import _ServerRef
 from .module_ref import _ModuleRef
 
@@ -105,9 +105,9 @@ def _newest_activity_mtime(plan_name: str, story_key: str, story: dict) -> float
     worktree = story.get("worktree")
     if isinstance(worktree, str) and worktree:
         try:
-            mtime = (Path(worktree) / "agent.log").stat().st_mtime
+            mtime = worktree_files.mtime(worktree, "agent.log")
         except OSError:
-            pass  # missing / broken symlink -> treat as absent (fail open)
+            pass  # missing or linked -> treat as absent (fail open)
         else:
             newest = mtime if newest is None else max(newest, mtime)
     return newest

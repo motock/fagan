@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from . import worktree_files
 from .dispatch_routing import _resolve_dispatch_target
 from .role_routing_scope import layer_routing_for_plan
 
@@ -92,7 +93,7 @@ def build_prompt(
     resume_via_transcript = bool(
         dispatch_backend in _home._LOCAL_BACKEND_NAMES
         and review_feedback
-        and transcript_path.exists()
+        and worktree_files.is_regular_file(worktree_path, ".agent_transcript.json")
         and not _home._transcript_ends_with_done(transcript_path)
     )
     revised_instructions = story.get("agent_instructions", "")

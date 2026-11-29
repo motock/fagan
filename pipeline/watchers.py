@@ -29,6 +29,7 @@ from . import (
     manifest_source,
     security_audit,
     wake,
+    worktree_files,
 )
 from .actor import current_namespace
 from .ci import CANCELLED, FAIL, PASS, PENDING, _aggregate_ci_states
@@ -115,12 +116,12 @@ def scan_done_markers(manifest: dict, plan: str, bus) -> list[dict]:
             continue
 
         marker_path = os.path.join(worktree, ".agent_done")
-        if not os.path.exists(marker_path):
+        if not os.path.lexists(marker_path):
             continue
 
         try:
-            with open(marker_path, "r", encoding="utf-8") as fh:
-                payload = json.load(fh)
+            with worktree_files.open_read(worktree, ".agent_done") as fh:
+                payload = json.loads(fh.read().decode("utf-8"))
             # Validate payload is a dict
             if not isinstance(payload, dict):
                 logger.warning(
@@ -128,6 +129,8 @@ def scan_done_markers(manifest: dict, plan: str, bus) -> list[dict]:
                     marker_path,
                 )
                 continue
+        except worktree_files.WorktreeFileRefused:
+            continue  # already logged by the primitive; marker left untouched
         except json.JSONDecodeError:
             logger.warning(
                 "Malformed .agent_done marker in %s – skipping; file left for debugging",

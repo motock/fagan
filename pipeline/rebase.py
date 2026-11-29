@@ -10,6 +10,7 @@ re-export -> patch lands. _rebase_onto_master reads REPO_ROOT and
 _default_branch via lazy imports from the server (circular-avoidance).
 """
 
+import io
 import logging
 import os
 import subprocess
@@ -17,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import forge_auth
+from . import forge_auth, worktree_files
 from .parsers import (
     _git_show_stage,
     _is_pure_additive_import_diff,
@@ -56,7 +57,8 @@ def _try_auto_resolve_conflict(worktree: str) -> list[str]:
     resolutions: dict[str, str] = {}
     for fname in conflicted:
         try:
-            text = (Path(worktree) / fname).read_text()
+            with io.TextIOWrapper(worktree_files.open_read(worktree, fname)) as fh:
+                text = fh.read()
         except (OSError, UnicodeDecodeError):
             return []  # unreadable/binary - disqualify the whole step
 
@@ -83,6 +85,9 @@ def _try_auto_resolve_conflict(worktree: str) -> list[str]:
     # and honors _rebase_onto_master's never-raises contract.
     try:
         for fname, resolved_text in resolutions.items():
+            # Every file was opened no-follow above; this re-check keeps a link
+            # swapped in since then from being written through.
+            worktree_files.stat_regular(worktree, fname)
             (Path(worktree) / fname).write_text(resolved_text)
     except (OSError, UnicodeDecodeError):
         return []

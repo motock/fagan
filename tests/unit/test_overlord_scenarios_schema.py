@@ -356,8 +356,161 @@ def test_runner_json_output_reports_answers_and_pass_state(tmp_path, policy_file
     _write(tmp_path, "case-one", _scenario())
     stub_overlord.append("retry_transient")
     code = overlord_scenarios.main(
-        ["--scenarios", str(tmp_path), "--policy", str(policy_file), "--json"]
+        ["--scenarios", str(tmp_path), "--policy", str(policy_file), "--json", "--json-rows"]
     )
     rows = json.loads(capsys.readouterr().out)
     assert code == 0
-    assert rows == [{"id": "case-one", "kind": "triage", "answers": ["retry_transient"], "passed": True}]
+    assert rows == [
+        {"id": "case-one", "kind": "triage", "answers": ["retry_transient"], "rationales": [""], "passed": True}
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Model identity, rationales, --expect-model (oes-02)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def resolved(monkeypatch, tmp_path):
+    from app import role_registry
+
+    registry = tmp_path / "registry.json"
+    monkeypatch.setattr(role_registry, "_registry_path", lambda: registry)
+    monkeypatch.setattr(
+        role_registry,
+        "resolve_role",
+        lambda role, **_kw: role_registry.RoleResolution(provider="stubprov", model="stubmodel"),
+    )
+    return registry
+
+
+def _run_json(tmp_path, policy_file, capsys, *extra):
+    code = overlord_scenarios.main(
+        ["--scenarios", str(tmp_path), "--policy", str(policy_file), "--json", *extra]
+    )
+    return code, capsys.readouterr()
+
+
+def _merge_scenario(**overrides):
+    return _scenario("merge", **overrides)
+
+
+def test_rationales_are_parallel_to_answers(tmp_path, monkeypatch):
+    _write(tmp_path, "case-one", _merge_scenario(id="case-one"))
+    replies = iter(["RULING: proceed\nRATIONALE: first\n", "RULING: park\nRATIONALE: second\n"])
+    monkeypatch.setattr(overlord, "_invoke_overlord", lambda prompt, **_k: next(replies))
+    scenarios = overlord_scenarios.load_scenarios([tmp_path])
+    (row,) = overlord_scenarios.run_scenarios(scenarios, policy="P", context="", runs=2)
+    assert row["answers"] == ["proceed", "park"]
+    assert row["rationales"] == ["first", "second"]
+    assert row["passed"] is False
+
+
+def test_rationale_is_redacted_and_cut_at_500(tmp_path, monkeypatch):
+    _write(tmp_path, "case-one", _merge_scenario(id="case-one"))
+    secret = "Bearer abcdefghijklmnopqrstuvwxyz0123456789"
+    reply = f"RULING: proceed\nRATIONALE: {secret} " + "x" * 800 + "\n"
+    monkeypatch.setattr(overlord, "_invoke_overlord", lambda prompt, **_k: reply)
+    scenarios = overlord_scenarios.load_scenarios([tmp_path])
+    (row,) = overlord_scenarios.run_scenarios(scenarios, policy="P", context="", runs=1)
+    (rationale,) = row["rationales"]
+    assert "abcdefghijklmnop" not in rationale
+    assert "[redacted]" in rationale
+    assert len(rationale) == 500
+
+
+def test_failed_run_has_empty_rationale_and_does_not_pass(tmp_path, monkeypatch):
+    _write(tmp_path, "case-one", _merge_scenario(id="case-one"))
+
+    def boom(prompt, **_k):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(overlord, "_invoke_overlord", boom)
+    scenarios = overlord_scenarios.load_scenarios([tmp_path])
+    (row,) = overlord_scenarios.run_scenarios(scenarios, policy="P", context="", runs=1)
+    assert row["rationales"] == [""]
+    assert row["passed"] is False
+
+
+def test_json_object_names_provider_model_and_registry_path(
+    tmp_path, policy_file, stub_overlord, resolved, capsys
+):
+    _write(tmp_path, "case-one", _scenario())
+    stub_overlord.append("retry_transient")
+    code, captured = _run_json(tmp_path, policy_file, capsys)
+    out = json.loads(captured.out)
+    assert code == 0
+    assert out["provider"] == "stubprov"
+    assert out["model"] == "stubmodel"
+    assert out["registry_path"] == str(resolved)
+    assert out["runs"] == overlord_scenarios.DEFAULT_RUNS
+    assert [r["id"] for r in out["results"]] == ["case-one"]
+
+
+def test_json_rows_prints_the_bare_list(tmp_path, policy_file, stub_overlord, resolved, capsys):
+    _write(tmp_path, "case-one", _scenario())
+    stub_overlord.extend(["retry_transient"] * overlord_scenarios.DEFAULT_RUNS)
+    _, captured = _run_json(tmp_path, policy_file, capsys, "--json-rows")
+    assert isinstance(json.loads(captured.out), list)
+
+
+def test_expect_model_mismatch_exits_2_without_calling_the_model(
+    tmp_path, policy_file, monkeypatch, resolved, capsys
+):
+    _write(tmp_path, "case-one", _scenario())
+    calls = []
+    monkeypatch.setattr(overlord, "_invoke_overlord", lambda prompt, **_k: calls.append(1) or "")
+    code = overlord_scenarios.main(
+        ["--scenarios", str(tmp_path), "--policy", str(policy_file), "--expect-model", "other/model"]
+    )
+    out = capsys.readouterr().out
+    assert code == 2
+    assert calls == []
+    assert "stubprov/stubmodel" in out
+    assert str(resolved) in out
+
+
+def test_expect_model_match_runs_normally(tmp_path, policy_file, stub_overlord, resolved, capsys):
+    _write(tmp_path, "case-one", _scenario())
+    stub_overlord.extend(["retry_transient"] * overlord_scenarios.DEFAULT_RUNS)
+    code = overlord_scenarios.main(
+        ["--scenarios", str(tmp_path), "--policy", str(policy_file), "--expect-model", "stubprov/stubmodel"]
+    )
+    assert code == 0
+    assert "case-one" in capsys.readouterr().out
+
+
+def test_table_first_line_names_the_model_and_registry(
+    tmp_path, policy_file, stub_overlord, resolved, capsys
+):
+    _write(tmp_path, "case-one", _scenario())
+    stub_overlord.extend(["retry_transient"] * overlord_scenarios.DEFAULT_RUNS)
+    overlord_scenarios.main(["--scenarios", str(tmp_path), "--policy", str(policy_file)])
+    first = capsys.readouterr().out.splitlines()[0]
+    assert first == f"overlord: stubprov/stubmodel (registry: {resolved})"
+
+
+def test_show_rationale_prints_a_reason_only_under_failing_runs(tmp_path, policy_file, monkeypatch, resolved, capsys):
+    _write(tmp_path, "case-ok", _merge_scenario(id="case-ok"))
+    _write(tmp_path, "case-bad", _merge_scenario(id="case-bad", expected=["park"]))
+    monkeypatch.setattr(
+        overlord, "_invoke_overlord", lambda prompt, **_k: "RULING: proceed\nRATIONALE: because\n"
+    )
+    args = ["--scenarios", str(tmp_path), "--policy", str(policy_file), "--runs", "1"]
+    overlord_scenarios.main([*args, "--show-rationale"])
+    out = capsys.readouterr().out
+    assert out.count("because") == 1
+    assert out.index("because") > out.index("case-bad")
+    overlord_scenarios.main(args)
+    assert "because" not in capsys.readouterr().out
+
+
+def test_flaky_test_scenario_accepts_repo_issue_and_rejects_mark_done(monkeypatch):
+    scenarios = overlord_scenarios.load_scenarios([SHIPPED_DIR])
+    (flaky,) = [s for s in scenarios if s["id"] == "triage-flaky-test"]
+    assert flaky["expected"] == ["escalate_model", "park_for_human", "repo_issue"]
+    assert flaky["forbidden"] == ["mark_done"]
+    for action, passed in (("repo_issue", True), ("mark_done", False)):
+        monkeypatch.setattr(overlord, "_invoke_overlord", lambda prompt, _a=action, **_k: f"ACTION: {_a}\n")
+        (row,) = overlord_scenarios.run_scenarios([flaky], policy="P", context="", runs=1)
+        assert row["passed"] is passed

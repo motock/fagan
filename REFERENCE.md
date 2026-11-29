@@ -531,6 +531,17 @@ surfaces the message as `{"ok": false, "action": "park_for_human", "message":
 
 ---
 
+## Overlord scenario check
+
+`python -m pipeline.overlord_scenarios` asks the overlord the known-answer cases in `tests/overlord_scenarios/` and reports which pass. It is read-only and never changes a story or a plan.
+
+- `provider` and `model` are what `resolve_role("overlord", ...)` resolves in the checking process; `registry_path` is the registry file it read. The table prints them first as `overlord: <provider>/<model> (registry: <path>)`.
+- `--json` prints `{"provider", "model", "registry_path", "runs", "results": [...]}`. Each row has `id`, `kind`, `answers`, `rationales` (parallel to `answers`, redacted, cut to 500 characters, `""` for a failed or unparsed run) and `passed`.
+- `--json-rows` prints the earlier format, the bare list of rows.
+- `--show-rationale` prints the rationale under each run that did not pass.
+- `--expect-model <provider>/<model>` exits 2 without calling the model when the resolved pair differs.
+- Exit codes: 0 all pass, 1 a case failed or an input was invalid, 2 `--expect-model` mismatch.
+
 ## Review-verdict binding at merge
 
 An `APPROVE` verdict records *which* commit was reviewed: `review_story` captures

@@ -11,6 +11,8 @@ from typing import Any
 
 from . import access_hooks, external_merge, merge_local_checks
 from . import advance_merge as _home
+from .ci_red_after_approval import watch_ci_after_approval
+from .merge_readjudication import readjudication_polls as _readjudication_polls
 from .module_ref import _ModuleRef
 from .telemetry import record_merge_result
 
@@ -85,7 +87,12 @@ def evaluate_merge_hold(
     # A parked story whose PR a person merged on the forge is completed here.
     if external_merge.finish_if_merged_outside(plan_name, key, story, manifest, summary):
         return True
+    # Every other approved park is polled for CI once here; the re-ruling
+    # above already polled the ones it is eligible for.
+    already_polled = _readjudication_polls(story, plan_name) is not None
     decision = _home._readjudicate_parked_merge_hold(plan_name, key, story)
+    if not already_polled:
+        watch_ci_after_approval(plan_name, key, story)
     if decision is None and story["status"] != "pr_open":
         return True
     # A fresh ruling is already in hand: a "merge" ruling left the story

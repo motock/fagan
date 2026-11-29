@@ -65,6 +65,7 @@ PROTECTED_MODULES = frozenset(
         "pipeline/pin_guard.py",
         "pipeline/merge_moved_code.py",
         "pipeline/merge_module_lists.py",
+        "pipeline/ci_red_after_approval.py",
         "pipeline/security_audit.py",
     }
 )

@@ -44,6 +44,7 @@ _PARK_FIELDS = (
     "parked_reason",
     "merge_parked_at",
     "merge_park_evidence",
+    "merge_hold_reason",
     "ci_rerun_attempted",
     "ci_rework",
 )

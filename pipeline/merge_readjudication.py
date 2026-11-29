@@ -28,6 +28,61 @@ merge_adjudication_plan = _ModuleRef("pipeline.advance", "merge_adjudication_pla
 _MERGE_HOLD_REASON = "high risk held for human review"
 
 
+def readjudication_polls(story: dict[str, Any], plan_name: str) -> bool | None:
+    """Whether the re-ruling polls CI for ``story``; the value is the shadow flag.
+
+    ``None`` means it does not poll (so the CI-after-approval watch must).
+    """
+    if story["status"] != "parked":
+        return None
+    if story.get("parked_reason") != _MERGE_HOLD_REASON:
+        return None
+    if story.get("review_verdict") != "APPROVE":
+        return None
+    if not story.get("pr_url"):
+        return None
+    if not isinstance(story.get("merge_park_evidence"), dict):
+        return None
+    # Dereference once: PIPELINE_AUTONOMY is a _ServerRef proxy (see the
+    # dry-run preview above for why the raw proxy is not used in comparisons
+    # that outlive this expression).
+    autonomy = effective_autonomy(
+        PIPELINE_AUTONOMY._value(), settings_for_plan(plan_name)
+    )
+    shadow = autonomy == "gated" and _config.PIPELINE_MERGE_SHADOW_RULING
+    if autonomy != "full" and not shadow:
+        return None
+    return shadow
+
+
+def gather_current_ci(
+    plan_name: str, key: str, story: dict[str, Any]
+) -> dict[str, Any] | None:
+    """One non-blocking CI poll on the story's branch; ``None`` on a gather failure."""
+    from .ci import _ci_status_once
+    from .pr import _resolve_story_branch
+
+    worktree = story.get("worktree", "")
+    if worktree and Path(worktree).is_dir():
+        branch = _resolve_story_branch(worktree, key)
+    else:
+        # No worktree to probe: hand the gather no branch at all, exactly
+        # like the merge path - a locally computed convention branch is the
+        # exact mistake the round-2 review finding names.
+        branch = ""
+    try:
+        return _ci_status_once(
+            branch, sha="", settings=settings_for_plan(plan_name)
+        )
+    except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
+        logging.getLogger("pipeline").warning(
+            "%s merge-park re-adjudication: CI gather failed; keeping the "
+            "recorded evidence",
+            key,
+        )
+        return None
+
+
 def _readjudicate_parked_merge_hold(
     plan_name: str, key: str, story: dict[str, Any]
 ) -> dict[str, Any] | None:
@@ -65,48 +120,18 @@ def _readjudicate_parked_merge_hold(
     Returns the fresh gate decision, or ``None`` when there is nothing to
     re-adjudicate.
     """
-    if story["status"] != "parked":
+    shadow = readjudication_polls(story, plan_name)
+    if shadow is None:
         return None
-    if story.get("parked_reason") != _MERGE_HOLD_REASON:
+    snapshot = story["merge_park_evidence"]
+    current = gather_current_ci(plan_name, key, story)
+    if current is None:
         return None
-    if story.get("review_verdict") != "APPROVE":
-        return None
-    if not story.get("pr_url"):
-        return None
-    snapshot = story.get("merge_park_evidence")
-    if not isinstance(snapshot, dict):
-        return None
-    # Dereference once: PIPELINE_AUTONOMY is a _ServerRef proxy (see the
-    # dry-run preview above for why the raw proxy is not used in comparisons
-    # that outlive this expression).
-    autonomy = effective_autonomy(
-        PIPELINE_AUTONOMY._value(), settings_for_plan(plan_name)
-    )
-    shadow = autonomy == "gated" and _config.PIPELINE_MERGE_SHADOW_RULING
-    if autonomy != "full" and not shadow:
-        return None
+    from .ci_red_after_approval import apply_ci_state
 
-    from .ci import _ci_status_once
-    from .pr import _resolve_story_branch
-
-    worktree = story.get("worktree", "")
-    if worktree and Path(worktree).is_dir():
-        branch = _resolve_story_branch(worktree, key)
-    else:
-        # No worktree to probe: hand the gather no branch at all, exactly
-        # like the merge path - a locally computed convention branch is the
-        # exact mistake the round-2 review finding names.
-        branch = ""
-    try:
-        current = _ci_status_once(
-            branch, sha="", settings=settings_for_plan(plan_name)
-        )
-    except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
-        logging.getLogger("pipeline").warning(
-            "%s merge-park re-adjudication: CI gather failed; keeping the "
-            "recorded evidence",
-            key,
-        )
+    if apply_ci_state(plan_name, key, story, current):
+        # CI failed after approval: the park is now a CI-failed park, so
+        # there is nothing for the overlord to re-rule on.
         return None
     if current == snapshot.get("pr_checks"):
         # Flap guard: an unchanged state never re-invokes the overlord.

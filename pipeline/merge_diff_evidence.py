@@ -15,6 +15,7 @@ exception that would stop the adjudication.
 from __future__ import annotations
 
 import fnmatch
+import re
 import subprocess
 from pathlib import PurePosixPath
 from typing import Any
@@ -23,6 +24,12 @@ from .story_evidence import redact
 
 #: The most characters of the redacted production diff the overlord sees.
 DIFF_EXCERPT_MAX_CHARS = 12000
+
+#: The most characters of the redacted diff of modified or deleted tests shown.
+TEST_DIFF_EXCERPT_MAX_CHARS = 6000
+
+#: The most removed test function names listed before ``... and <k> more``.
+TEST_NAMES_MAX = 20
 
 #: The most file lines of the diff stat shown; the summary line always follows.
 DIFF_STAT_MAX_FILES = 40
@@ -35,6 +42,8 @@ _DIFF_RANGE = "origin/HEAD...HEAD"
 _GIT_FLAGS = ("--no-ext-diff", "--no-color")
 _TEST_DIRECTORIES = frozenset({"tests", "test"})
 _TEST_BASENAMES = ("test_*.py", "*_test.py", "*.test.*", "*.spec.*")
+_TEST_DEF = re.compile(r"\s*(?:async\s+)?def\s+(test_\w*)")
+_SKIP_MARKERS = ("pytest.mark.skip", "pytest.mark.xfail", "pytest.skip(", "unittest.skip")
 
 
 def is_test_file(path: str) -> bool:
@@ -87,6 +96,84 @@ def _joined(items: list[str]) -> str:
     return ", ".join(items) if items else "(none)"
 
 
+class _TestFileDiff:
+    """One test file's section of a ``git diff``: its status and changed lines."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        header, _, _ = text.partition("\n@@")
+        self.added = "\nnew file mode" in header
+        self.deleted = "\ndeleted file mode" in header
+        self.removed_lines: list[str] = []
+        self.added_lines: list[str] = []
+        in_hunk = False
+        for line in text.splitlines():
+            if line.startswith("@@"):
+                in_hunk = True
+            elif in_hunk and line.startswith("-"):
+                self.removed_lines.append(line[1:])
+            elif in_hunk and line.startswith("+"):
+                self.added_lines.append(line[1:])
+
+
+def _split_file_diffs(diff: str) -> list[_TestFileDiff]:
+    sections = re.split(r"(?m)^(?=diff --git )", diff)
+    return [_TestFileDiff(section) for section in sections if section.strip()]
+
+
+def _is_assertion(line: str) -> bool:
+    return line.strip().startswith("assert ") or "pytest.raises(" in line
+
+
+def _test_names(lines: list[str]) -> list[str]:
+    names = []
+    for line in lines:
+        match = _TEST_DEF.match(line)
+        if match and match.group(1) not in names:
+            names.append(match.group(1))
+    return names
+
+
+def _test_edit_lines(test_diff: str) -> list[str]:
+    """The test summary lines and the redacted diff of modified or deleted tests."""
+    files = _split_file_diffs(test_diff)
+    existing = [f for f in files if not f.added]
+    removed_asserts = sum(_is_assertion(l) for f in existing for l in f.removed_lines)
+    added_asserts = sum(_is_assertion(l) for f in existing for l in f.added_lines)
+    re_added = set(_test_names([l for f in files for l in f.added_lines]))
+    gone = [
+        name
+        for name in _test_names([l for f in files for l in f.removed_lines])
+        if name not in re_added
+    ]
+    shown = gone[:TEST_NAMES_MAX]
+    if len(gone) > TEST_NAMES_MAX:
+        shown.append(f"... and {len(gone) - TEST_NAMES_MAX} more")
+    skips = sum(
+        any(marker in line for marker in _SKIP_MARKERS)
+        for f in files
+        for line in f.added_lines
+    )
+    n_added = sum(f.added for f in files)
+    n_deleted = sum(f.deleted for f in files)
+    n_modified = len(files) - n_added - n_deleted
+    redacted = redact("".join(f.text for f in existing))
+    lines = [
+        (
+            f"test edits: {len(files)} test files changed "
+            f"({n_added} added, {n_modified} modified, {n_deleted} deleted)"
+        ),
+        f"assertions in existing tests: {removed_asserts} removed, {added_asserts} added",
+        f"test functions removed: {_joined(shown)}",
+        f"skips or expected failures added: {skips}",
+        "test diff for modified or deleted tests (redacted, first 6000 chars):",
+        redacted[:TEST_DIFF_EXCERPT_MAX_CHARS] or "(none)",
+    ]
+    if len(redacted) > TEST_DIFF_EXCERPT_MAX_CHARS:
+        lines.append("[truncated]")
+    return lines
+
+
 def render_diff_evidence(story: dict[str, Any]) -> str:
     """The ``DIFF EVIDENCE:`` block for *story*, or ``DIFF EVIDENCE: unavailable``."""
     stat = _git_diff(story, "--stat", _DIFF_RANGE)
@@ -104,6 +191,16 @@ def render_diff_evidence(story: dict[str, Any]) -> str:
     if diff is None:
         return UNAVAILABLE
 
+    all_names = _git_diff(story, "--name-only", "--no-renames", _DIFF_RANGE)
+    if all_names is None:
+        return UNAVAILABLE
+    tests = [path for path in all_names.splitlines() if path and is_test_file(path)]
+    test_diff = (
+        _git_diff(story, "--no-renames", _DIFF_RANGE, "--", *tests) if tests else ""
+    )
+    if test_diff is None:
+        return UNAVAILABLE
+
     redacted = redact(diff)
     excerpt = redacted[:DIFF_EXCERPT_MAX_CHARS]
     modified_tests = _joined(_modified_or_deleted_tests(name_status))
@@ -114,6 +211,7 @@ def render_diff_evidence(story: dict[str, Any]) -> str:
         f"declared files: {_joined(declared)}",
         f"outside declared files: {_joined(outside)}",
         f"existing tests modified or deleted: {modified_tests}",
+        *_test_edit_lines(test_diff),
         "production diff (redacted, first 12000 chars):",
         excerpt or "(none)",
     ]

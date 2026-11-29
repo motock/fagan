@@ -104,7 +104,7 @@ def test_fail_then_pass_restores_original_reason(h):
     h.tick(story)
     assert story["parked_reason"] == HOLD
     assert "merge_hold_reason" not in story
-    assert story["merge_park_evidence"] == {"pr_checks": PASS}
+    assert story["merge_park_evidence"] == {"pr_checks": FAIL}
     assert len(h.notes) == 2
     assert h.notes[1][1]["event"] == "story_ci_green_after_approval"
 

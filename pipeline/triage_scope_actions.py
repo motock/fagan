@@ -48,6 +48,7 @@ PROTECTED_MODULES = frozenset(
         "pipeline/triage.py",
         "pipeline/triage_sweep_helpers.py",
         "pipeline/triage_scope_actions.py",
+        "pipeline/triage_test_evidence.py",
         "pipeline/overlord.py",
         "pipeline/review_orchestrator.py",
         "pipeline/merge.py",

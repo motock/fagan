@@ -53,6 +53,11 @@ ALLOWED_ACTIONS: dict[str, frozenset[str]] = {
     "agent_failed_after_push": frozenset({"resume_review", "park_for_human"}),
     "own_lint_failure": frozenset({"rebrief", "park_for_human"}),
     "own_test_failure": frozenset({"rebrief", "escalate_model", "park_for_human"}),
+    "no_commit_first_attempt": frozenset({"rebrief", "amend_scope", "park_for_human"}),
+    "triage_cap_reached": frozenset({"park_for_human"}),
+    "guardrail_refused": frozenset({"park_for_human"}),
+    "rework_budget_exhausted": frozenset({"escalate_model", "park_for_human"}),
+    "pr_open_failed": frozenset({"retry_transient", "park_for_human"}),
     "unknown": EXISTING_ACTIONS,
 }
 
@@ -75,6 +80,13 @@ _INCONCLUSIVE_RE = re.compile(r"review inconclusive after (\d+) attempts")
 _BRIEF_CONFLICT_PREFIX = "plan conflict: pre-existing tests "
 _BRIEF_CONFLICT_SUFFIX = " contradict the brief"
 _MISSING_TOOL_RE = re.compile(r"FileNotFoundError[^\n]*?No such file or directory: '([A-Za-z0-9_.+-]+)'")
+_EMPTY_BRANCH_PREFIX = "tests passed but agent branch has no new commits vs "
+_TRIAGE_CAP_RE = re.compile(r"triage attempts \(\d+\) at or above cap \(\d+\)")
+_GUARDRAIL_RE = re.compile(r"(\w+) refused by guardrail \(([^)]*)\)")
+_REWORK_BUDGET_RE = re.compile(r"rework budget exhausted after (\d+) review cycles")
+_PR_OPEN_PREFIX = "approved but the pull request could not be opened after "
+_PR_OPEN_RE = re.compile(r"approved but the pull request could not be opened after (\d+) attempts")
+_DONE_LINE_RE = re.compile(r"^\[step \d+\] DONE:", re.MULTILINE)
 
 
 _REASON_KEY_MAX = 80
@@ -147,6 +159,11 @@ def _classify(view: dict) -> ParkClass:
     reason = _reason(view)
     review = _text(view, "review_feedback")
     test_output = _text(view, "test_output")
+    # A story at the triage cap or refused by a guardrail is checked before every
+    # other class: none of the classes below may let an automatic action run on it.
+    held = _held_park(reason)
+    if held is not None:
+        return held
     guard = _guard_facts(test_output, _files(view))
     if guard is not None:
         return ParkClass("guard_demands_path", guard)
@@ -185,7 +202,31 @@ def _classify(view: dict) -> ParkClass:
     own_lint = _own_lint_facts(view)
     if own_lint is not None:
         return ParkClass("own_lint_failure", own_lint)
-    return ParkClass("unknown", {})
+    # Last of all, so none of these takes a park an older class already names.
+    return _late_park(view, reason) or ParkClass("unknown", {})
+
+
+def _held_park(reason: str) -> ParkClass | None:
+    """The two classes that allow only ``park_for_human``, from the park reason."""
+    if _TRIAGE_CAP_RE.search(reason):
+        return ParkClass("triage_cap_reached", {})
+    refused = _GUARDRAIL_RE.search(reason)
+    if refused:
+        return ParkClass("guardrail_refused", {"action": refused.group(1), "guardrail": refused.group(2)})
+    return None
+
+
+def _late_park(view: dict, reason: str) -> ParkClass | None:
+    """Reasons that classified as ``unknown`` before: rework budget, PR open, empty first attempt."""
+    budget = _REWORK_BUDGET_RE.search(reason)
+    if budget:
+        return ParkClass("rework_budget_exhausted", {"n": int(budget.group(1))})
+    opened = _PR_OPEN_RE.match(reason) if reason.startswith(_PR_OPEN_PREFIX) else None
+    if opened:
+        return ParkClass("pr_open_failed", {"n": int(opened.group(1))})
+    if _text(view, "failure_reason").startswith(_EMPTY_BRANCH_PREFIX):
+        return ParkClass("no_commit_first_attempt", {"agent_reported": bool(_DONE_LINE_RE.search(_text(view, "log_tail")))})
+    return None
 
 
 def _own_test_facts(view: dict) -> dict | None:

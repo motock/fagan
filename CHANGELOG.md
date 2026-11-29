@@ -11,6 +11,7 @@ in practice.
 
 ### Added
 
+- Five park reasons that classified as `unknown` have their own park classes with narrow allowed actions (`no_commit_first_attempt`, `triage_cap_reached`, `guardrail_refused`, `rework_budget_exhausted`, `pr_open_failed`); a ruling outside the set is replaced with `park_for_human`.
 - Triage ruling records carry a normalised `reason_key`, and `python -m pipeline.triage_readiness --unknown-breakdown` lists the `unknown` park class by that key (older records show as `(not recorded)`).
 - The overlord scenario check names the provider, model and registry path it ran on, keeps each run's rationale (`rationales`, `--show-rationale`), adds `--json-rows` for the old bare list and `--expect-model` to refuse a run on another model (exit 2); `triage-flaky-test` now accepts `repo_issue`.
 - The high-risk merge diff evidence shows every changed production file: decision-forming modules first, an equal share of a 24000-character budget per file, a `not fully shown:` line naming each cut file, and a `diff_truncated` flag on the ruling record.

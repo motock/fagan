@@ -305,6 +305,7 @@ def test_allowlist_is_exactly_the_retry_counters_and_review_records():
             "last_reviewed_logic_fingerprint",
             "last_reviewed_sha",
             "merge_attempts",
+            "merge_hold_reason",
             "merge_park_evidence",
             "merge_parked_at",
             "parked_reason",

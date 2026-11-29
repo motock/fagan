@@ -80,6 +80,17 @@ def _listed(source: str | None, name: str, prefix: str) -> set[str] | None:
     return None
 
 
+def decision_forming_paths(sources: ListSources) -> set[str] | None:
+    """Paths named in either list at the base or HEAD, or None if no list is readable."""
+    found: set[str] | None = None
+    for name, _, prefix in LISTS:
+        for source in sources.get(name, (None, None)):
+            listed = _listed(source, name, prefix)
+            if listed is not None:
+                found = (found or set()) | listed
+    return found
+
+
 def _function_names(source: str | None) -> set[str]:
     if source is None:
         return set()

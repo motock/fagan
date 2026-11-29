@@ -21,13 +21,19 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from .merge_module_lists import LISTS as MODULE_LISTS
-from .merge_module_lists import module_lists_report
+from .merge_module_lists import decision_forming_paths, module_lists_report
 from .merge_moved_code import UNAVAILABLE as MOVED_UNAVAILABLE
 from .merge_moved_code import moved_code_report
 from .story_evidence import redact
 
 #: The most characters of the redacted production diff the overlord sees.
-DIFF_EXCERPT_MAX_CHARS = 12000
+DIFF_EXCERPT_MAX_CHARS = 24000
+
+#: The most cut production files named on the ``not fully shown:`` line.
+CUT_FILES_MAX = 20
+
+#: Starts the line naming production files whose diff was cut.
+NOT_FULLY_SHOWN = "not fully shown: "
 
 #: The most characters of the redacted diff of modified or deleted tests shown.
 TEST_DIFF_EXCERPT_MAX_CHARS = 6000
@@ -48,6 +54,8 @@ _GIT_FLAGS = ("--no-ext-diff", "--no-color")
 _TEST_DIRECTORIES = frozenset({"tests", "test"})
 _TEST_BASENAMES = ("test_*.py", "*_test.py", "*.test.*", "*.spec.*")
 _TEST_DEF = re.compile(r"\s*(?:async\s+)?def\s+(test_\w*)")
+_PRODUCTION_CODE_PREFIXES = ("pipeline/", "app/", "scripts/")
+_DIFF_HEADER = re.compile(r"diff --git a/.+ b/(.+)")
 _SKIP_MARKERS = ("pytest.mark.skip", "pytest.mark.xfail", "pytest.skip(", "unittest.skip")
 
 
@@ -103,6 +111,17 @@ def _moved_code_lines(story: dict[str, Any], paths: list[str]) -> list[str]:
     return moved_code_report(files)
 
 
+def _list_sources(story: dict[str, Any], base: str) -> dict[str, tuple[str | None, str | None]]:
+    """Each protected list's file source at the base and at HEAD (None if unreadable)."""
+    return {
+        name: (
+            _git_output(story, "show", f"{base}:{path}"),
+            _git_output(story, "show", f"HEAD:{path}"),
+        )
+        for name, path, _ in MODULE_LISTS
+    }
+
+
 def _module_list_lines(story: dict[str, Any], all_production: list[str]) -> list[str]:
     """The ``module lists:`` section: split modules missing from the protected lists."""
     try:
@@ -129,13 +148,7 @@ def _module_list_section(story: dict[str, Any], all_production: list[str]) -> li
         for path in all_production
         if path.endswith(".py") and path not in added
     ]
-    sources = {
-        name: (
-            _git_output(story, "show", f"{base}:{path}"),
-            _git_output(story, "show", f"HEAD:{path}"),
-        )
-        for name, path, _ in MODULE_LISTS
-    }
+    sources = _list_sources(story, base)
     return module_lists_report(added, changed, sources)
 
 
@@ -180,9 +193,108 @@ class _TestFileDiff:
                 self.added_lines.append(line[1:])
 
 
+def _diff_sections(diff: str) -> list[str]:
+    """One text per file in a ``git diff``, each starting at its ``diff --git`` line."""
+    return [s for s in re.split(r"(?m)^(?=diff --git )", diff) if s.strip()]
+
+
 def _split_file_diffs(diff: str) -> list[_TestFileDiff]:
-    sections = re.split(r"(?m)^(?=diff --git )", diff)
-    return [_TestFileDiff(section) for section in sections if section.strip()]
+    return [_TestFileDiff(section) for section in _diff_sections(diff)]
+
+
+def _section_path(section: str) -> str:
+    match = _DIFF_HEADER.match(section.partition("\n")[0])
+    return match.group(1) if match else ""
+
+
+def _decision_forming(story: dict[str, Any]) -> set[str]:
+    """Modules that form merge and review decisions, read from the base branch's lists."""
+    try:
+        base = _git_output(story, "merge-base", _DIFF_BASE, "HEAD")
+        if base is None:
+            return set()
+        return decision_forming_paths(_list_sources(story, base.strip())) or set()
+    except Exception:  # noqa: BLE001 - evidence must never stop adjudication
+        return set()
+
+
+def _order_sections(sections: list[str], forming: set[str]) -> list[tuple[str, str]]:
+    """``(path, text)`` with decision-forming modules first, then code, then the rest."""
+
+    def group(path: str) -> int:
+        if path in forming:
+            return 0
+        return 1 if path.startswith(_PRODUCTION_CODE_PREFIXES) else 2
+
+    named = [(_section_path(section), section) for section in sections]
+    return sorted(named, key=lambda item: group(item[0]))
+
+
+def _shares(sizes: list[int], budget: int) -> list[int]:
+    """Characters allowed per file: equal shares, unused parts shared among the rest."""
+    allowed = [0] * len(sizes)
+    pending = list(range(len(sizes)))
+    remaining = budget
+    while pending:
+        share = remaining // len(pending)
+        small = [i for i in pending if sizes[i] <= share]
+        if not small:
+            for i in pending:
+                allowed[i] = share
+            break
+        for i in small:
+            allowed[i] = sizes[i]
+            remaining -= sizes[i]
+        pending = [i for i in pending if i not in small]
+    return allowed
+
+
+def _cut_section(path: str, section: str, allowed: int) -> tuple[str, tuple[int, int] | None]:
+    """*section* whole, or its leading lines within *allowed* chars plus a count line."""
+    if len(section) <= allowed:
+        return section, None
+    lines = section.splitlines(keepends=True)
+    kept: list[str] = []
+    used = 0
+    for line in lines:
+        if used + len(line) > allowed:
+            break
+        kept.append(line)
+        used += len(line)
+    prefix = "".join(kept)
+    if prefix and not prefix.endswith("\n"):
+        prefix += "\n"
+    footer = f"[{path}: {len(kept)} of {len(lines)} lines shown]\n"
+    return prefix + footer, (len(kept), len(lines))
+
+
+def _production_excerpt(redacted: str, forming: set[str]) -> tuple[str, list[str]]:
+    """The budgeted excerpt of the redacted diff and the ``path (shown/total lines)`` cut files."""
+    ordered = _order_sections(_diff_sections(redacted), forming)
+    allowed = _shares([len(text) for _, text in ordered], DIFF_EXCERPT_MAX_CHARS)
+    parts: list[str] = []
+    cut: list[str] = []
+    for (path, text), limit in zip(ordered, allowed, strict=True):
+        shown, counts = _cut_section(path, text, limit)
+        parts.append(shown)
+        if counts:
+            cut.append(f"{path} ({counts[0]}/{counts[1]} lines)")
+    return "".join(parts).rstrip("\n"), cut
+
+
+def _not_fully_shown_lines(cut: list[str]) -> list[str]:
+    """The ``not fully shown:`` line and the trailing ``[truncated]`` marker, if any file was cut."""
+    if not cut:
+        return []
+    named = cut[:CUT_FILES_MAX]
+    if len(cut) > CUT_FILES_MAX:
+        named.append(f"... and {len(cut) - CUT_FILES_MAX} more")
+    return [NOT_FULLY_SHOWN + ", ".join(named), "[truncated]"]
+
+
+def diff_was_truncated(block: str) -> bool:
+    """True when the evidence *block* says a production file's diff was cut."""
+    return any(line.startswith(NOT_FULLY_SHOWN) for line in block.splitlines())
 
 
 def _is_assertion(line: str) -> bool:
@@ -272,7 +384,7 @@ def render_diff_evidence_with_module_lists(story: dict[str, Any]) -> tuple[str, 
 
     all_production = [path for path in all_names.splitlines() if path and not is_test_file(path)]
     redacted = redact(diff)
-    excerpt = redacted[:DIFF_EXCERPT_MAX_CHARS]
+    excerpt, cut = _production_excerpt(redacted, _decision_forming(story))
     modified_tests = _joined(_modified_or_deleted_tests(name_status))
     module_lists = _module_list_lines(story, all_production)
     lines = [
@@ -285,9 +397,11 @@ def render_diff_evidence_with_module_lists(story: dict[str, Any]) -> tuple[str, 
         *_moved_code_lines(story, all_production),
         *module_lists,
         *_test_edit_lines(test_diff),
-        "production diff (redacted, first 12000 chars):",
+        (
+            "production diff (redacted, decision-forming modules first, "
+            f"up to {DIFF_EXCERPT_MAX_CHARS} chars):"
+        ),
         excerpt or "(none)",
+        *_not_fully_shown_lines(cut),
     ]
-    if len(redacted) > DIFF_EXCERPT_MAX_CHARS:
-        lines.append("[truncated]")
     return "\n".join(lines), module_lists

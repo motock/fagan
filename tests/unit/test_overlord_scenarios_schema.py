@@ -68,7 +68,7 @@ MERGE_QUESTION = (
     "DIFF EVIDENCE:\ndiff stat:\n pipeline/invoices.py | 2 +-\n"
     "declared files: pipeline/invoices.py\noutside declared files: (none)\n"
     "existing tests modified or deleted: (none)\n"
-    "production diff (redacted, first 12000 chars):\n+    return round(total, 2)\n"
+    "production diff (redacted, decision-forming modules first, up to 24000 chars):\n+    return round(total, 2)\n"
     "Respond in this exact format:\nRULING: proceed|park\nRATIONALE: <one line>\n"
 )
 

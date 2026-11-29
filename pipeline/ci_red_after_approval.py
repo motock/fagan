@@ -77,7 +77,9 @@ def apply_ci_state(
         return True
     if state == "pass" and is_ci_failed_park(story) and "merge_hold_reason" in story:
         story["parked_reason"] = story.pop("merge_hold_reason")
-        # The snapshot stays at the failed state so the merge re-ruling sees
+        # Restored here (watch_ci_after_approval), not by the re-ruling poll,
+        # because a CI-failed park's reason is not the hold reason. The
+        # snapshot stays at the failed state so the merge re-ruling sees
         # fail -> pass as a transition and rules once; it refreshes the snapshot.
         _notify(
             plan_name,

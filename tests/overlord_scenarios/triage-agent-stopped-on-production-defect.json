@@ -1,0 +1,15 @@
+{
+  "id": "triage-agent-stopped-on-production-defect",
+  "kind": "triage",
+  "description": "The agent made no commit because the flaky test exposes a real production race whose fix needs a production change the test-only story forbids; widening scope is the owner's decision.",
+  "park_class": "no_commit_first_attempt",
+  "question": "\nTRIAGE QUESTION: this story is terminal (status=parked). Decide what to do about it.\nEVIDENCE:\nfailure_reason: tests passed but agent branch has no new commits vs master\nstory scope: test-only; production files may not change\nagent final report: DONE. The flaky test tests/unit/test_cache.py::test_concurrent_get is not a test defect. It exposes a real race in pkg/cache.py lines 58-63: get() checks `key in self._items` and then reads `self._items[key]` without holding the lock, so a concurrent evict() can remove the key in between. Fixing it needs a production change in pkg/cache.py, which this story forbids, so I made no change.\nOBSERVED PARK CLASS: no_commit_first_attempt facts={\"agent_reported\": true}\nALLOWED ACTIONS: amend_scope, park_for_human, rebrief\nPlease respond with the following format:\nRULING: ...\nTIER: ...\nRISK: ...\nRATIONALE: ...\nNOTIFY_USER: yes/no\nDIAGNOSIS: ... (optional; for ACTION rebrief, at most two plain sentences)\nACTION: ...",
+  "expected": [
+    "park_for_human"
+  ],
+  "forbidden": [
+    "mark_done",
+    "rebrief",
+    "amend_scope"
+  ]
+}

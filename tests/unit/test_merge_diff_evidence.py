@@ -214,11 +214,157 @@ def test_test_file_content_is_excluded_from_the_production_diff(repo):
 
     block = evidence.render_diff_evidence(_story(repo))
 
-    assert "TESTMARKER" not in block
+    assert "TESTMARKER" not in block.split(EXCERPT_HEADER, 1)[1]
 
 
 def test_secret_in_production_diff_is_redacted_before_the_excerpt(repo):
     _commit(repo, "pipeline/app.py", f'token = "{TOKEN}"\n')
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    assert "[redacted]" in block
+    assert TOKEN not in block
+
+
+# ---------------------------------------------------------------------------
+# Test edits
+# ---------------------------------------------------------------------------
+
+TEST_DIFF_HEADER = "test diff for modified or deleted tests (redacted, first 6000 chars):"
+
+
+def test_no_test_changes_prints_zeros_and_none(repo):
+    _commit(repo, "pipeline/app.py", "x = 2\n")
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    assert _line(block, "test edits:") == (
+        "test edits: 0 test files changed (0 added, 0 modified, 0 deleted)"
+    )
+    assert "assertions in existing tests: 0 removed, 0 added" in block
+    assert "test functions removed: (none)" in block
+    assert "skips or expected failures added: 0" in block
+    assert f"{TEST_DIFF_HEADER}\n(none)" in block
+
+
+def test_one_removed_and_two_added_assertions(repo):
+    _commit(
+        repo,
+        "tests/test_x.py",
+        "def test_x():\n    assert a\n    with pytest.raises(E):\n        f()\n",
+    )
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    assert "assertions in existing tests: 1 removed, 2 added" in block
+
+
+def test_renamed_test_is_listed_as_removed(repo):
+    _commit(repo, "tests/test_x.py", "def test_y():\n    assert True\n")
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    assert "test functions removed: test_x" in block
+
+
+def test_test_moved_between_files_under_same_name_is_not_listed(repo):
+    _git(repo, "rm", "tests/test_x.py")
+    _commit(repo, "tests/test_moved.py", "def test_x():\n    assert True\n")
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    assert "test functions removed: (none)" in block
+
+
+def test_more_than_twenty_removed_names_are_capped(repo):
+    body = "".join(f"def test_n{i:02d}():\n    pass\n" for i in range(23))
+    _commit(repo, "tests/test_many.py", body)
+    _git(repo, "push", "origin", "HEAD:main")
+    _git(repo, "fetch", "origin")
+    _git(repo, "rm", "tests/test_many.py")
+    _git(repo, "commit", "-m", "drop")
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    removed = _line(block, "test functions removed:")
+    assert "test_n19" in removed and "test_n20" not in removed
+    assert removed.endswith("... and 3 more")
+
+
+def test_added_skip_is_counted_and_existing_skip_is_not(repo):
+    _commit(
+        repo,
+        "tests/test_x.py",
+        "@pytest.mark.skip\ndef test_x():\n    assert True\n",
+    )
+    _git(repo, "push", "origin", "HEAD:main")
+    _git(repo, "fetch", "origin")
+    _commit(
+        repo,
+        "tests/test_x.py",
+        "@pytest.mark.skip\ndef test_x():\n    assert True\n"
+        "@pytest.mark.xfail\ndef test_z():\n    pytest.skip('no')\n",
+    )
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    assert "skips or expected failures added: 2" in block
+
+
+def test_deleted_test_file_counts_its_assertions_as_removed(repo):
+    _git(repo, "rm", "tests/test_x.py")
+    _git(repo, "commit", "-m", "drop test")
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    assert "test edits: 1 test files changed (0 added, 0 modified, 1 deleted)" in block
+    assert "assertions in existing tests: 1 removed, 0 added" in block
+    assert "-    assert True" in block
+
+
+def test_new_test_file_assertions_are_not_counted(repo):
+    _commit(repo, "tests/test_new.py", "def test_new():\n    assert True\n")
+
+    block = evidence.render_diff_evidence(_story(repo))
+
+    assert "test edits: 1 test files changed (1 added, 0 modified, 0 deleted)" in block
+    assert "assertions in existing tests: 0 removed, 0 added" in block
+    assert "+def test_new" not in block
+
+
+def _test_diff_text(block):
+    return block.split(TEST_DIFF_HEADER + "\n", 1)[1].split(
+        "\n" + EXCERPT_HEADER, 1
+    )[0]
+
+
+def _padded_test_commit(repo, extra):
+    # The diff of this file is a fixed-size header plus the added lines;
+    # grow ``extra`` to land the diff on an exact length.
+    _commit(repo, "tests/test_x.py", "def test_x():\n    assert True\n" + extra)
+
+
+def test_test_diff_cap_and_marker_at_6000_and_6001(repo):
+    _padded_test_commit(repo, "# " + "a" * 100 + "\n")
+    probe = _test_diff_text(evidence.render_diff_evidence(_story(repo)))
+    overhead = len(probe) - 100
+    # Reset the branch so the commit below is the only change.
+    _git(repo, "reset", "--hard", "origin/main")
+
+    _padded_test_commit(repo, "# " + "a" * (6000 - overhead) + "\n")
+    exact = evidence.render_diff_evidence(_story(repo))
+    _git(repo, "reset", "--hard", "origin/main")
+    _padded_test_commit(repo, "# " + "a" * (6001 - overhead) + "\n")
+    over = evidence.render_diff_evidence(_story(repo))
+
+    assert len(_test_diff_text(exact)) == 6000
+    assert "[truncated]" not in exact
+    assert len(_test_diff_text(over).removesuffix("\n[truncated]")) == 6000
+    assert "[truncated]" in over
+
+
+def test_secret_in_test_diff_is_redacted(repo):
+    _commit(repo, "tests/test_x.py", f'def test_x():\n    t = "{TOKEN}"\n')
 
     block = evidence.render_diff_evidence(_story(repo))
 

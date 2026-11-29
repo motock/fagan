@@ -298,7 +298,7 @@ def test_table_has_tier_column_after_eligible(
 
     lines = capsys.readouterr().out.splitlines()
     header = next(line for line in lines if line.startswith("plan"))
-    assert header.rstrip().endswith("eligible  tier")
+    assert header.rstrip().endswith("eligible  tier  latest")
 
 
 def test_shipped_matrix_loads_with_no_violations() -> None:

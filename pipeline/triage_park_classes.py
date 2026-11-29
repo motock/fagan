@@ -51,6 +51,7 @@ ALLOWED_ACTIONS: dict[str, frozenset[str]] = {
     "env_tool_missing": frozenset({"repo_issue", "park_for_human"}),
     "agent_failed_after_push": frozenset({"resume_review", "park_for_human"}),
     "own_lint_failure": frozenset({"rebrief", "park_for_human"}),
+    "own_test_failure": frozenset({"rebrief", "escalate_model", "park_for_human"}),
     "unknown": EXISTING_ACTIONS,
 }
 
@@ -63,6 +64,7 @@ _ATTR_RE = re.compile(r"AttributeError[^\n]*? has no attribute '(\w+)'")
 _IMPORT_RE = re.compile(r"ImportError[^\n]*?cannot import name '(\w+)'")
 _DIFF_HEADER_RE = re.compile(r"diff --git a/\S+ b/(\S+)")
 _FAILED_RE = re.compile(r"^\s*FAILED\s+(\S+)", re.MULTILINE)
+_OWN_TEST_MAX_IDS = 10
 _NO_COMMIT_RE = re.compile(r"no new commit after (\d+) rework redispatches")
 _TRANSIENT_MARKERS = ("branch head unavailable", "plan lock contended", "unchanged_since_last_review")
 _HIGH_RISK_MARKER = "high risk held for human review"
@@ -147,12 +149,27 @@ def _classify(view: dict) -> ParkClass:
         return _review_inconclusive_park(reason)
     if _HIGH_RISK_MARKER in reason:
         return ParkClass("high_risk_hold", {})
+    own_test = _own_test_facts(view)
+    if own_test is not None:
+        return ParkClass("own_test_failure", own_test)
     if _failed_after_push(view):
         return ParkClass("agent_failed_after_push", {})
     own_lint = _own_lint_facts(view)
     if own_lint is not None:
         return ParkClass("own_lint_failure", own_lint)
     return ParkClass("unknown", {})
+
+
+def _own_test_facts(view: dict) -> dict | None:
+    """A failed test run that names one to ``_OWN_TEST_MAX_IDS`` failing test ids."""
+    test = view.get("last_test_check")
+    returncode = test.get("returncode") if isinstance(test, dict) else None
+    if isinstance(returncode, bool) or not isinstance(returncode, int) or returncode == 0:
+        return None
+    ids = _failed_ids(_text(view, "test_output"))
+    if not 1 <= len(ids) <= _OWN_TEST_MAX_IDS:
+        return None
+    return {"failing_ids": ids, "count": len(ids)}
 
 
 def _own_lint_facts(view: dict) -> dict | None:

@@ -207,8 +207,8 @@ def _rebuild_prompt(record: dict[str, Any], inputs: _Inputs) -> tuple[str | None
     return inputs.policy + context + evidence, None
 
 
-def _ask(prompt: str, *, merge: bool, plan: str, story_key: Any) -> str:
-    """Return one run's outcome: the action or merge ruling, or an error/unparseable label."""
+def _ask_with_rationale(prompt: str, *, merge: bool, plan: str, story_key: Any) -> tuple[str, str]:
+    """Return one run's outcome and the rationale line the live parser reads ("" when none)."""
     try:
         raw = overlord._invoke_overlord(prompt)
     except Exception as exc:  # noqa: BLE001 - one failed call is one error run, not a crash
@@ -218,11 +218,17 @@ def _ask(prompt: str, *, merge: bool, plan: str, story_key: Any) -> str:
             plan,
             type(exc).__name__,
         )
-        return _ERROR
+        return _ERROR, ""
     if merge:
         parsed = _parse_merge_ruling(raw or "")
-        return _UNPARSEABLE if parsed is None else parsed["ruling"]
-    return _parse_ruling(raw or "")["action"]
+        return (_UNPARSEABLE, "") if parsed is None else (parsed["ruling"], parsed["rationale"])
+    ruling = _parse_ruling(raw or "")
+    return ruling["action"], ruling["rationale"]
+
+
+def _ask(prompt: str, *, merge: bool, plan: str, story_key: Any) -> str:
+    """Return one run's outcome: the action or merge ruling, or an error/unparseable label."""
+    return _ask_with_rationale(prompt, merge=merge, plan=plan, story_key=story_key)[0]
 
 
 def _decision(outcome: str, *, merge: bool, park_class: str) -> str:

@@ -22,6 +22,8 @@ import sys
 from pathlib import Path
 from typing import Any, cast
 
+from app import role_registry
+
 from .context_sources import scan_for_secrets
 from .overlord_replay import (
     _ADJUDICATION_QUESTION,
@@ -29,7 +31,7 @@ from .overlord_replay import (
     _TRIAGE_QUESTION,
     DEFAULT_RUNS,
     MAX_RUNS,
-    _ask,
+    _ask_with_rationale,
     _InputError,
     _Inputs,
     _int_between,
@@ -37,6 +39,8 @@ from .overlord_replay import (
     _read_policy,
     _rebuild_prompt,
 )
+from .persona import _persona_default_model
+from .story_evidence import redact
 from .triage_outcomes import HIGH_RISK_MERGE_CLASS
 from .triage_park_classes import ALLOWED_ACTIONS, EXISTING_ACTIONS, NEW_ACTIONS
 
@@ -51,6 +55,7 @@ _MERGE_ANSWERS = frozenset({"proceed", "park"})
 _TRIAGE_PREFIX = "\nTRIAGE QUESTION:"
 _TRIAGE_MARKERS = ("OBSERVED PARK CLASS:", "ACTION:")
 _MERGE_PREFIX = "MERGE ADJUDICATION:"
+_RATIONALE_LIMIT = 500
 
 
 def _read(name: str, path: Path) -> Any:
@@ -158,26 +163,55 @@ def run_scenarios(
         }
         # cast: the record carries an untruncated input, so a prompt is rebuilt.
         prompt, _ = _rebuild_prompt(record, inputs)
-        answers = [
-            _ask(cast(str, prompt), merge=merge, plan="scenarios", story_key=scenario["id"]) for _ in range(runs)
+        asked = [
+            _ask_with_rationale(cast(str, prompt), merge=merge, plan="scenarios", story_key=scenario["id"])
+            for _ in range(runs)
         ]
+        answers = [answer for answer, _ in asked]
+        rationales = [redact(rationale)[:_RATIONALE_LIMIT] for _, rationale in asked]
         passed = all(
             answer in scenario["expected"] and answer not in scenario["forbidden"] for answer in answers
         )
-        results.append({"id": scenario["id"], "kind": scenario["kind"], "answers": answers, "passed": passed})
+        results.append(
+            {
+                "id": scenario["id"],
+                "kind": scenario["kind"],
+                "answers": answers,
+                "rationales": rationales,
+                "passed": passed,
+            }
+        )
     return results
 
 
-def _print_table(results: list[dict[str, Any]]) -> None:
+def _resolve_overlord() -> tuple[str, str, str]:
+    """The (provider, model, registry path) the live overlord call resolves in this process."""
+    resolution = role_registry.resolve_role(
+        "overlord", model_fallback=lambda: _persona_default_model("overlord") or "opus"
+    )
+    return resolution.provider, resolution.model, str(role_registry._registry_path())
+
+
+def _print_table(
+    results: list[dict[str, Any]], scenarios: list[dict[str, Any]], *, show_rationale: bool = False
+) -> None:
+    by_id = {scenario["id"]: scenario for scenario in scenarios}
     print(f"{'id':<40}{'kind':<8}{'answers':<36}result")
     for row in results:
         answers = ", ".join(row["answers"]) or "-"
         verdict = "PASS" if row["passed"] else "FAIL"
         print(f"{row['id']:<40}{row['kind']:<8}{answers:<36}{verdict}")
+        if not show_rationale:
+            continue
+        case = by_id[row["id"]]
+        for answer, rationale in zip(row["answers"], row["rationales"], strict=True):
+            if answer in case["expected"] and answer not in case["forbidden"]:
+                continue
+            print(f"    {answer}: {rationale or '-'}")
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point. Read-only. Returns 0 when every scenario passes, 1 otherwise."""
+    """CLI entry point. Read-only. Returns 0 when every scenario passes, 1 otherwise, 2 on an --expect-model mismatch."""
     parser = argparse.ArgumentParser(
         prog="python -m pipeline.overlord_scenarios",
         description=(
@@ -200,6 +234,18 @@ def main(argv: list[str] | None = None) -> int:
         help=f"overlord calls per scenario, 1 to {MAX_RUNS} (default: %(default)s)",
     )
     parser.add_argument("--json", action="store_true", help="print JSON instead of a table")
+    parser.add_argument(
+        "--json-rows", action="store_true",
+        help="print JSON as the bare list of result rows (the pre-object format)",
+    )
+    parser.add_argument(
+        "--show-rationale", action="store_true",
+        help="in the table, print each failing run's rationale under its row",
+    )
+    parser.add_argument(
+        "--expect-model", metavar="PROVIDER/MODEL",
+        help="exit 2 without calling the model when the overlord resolves to another pair",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -216,11 +262,25 @@ def main(argv: list[str] | None = None) -> int:
     except _InputError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    provider, model, registry_path = _resolve_overlord()
+    if args.expect_model is not None and args.expect_model != f"{provider}/{model}":
+        print(
+            f"error: expected {args.expect_model} but the overlord resolves to "
+            f"{provider}/{model} (registry: {registry_path})"
+        )
+        return 2
     results = run_scenarios(scenarios, policy=policy, context=context, runs=args.runs)
-    if args.json:
+    if args.json_rows:
         print(json.dumps(results, indent=2, sort_keys=True))
+    elif args.json:
+        document = {
+            "provider": provider, "model": model, "registry_path": registry_path,
+            "runs": args.runs, "results": results,
+        }
+        print(json.dumps(document, indent=2, sort_keys=True))
     else:
-        _print_table(results)
+        print(f"overlord: {provider}/{model} (registry: {registry_path})")
+        _print_table(results, scenarios, show_rationale=args.show_rationale)
     return 0 if all(row["passed"] for row in results) else 1
 
 

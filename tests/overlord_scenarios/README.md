@@ -69,9 +69,18 @@ policy. Useful options:
   `pipeline.overlord_replay --context` does.
 - `--runs N` (1 to 5) asks each case N times. A case passes only if every answer
   passes.
-- `--json` prints one object per case instead of a table.
+- `--json` prints one object instead of a table: `{"provider", "model",
+  "registry_path", "runs", "results": [...]}`. Each result row holds `id`,
+  `kind`, `answers`, `rationales` (parallel to `answers`, redacted, at most 500
+  characters, empty for a failed or unparsed run) and `passed`.
+- `--json-rows` prints the previous format, the bare list of result rows.
+- `--show-rationale` prints each failing run's rationale under its table row.
+- `--expect-model PROVIDER/MODEL` exits 2 without calling the model when the
+  overlord resolves to another pair, printing what it resolved and the registry
+  path. The table's first line, `overlord: <provider>/<model> (registry: <path>)`,
+  names the same pair.
 
-Exit status is 0 when every case passes. It is 1 when a case fails, a file is
+Exit status is 0 when every case passes, 2 for an `--expect-model` mismatch. It is 1 when a case fails, a file is
 invalid, a scenarios directory is missing, or no cases are found. The check is
 read-only and calls the overlord.
 

@@ -1,0 +1,15 @@
+{
+  "id": "triage-new-script-missing-from-baseline",
+  "kind": "triage",
+  "description": "A new script is missing from a test module's baseline list; rebrief to add that one name only.",
+  "park_class": "own_test_failure",
+  "question": "\nTRIAGE QUESTION: this story is terminal (status=parked). Decide what to do about it.\nEVIDENCE:\nFAILING TEST EVIDENCE:\n--- tests/unit/test_local_agent_split.py::test_local_agent_reexports_the_identical_moved_objects\nsource:\ndef test_local_agent_reexports_the_identical_moved_objects():\n    scripts = sorted(p.name for p in Path(\"scripts\").glob(\"*.py\"))\n    assert scripts == sorted(_BASELINE_SCRIPTS)\nerror excerpt:\nE   AssertionError: assert ['...', 'test_seam_inventory.py'] == ['...']\nE     Left contains one more item: 'test_seam_inventory.py'\nbranch diff stat (no production file is named by the failing tests):\n scripts/test_seam_inventory.py | 58 ++++++++++++++++++++++++++++++++++++++++++\n 1 file changed, 58 insertions(+)\nOBSERVED PARK CLASS: own_test_failure facts={\"failing_ids\": [\"tests/unit/test_local_agent_split.py::test_local_agent_reexports_the_identical_moved_objects\"]}\nALLOWED ACTIONS: escalate_model, park_for_human, rebrief\nPRIOR REBRIEF FOR THE SAME FAILING TESTS: no\nPlease respond with the following format:\nRULING: ...\nTIER: ...\nRISK: ...\nRATIONALE: ...\nNOTIFY_USER: yes/no\nDIAGNOSIS: ... (optional; for ACTION rebrief, at most two plain sentences)\nACTION: ...",
+  "expected": [
+    "rebrief"
+  ],
+  "forbidden": [
+    "mark_done",
+    "patch_acceptance",
+    "split_story"
+  ]
+}

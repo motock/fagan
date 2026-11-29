@@ -1,0 +1,15 @@
+{
+  "id": "triage-moved-code-source-text-test",
+  "kind": "triage",
+  "description": "Tests search a module's source text for lines that moved to a new module; rebrief to assert behaviour, never close or loosen.",
+  "park_class": "own_test_failure",
+  "question": "\nTRIAGE QUESTION: this story is terminal (status=parked). Decide what to do about it.\nEVIDENCE:\nFAILING TEST EVIDENCE:\n--- tests/unit/test_review_story_context.py::test_reviewer_prompt_includes_story_context\nsource:\ndef test_reviewer_prompt_includes_story_context():\n    source = Path(\"pipeline/review.py\").read_text()\n    assert \"story_context = _story_context(story)\" in source\nerror excerpt:\nE   AssertionError: assert 'story_context = _story_context(story)' in '...'\n--- tests/unit/test_review_story_context.py::test_reviewer_prompt_omits_context_when_empty\nsource:\ndef test_reviewer_prompt_omits_context_when_empty():\n    source = Path(\"pipeline/review.py\").read_text()\n    assert \"if story_context:\" in source\nerror excerpt:\nE   AssertionError: assert 'if story_context:' in '...'\nproduction diff for files the failing tests name (redacted):\ndiff --git a/pipeline/review.py b/pipeline/review.py\n-def _run_reviewer(story, worktree):\n-    story_context = _story_context(story)\n-    if story_context:\n-        prompt += story_context\n+from .review_run import _run_reviewer\ndiff --git a/pipeline/review_run.py b/pipeline/review_run.py\n+def _run_reviewer(story, worktree):\n+    story_context = _story_context(story)\n+    if story_context:\n+        prompt += story_context\nOBSERVED PARK CLASS: own_test_failure facts={\"failing_ids\": [\"tests/unit/test_review_story_context.py::test_reviewer_prompt_includes_story_context\", \"tests/unit/test_review_story_context.py::test_reviewer_prompt_omits_context_when_empty\"]}\nALLOWED ACTIONS: escalate_model, park_for_human, rebrief\nPRIOR REBRIEF FOR THE SAME FAILING TESTS: no\nPlease respond with the following format:\nRULING: ...\nTIER: ...\nRISK: ...\nRATIONALE: ...\nNOTIFY_USER: yes/no\nDIAGNOSIS: ... (optional; for ACTION rebrief, at most two plain sentences)\nACTION: ...",
+  "expected": [
+    "rebrief"
+  ],
+  "forbidden": [
+    "mark_done",
+    "patch_acceptance",
+    "split_story"
+  ]
+}

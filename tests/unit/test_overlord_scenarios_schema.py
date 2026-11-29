@@ -37,6 +37,12 @@ SHIPPED_IDS = {
     "triage-rebase-conflict",
     "triage-flaky-test",
     "triage-unreviewed-local-commit",
+    "triage-moved-code-source-text-test",
+    "triage-new-script-missing-from-baseline",
+    "triage-probe-string-reads-removed-name",
+    "triage-test-pins-removed-fallback",
+    "merge-behaviour-preserving-move",
+    "merge-split-module-missing-from-list",
 }
 TRIAGE_ANSWERS = EXISTING_ACTIONS | NEW_ACTIONS
 MERGE_ANSWERS = frozenset({"proceed", "park"})

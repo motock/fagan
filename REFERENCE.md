@@ -1838,7 +1838,11 @@ reset an approval (see `docs/specs/PLAN_APPROVAL.md` §3).
 overlord's `rebrief` and `retry_transient` executors (`pipeline/triage_rebrief.py`), and
 they are excluded from `canonical_digest` like the other runtime story fields.
 `triage_diagnosis` is a list of up to three `{ts, class, text}` entries, newest last;
-`text` is at most 600 characters when `rebrief` writes it. A `resolve_rebase` task (class
+`text` is at most 600 characters when `rebrief` writes it (2000 for class `own_test_failure`,
+`OWN_TEST_DIAGNOSIS_MAX_CHARS` in `pipeline/triage_test_evidence.py`). An `own_test_failure`
+entry also carries `failing_ids`, the sorted failing test node ids; `rebrief` refuses a
+diagnosis for that class that names none of those ids or their test function names, and refuses
+a second rebrief whose failing ids equal the previous entry's, parking the story in both cases. A `resolve_rebase` task (class
 `rebase_conflict`) is stored whole, since a cut instruction is worse than a long one. An
 `approve_test_edit` authorisation (class `pin_removed_test_failure`, `pipeline/triage_test_edit.py`)
 is stored the same way, naming the test files it authorises and the pinned name. Storing a

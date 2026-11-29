@@ -29,6 +29,12 @@ from .module_ref import _ModuleRef
 from .persistence import _notify_user
 from .triage_lint_evidence import with_lint_evidence
 from .triage_park_classes import check_ruling_allowed, classify_park
+from .triage_test_evidence import (
+    OWN_TEST_CLASS,
+    OWN_TEST_DIAGNOSIS_MAX_CHARS,
+    diagnosis_cap,
+    diagnosis_names_test,
+)
 from .unpark import clear_story_fields
 
 _park = _ModuleRef("pipeline.triage", "_park")
@@ -252,7 +258,8 @@ def _clean_diagnosis(value) -> str | None:
 def execute_rebrief(plan_name, story_key, story, ruling, manifest) -> str:
     """Store the overlord's diagnosis and send the story back to ``todo``.
 
-    The diagnosis is whitespace-collapsed and cut at ``DIAGNOSIS_MAX_CHARS``.
+    The diagnosis is whitespace-collapsed and cut at ``DIAGNOSIS_MAX_CHARS``
+    (``OWN_TEST_DIAGNOSIS_MAX_CHARS`` for an ``own_test_failure``).
     The history keeps the last ``DIAGNOSIS_HISTORY`` entries. Only the counters
     in ``REBRIEF_RESET_FIELDS`` are cleared.
     """
@@ -268,16 +275,32 @@ def execute_rebrief(plan_name, story_key, story, ruling, manifest) -> str:
             plan_name, story_key, story,
             "rebrief refused: no usable DIAGNOSIS line; parked for a human",
         )
-    truncated = len(text) > DIAGNOSIS_MAX_CHARS
-    text = text[:DIAGNOSIS_MAX_CHARS]
     prior = story.get("triage_diagnosis")
     history = list(prior) if isinstance(prior, list) else []
-    history.append({"ts": datetime.now(UTC).isoformat(), "class": park.name, "text": text})
+    entry: dict = {"ts": datetime.now(UTC).isoformat(), "class": park.name}
+    if park.name == OWN_TEST_CLASS:
+        ids = sorted(park.facts.get("failing_ids") or [])
+        if not diagnosis_names_test(text, ids):
+            return _park(
+                plan_name, story_key, story,
+                "rebrief refused: diagnosis does not name a failing test; parked for a human",
+            )
+        last = history[-1] if history and isinstance(history[-1], dict) else {}
+        if last.get("failing_ids") == ids:
+            return _park(
+                plan_name, story_key, story,
+                "rebrief refused: same failing tests as the previous rebrief; parked for a human",
+            )
+        entry["failing_ids"] = ids
+    cap = diagnosis_cap(park.name, DIAGNOSIS_MAX_CHARS)
+    truncated = len(text) > cap
+    text = text[:cap]
+    history.append({**entry, "text": text})
     story["triage_diagnosis"] = history[-DIAGNOSIS_HISTORY:]
     for field in REBRIEF_RESET_FIELDS:
         story.pop(field, None)
     story["status"] = "todo"
-    note = " (diagnosis truncated to 600 characters)" if truncated else ""
+    note = f" (diagnosis truncated to {cap} characters)" if truncated else ""
     _notify_user(
         plan_name,
         f"{story_key} rebriefed by overlord{note}: {text}",
@@ -307,6 +330,7 @@ def diagnosis_block(story: dict) -> str:
 __all__ = [
     "DIAGNOSIS_HISTORY",
     "DIAGNOSIS_MAX_CHARS",
+    "OWN_TEST_DIAGNOSIS_MAX_CHARS",
     "REBRIEF_RESET_FIELDS",
     "RETRY_TRANSIENT_CAP",
     "clear_park_for_unpark",

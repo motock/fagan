@@ -37,6 +37,7 @@ from .escalation import (_escalate_to_claude as _orig_escalate_to_claude, _escal
 from .repo_health import format_findings, classify_repo_health
 from .triage_park_classes import ALLOWED_ACTIONS, NEW_ACTIONS, check_ruling_allowed, classify_park, with_lint_evidence
 from .triage_digest import sweep_digest
+from .triage_test_evidence import OWN_TEST_FAILURE_GUIDANCE, test_failure_evidence
 from .test_scope_run import is_scoped
 from .triage_executors import EXECUTORS
 from .triage_rebrief import parse_diagnosis
@@ -867,7 +868,31 @@ def collect_triage_evidence(worktree: str, story: dict, findings: list | None = 
         result = (fixed_text + "\n" + failure_evidence)[:limit]
     else:
         result = fixed_text[:limit]
-    return result
+    return result + _own_test_failure_section(worktree, story)
+
+
+def _own_test_failure_section(worktree: str, story: dict) -> str:
+    """The failing-test evidence block for an ``own_test_failure`` park, appended after the cap.
+
+    Fail-open: any error yields no section.
+    """
+    try:
+        check = story.get("last_test_check")
+        output = check.get("stdout_tail") if isinstance(check, dict) else None
+        park = classify_park(story, with_lint_evidence(story, {"test_output": output}))
+        if park.name != "own_test_failure" or not worktree:
+            return ""
+        base = _resolve_base_branch(Path(worktree), "master") or "origin/HEAD"
+        block = test_failure_evidence({**story, "worktree": worktree}, park.facts["failing_ids"], output or "", base=base)
+        history = story.get("triage_diagnosis")
+        ids = sorted(park.facts["failing_ids"])
+        repeat = any(isinstance(h, dict) and h.get("failing_ids") == ids for h in history) if isinstance(history, list) else False
+        if not block:
+            return ""
+        return "\n" + block + f"\nPRIOR REBRIEF FOR THE SAME FAILING TESTS: {'yes' if repeat else 'no'}"
+    except Exception as exc:  # noqa: BLE001 - evidence section is best-effort
+        logging.getLogger("pipeline").warning("triage test failure evidence failed: %s", type(exc).__name__)
+        return ""
 
 # ---------------------------------------------------------------------------
 # Rule on story – the core triage decision logic
@@ -894,6 +919,8 @@ def rule_on_story(plan_name: str, story_key: str, story: dict, evidence: str) ->
         policy, (ctx_block, ctx_digests) = _load_policy(), overlord_context(plan_name, story_key, "triage")
         # Build prompt
         prompt = f"{policy}{ctx_block}\nTRIAGE QUESTION: this story is terminal (status={story.get('status', '?')}). Decide what to do about it.\nEVIDENCE:\n{evidence}\n{park_lines}Please respond with the following format:\nRULING: ...\nTIER: ...\nRISK: ...\nRATIONALE: ...\nNOTIFY_USER: yes/no\nDIAGNOSIS: ... (optional; for ACTION rebrief, at most two plain sentences)\nACTION: ..."
+        if park.name == "own_test_failure":
+            prompt += OWN_TEST_FAILURE_GUIDANCE
         stage = "overlord"
         # Call overlord
         raw = _invoke_overlord(prompt, plan_role_config=_plan_role_config(plan_name))

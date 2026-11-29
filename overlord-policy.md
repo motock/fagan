@@ -352,9 +352,16 @@ SPLIT: <child A> || <child B>
 DIAGNOSIS: <one plain-text line, at most two sentences>
 ```
 `DIAGNOSIS:` is optional. `rebrief` uses it (see retry_transient and rebrief above). The executor
-joins a multi-line value into one paragraph and cuts it at 600 characters, and the notification
-says when a cut happened. The two-sentence limit is the instruction to the overlord; the executor
-enforces only the 600-character cap.
+joins a multi-line value into one paragraph and cuts it at 600 characters (2000 for class
+`own_test_failure`), and the notification says when a cut happened ("diagnosis truncated to N
+characters"). The two-sentence limit is the instruction to the overlord; the executor enforces the
+character cap and, for `own_test_failure`, two refusals that park the story: a diagnosis that names
+none of the failing test ids or test function names, and a second rebrief for the same set of
+failing ids as the previous one. For `own_test_failure` the diagnosis must name the failing test,
+state the cause and the required change (including why any existing-test change is legitimate),
+and never tell the agent to skip, delete or loosen a test; rule `escalate_model` when the agent was
+already rebriefed for the same failing tests, and `park_for_human` when the evidence does not show
+the cause.
 
 ACTION is only meaningful for a failure-triage question and may be omitted for an ordinary blocked‑decision ruling, where it defaults to park_for_human. The park-class actions are also valid ACTION values: `resolve_rebase`, `retry_transient`, `rebrief`, `approve_test_edit` and `resume_review`, each shadow-only unless `PIPELINE_TRIAGE_MODE=execute`. An ACTION not listed under the observed park class (see Park classes) is replaced with park_for_human.
 

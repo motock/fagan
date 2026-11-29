@@ -36,6 +36,7 @@ PROTECTED = [
     "pipeline/merge_module_lists.py",
     "pipeline/security_audit.py",
     "pipeline/ci_red_after_approval.py",
+    "pipeline/triage_test_evidence.py",
 ]
 
 

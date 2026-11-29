@@ -184,6 +184,7 @@ never from `parked_reason` text alone.
 | `ci_red_after_rework` | CI red after rework (`ci_rework` set, or PR checks failed) | `rebrief` \| `escalate_model` \| `park_for_human` |
 | `transient_bookkeeping` | `branch head unavailable`, `plan lock contended`, `unchanged_since_last_review` | `retry_transient` \| `park_for_human` |
 | `high_risk_hold` | `high risk held for human review` | `park_for_human` only |
+| `ci_not_started` | `parked_reason` starts `CI did not start:` (the forge reported the checks failed, but no job ran) | `park_for_human` only |
 | `brief_conflicts_existing_test` | `parked_reason` starts `plan conflict: pre-existing tests` and names the tests that contradict the brief | `amend_scope` \| `approve_test_edit` \| `rebrief` \| `park_for_human` |
 | `env_tool_missing` | the test run died on `FileNotFoundError ... No such file or directory: '<tool>'` for a bare tool binary | `repo_issue` \| `park_for_human` |
 | `agent_failed_after_push` | a failed story whose branch head (`last_commit`) has no review verdict | `resume_review` \| `park_for_human` |

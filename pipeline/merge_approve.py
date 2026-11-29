@@ -213,6 +213,8 @@ def _ci_gate(
     _home.bound_records.put_manifest(_store, ctx.plan_name, ctx.manifest)
     if ci["state"] in ("fail", "cancelled"):
         return settings, _gate_refusal(ctx, f"CI failing: {ci['error']}")
+    if ci["state"] == "not_started":
+        return settings, _gate_refusal(ctx, f"CI did not start: {ci['error']}")
     if ci["state"] == "pending":
         return settings, _gate_refusal(ctx, f"CI still pending: {ci['error']}")
     if ci["state"] == "unreadable":

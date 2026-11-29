@@ -13,6 +13,7 @@ from typing import Any
 
 from . import advance_merge as _home
 from .ci import SettingsContext
+from .ci_red_after_approval import CI_NOT_STARTED_PREFIX
 from .module_ref import _ModuleRef
 
 _ci_pending_expired = _ModuleRef("pipeline.advance", "_ci_pending_expired")
@@ -130,6 +131,10 @@ def _poll_ci(
         ci_definitive_fail = True
     elif ci["state"] == "cancelled":
         gate_error = f"ci fail: {ci['error']}"
+    elif ci["state"] == "not_started":
+        # The jobs never ran (e.g. blocked billing): not a test failure, so
+        # never definitive and never rework; the gate-failure phase parks it.
+        gate_error = f"{CI_NOT_STARTED_PREFIX}: {ci['error']}"
     elif ci["state"] == "unreadable":
         # Status could not be read although workflows exist: park via
         # the ordinary gate_error/merge_attempts path, never merge blind.

@@ -39,8 +39,12 @@ PENDING = "pending"
 CANCELLED = "cancelled"
 UNREADABLE = "unreadable"
 NONE = "none"
+# A check the forge reports as failed whose job never started (no runner, no
+# steps), e.g. blocked billing. Never a pass and not a test failure.
+NOT_STARTED = "not_started"
+NOT_STARTED_REASON = "job did not start"
 
-CI_STATES = frozenset({PASS, FAIL, PENDING, CANCELLED, UNREADABLE, NONE})
+CI_STATES = frozenset({PASS, FAIL, PENDING, CANCELLED, UNREADABLE, NONE, NOT_STARTED})
 
 
 class CIStatusUnreadable(Exception):
@@ -65,6 +69,7 @@ class CISnapshot(dict):
 
     detail: str = ""
     excerpt: str | None = None
+    not_started_reason: str = ""
 
     def __init__(self, mapping=None, *, detail: str = "", excerpt=None):
         super().__init__(mapping or {})
@@ -303,6 +308,8 @@ __all__ = [
     "CI_STATES",
     "FAIL",
     "NONE",
+    "NOT_STARTED",
+    "NOT_STARTED_REASON",
     "PASS",
     "PENDING",
     "UNREADABLE",

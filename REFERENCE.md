@@ -316,7 +316,7 @@ caller bound to another namespace sees its ingested manifests and no drafts.
   `agent_instructions_truncated: true` when cut. No log, worktree or pid is returned.
 - `get_story_ci(plan_name, story_key)` — the CI result of the story's pull request:
   `available`, `pr_url`, the aggregate `state` (`pass`, `fail`, `pending`,
-  `cancelled`, `unreadable` or `none`), and `checks` as `{name, state}` sorted by
+  `cancelled`, `not_started`, `unreadable` or `none`), and `checks` as `{name, state}` sorted by
   name (at most 100, `truncated: true` when cut). `failure_excerpt` is the masked
   failing-log excerpt, cut to 4,000 characters, and is returned only when the state
   is `fail`. The branch is always `agent/<story_key>` in the plan's own repository;
@@ -324,6 +324,13 @@ caller bound to another namespace sees its ingested manifests and no drafts.
   `merge_ci_gate` is off. A story with no pull request is `{"available": false,
   "reason": "no_pull_request"}`; CI that cannot be read is `{"available": false,
   "reason": "ci_unreadable", "correlation_id"}`.
+  `not_started` means every failing check's job never started (no steps and an
+  empty runner name, as when Actions billing is blocked). It is never a pass: the
+  merge gate does not merge, nothing goes to CI rework, and the story is parked once
+  with `parked_reason` `CI did not start: <reason>` (the check run's first annotation,
+  redacted and cut to 200 characters, else `job did not start`; park class
+  `ci_not_started`, `park_for_human` only). A later poll that reads pending, pass or a
+  real failure takes over exactly as for `CI failed after approval`.
 - `list_repositories()` — the repositories the bound namespace may work with,
   as sorted `host/owner/name` items, each `{"repo", "level", "state"}`. It takes
   no namespace argument. Without `PIPELINE_REPO_LISTING_PLUGIN` the items are
@@ -3210,7 +3217,7 @@ an unconfigured deployment would 404 on every scheduled tick, burn the
 | `PIPELINE_AUTONOMY` | `gated` | `dry-run` \| `gated` \| `full` |
 | `PIPELINE_AUTO_MERGE` | `1` | Set to `0` to park every reviewed PR for a human merge; dispatch and review continue |
 | `PIPELINE_MERGE_SHADOW_RULING` | `1` | Under `gated` autonomy the overlord rules on each high-risk merge for comparison only (`mode: shadow` in the decisions log); the merge stays held for a human whatever the ruling. `0`, `false`, `no` or `off` (any case) turns it off. No effect under `full` or `dry-run` |
-| `PIPELINE_TRIAGE_MODE` | `shadow` | `shadow` \| `execute`. Unset, empty or unrecognised means `shadow`. In `shadow`, the five park-class actions (`resolve_rebase`, `retry_transient`, `rebrief`, `approve_test_edit`, `resume_review`) are recorded in the decisions log with `mode: shadow` and notified, and the story is left untouched whatever `PIPELINE_AUTONOMY` is. `execute` runs their executors; a stub without one parks the story for a human. The seven existing actions are unaffected. Park classes (`pipeline/triage_park_classes.py`, table in `overlord-policy.md`): `rebase_conflict`, `scope_gate`, `guard_demands_path`, `pin_removed_test_failure`, `no_commit_after_rework`, `ci_red_after_rework`, `transient_bookkeeping`, `review_inconclusive`, `high_risk_hold`, `brief_conflicts_existing_test`, `env_tool_missing`, `agent_failed_after_push`, `own_lint_failure`, `own_test_failure`, and `unknown`. A ruling whose action the observed class does not allow is replaced with `park_for_human`. A class named in the authority matrix additionally needs tier `auto+notify` or `auto` to execute; `high_risk_merge` is always governed (unreadable matrix = `human`); unnamed park classes follow this setting alone. |
+| `PIPELINE_TRIAGE_MODE` | `shadow` | `shadow` \| `execute`. Unset, empty or unrecognised means `shadow`. In `shadow`, the five park-class actions (`resolve_rebase`, `retry_transient`, `rebrief`, `approve_test_edit`, `resume_review`) are recorded in the decisions log with `mode: shadow` and notified, and the story is left untouched whatever `PIPELINE_AUTONOMY` is. `execute` runs their executors; a stub without one parks the story for a human. The seven existing actions are unaffected. Park classes (`pipeline/triage_park_classes.py`, table in `overlord-policy.md`): `rebase_conflict`, `scope_gate`, `guard_demands_path`, `pin_removed_test_failure`, `no_commit_after_rework`, `ci_red_after_rework`, `transient_bookkeeping`, `review_inconclusive`, `high_risk_hold`, `ci_not_started`, `brief_conflicts_existing_test`, `env_tool_missing`, `agent_failed_after_push`, `own_lint_failure`, `own_test_failure`, and `unknown`. A ruling whose action the observed class does not allow is replaced with `park_for_human`. A class named in the authority matrix additionally needs tier `auto+notify` or `auto` to execute; `high_risk_merge` is always governed (unreadable matrix = `human`); unnamed park classes follow this setting alone. |
 | `PIPELINE_ESCALATION_BACKEND` | *(unset → the dispatch role's resolved backend)* | Backend a stuck story escalates to, e.g. `ollama` to escalate onto a cloud-served model while Claude usage is capped. When either this or `PIPELINE_ESCALATION_MODEL` is set, it wins over the registry and defaults to `claude` if only the model is given. |
 | `PIPELINE_ESCALATION_MODEL` | *(unset)* | Raw driver tag written to the escalated story's `model` (e.g. `deepseek-v4-flash:cloud`), not a registry alias. |
 | `PIPELINE_WEDGE_SCAN_ENABLED` | `1` | `0` turns off the advisory pre-tick wedge scan, which notifies about `in_progress` stories whose agent is dead or has shown no journal or `agent.log` activity for `PIPELINE_WEDGE_STALE_ACTIVITY_SECONDS` (default `1800`). Detection only: it never changes a story's status. |

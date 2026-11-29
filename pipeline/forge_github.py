@@ -35,6 +35,8 @@ from .ci_failing_tests import extract_failing_tests, format_failing_tests
 from .forge import (
     CANCELLED,
     FAIL,
+    NOT_STARTED,
+    NOT_STARTED_REASON,
     PASS,
     PENDING,
     CISnapshot,
@@ -359,6 +361,20 @@ class GitHubForge(Forge):
         return _repo_has_ci_configured()
 
     def checks_snapshot(self, branch: str, sha: str) -> CISnapshot:
+        """ONE CI snapshot for ``branch``/``sha``, with never-started jobs marked.
+
+        A snapshot that would read FAIL gets one extra look at its failing
+        checks (see :func:`_mark_not_started`); everything else is the
+        classification of :meth:`_read_snapshot` unchanged.
+        """
+        snapshot = self._read_snapshot(branch, sha)
+        if FAIL in snapshot.values():
+            from .ci import _scoped_repo_cwd
+
+            _mark_not_started(snapshot, sha or branch, _scoped_repo_cwd())
+        return snapshot
+
+    def _read_snapshot(self, branch: str, sha: str) -> CISnapshot:
         """ONE CI snapshot for ``branch``/``sha``; never polls.
 
         Classifies both GitHub vocabularies - the legacy commit-status
@@ -716,6 +732,87 @@ _LOGGER = logging.getLogger(__name__)
 _FAILING_CHECK_RUN_IDS_JQ = (
     '.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .id'
 )
+
+
+#: Most failing checks inspected for a never-started job per poll.
+_NOT_STARTED_MAX_CHECKS = 20
+#: Longest not-started reason kept (the redacted first annotation message).
+_NOT_STARTED_REASON_MAX = 200
+
+
+def _gh_json(args: list[str], cwd: str) -> Any:
+    """The parsed JSON of one ``gh api`` call, or ``None`` on any failure."""
+    try:
+        proc = subprocess.run(
+            ["gh", "api", *args],
+            check=False, capture_output=True, text=True, timeout=20, cwd=cwd,
+            **forge_auth.env_kw(),
+        )
+        if proc.returncode != 0:
+            return None
+        return json.loads(proc.stdout or "null")
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return None
+
+
+def _job_never_started(job: Any) -> bool:
+    """True only when the job data positively shows no runner and no steps."""
+    if not isinstance(job, dict):
+        return False
+    steps, runner = job.get("steps"), job.get("runner_name")
+    return isinstance(steps, list) and not steps and isinstance(runner, str) and not runner
+
+
+def _not_started_reason(run_id: int, cwd: str) -> str:
+    """The redacted first annotation message of a check run, or the default."""
+    from .story_evidence import redact
+
+    annotations = _gh_json(
+        [f"repos/{{owner}}/{{repo}}/check-runs/{run_id}/annotations"], cwd
+    )
+    if isinstance(annotations, list) and annotations and isinstance(annotations[0], dict):
+        message = annotations[0].get("message")
+        if isinstance(message, str) and message.strip():
+            return redact(message.strip())[:_NOT_STARTED_REASON_MAX]
+    return NOT_STARTED_REASON
+
+
+def _mark_not_started(snapshot: CISnapshot, ref: str, cwd: str) -> None:
+    """Re-label FAIL checks whose job never started as NOT_STARTED, in place.
+
+    Inspects up to 20 failing checks (one job read each, ids from one listing
+    of ``ref``'s check runs). Reading stops at the first check not positively
+    never-started (read failed, id missing, or the job ran): that check stays
+    FAIL, so the snapshot is FAIL and further reads would be wasted. Checks
+    beyond 20 stay FAIL, so the snapshot only reads not-started when every
+    failure was verified. Never raises.
+    """
+    from urllib.parse import quote
+
+    listing = _gh_json(
+        [f"repos/{{owner}}/{{repo}}/commits/{quote(ref, safe='')}/check-runs?per_page=100",
+         "--jq", "[.check_runs[] | {id, name}]"],
+        cwd,
+    )
+    if not isinstance(listing, list):
+        return
+    ids = {
+        run.get("name"): run.get("id")
+        for run in listing
+        if isinstance(run, dict) and isinstance(run.get("id"), int)
+    }
+    failing = [name for name, state in snapshot.items() if state == FAIL]
+    started: list[int] = []
+    for name in failing[:_NOT_STARTED_MAX_CHECKS]:
+        run_id = ids.get(name)
+        if run_id is None:
+            break
+        if not _job_never_started(_gh_json([f"repos/{{owner}}/{{repo}}/actions/jobs/{run_id}"], cwd)):
+            break
+        snapshot[name] = NOT_STARTED
+        started.append(run_id)
+    if started and NOT_STARTED in snapshot.values() and FAIL not in snapshot.values():
+        snapshot.not_started_reason = _not_started_reason(started[0], cwd)
 
 
 def _cached_detail(states: dict[str, str]) -> str:

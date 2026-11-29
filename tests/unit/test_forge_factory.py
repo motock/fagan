@@ -211,5 +211,5 @@ def test_ci_states_are_distinct_and_include_unreadable_and_none():
     assert forge_mod.UNREADABLE in forge_mod.CI_STATES
     assert forge_mod.NONE in forge_mod.CI_STATES
     assert forge_mod.CI_STATES == frozenset(
-        {"pass", "fail", "pending", "cancelled", "unreadable", "none"}
+        {"pass", "fail", "pending", "cancelled", "unreadable", "none", "not_started"}
     )

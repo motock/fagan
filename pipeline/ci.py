@@ -49,6 +49,8 @@ from .forge import (
     CANCELLED,
     FAIL,
     NONE,
+    NOT_STARTED,
+    NOT_STARTED_REASON,
     PASS,
     PENDING,
     UNREADABLE,
@@ -241,13 +243,16 @@ def _ci_rerun(sha: str) -> bool:
 def _aggregate_ci_states(snapshot: dict[str, str]) -> str:
     """Fold a ``{check_name: state}`` snapshot into one canonical state.
 
-    Precedence is ``FAIL > CANCELLED > PENDING > PASS``: one red check fails
-    the whole gate, and a cancellation is reported ahead of a still-running
-    check so the caller can give it its one automatic rerun.
+    Precedence is ``FAIL > NOT_STARTED > CANCELLED > PENDING > PASS``: one red
+    check fails the whole gate, and a cancellation is reported ahead of a
+    still-running check so the caller can give it its one automatic rerun. A
+    check is ``NOT_STARTED`` only when every failing check never started.
     """
     states = set(snapshot.values())
     if FAIL in states:
         return FAIL
+    if NOT_STARTED in states:
+        return NOT_STARTED
     if CANCELLED in states:
         return CANCELLED
     if PENDING in states:
@@ -316,6 +321,9 @@ def _ci_status_once(
         return {"state": FAIL, "error": detail}
     if state == CANCELLED:
         return {"state": CANCELLED, "error": detail}
+    if state == NOT_STARTED:
+        reason = getattr(snapshot, "not_started_reason", "") or NOT_STARTED_REASON
+        return {"state": NOT_STARTED, "error": reason}
     if state == UNREADABLE:
         return {"state": UNREADABLE, "error": "unrecognised CI state"}
     return {"state": state, "error": ""}
@@ -360,7 +368,7 @@ def _ci_status(
     while time.monotonic() < deadline:
         result = _ci_status_once(branch, sha=sha, settings=settings)
         state = result["state"]
-        if state in (PASS, FAIL, NONE, UNREADABLE):
+        if state in (PASS, FAIL, NONE, UNREADABLE, NOT_STARTED):
             return result
         if state == CANCELLED:
             if rerun_done:

@@ -20,6 +20,8 @@ import subprocess
 from pathlib import PurePosixPath
 from typing import Any
 
+from .merge_moved_code import UNAVAILABLE as MOVED_UNAVAILABLE
+from .merge_moved_code import moved_code_report
 from .story_evidence import redact
 
 #: The most characters of the redacted production diff the overlord sees.
@@ -38,7 +40,8 @@ GIT_TIMEOUT_SECONDS = 30
 
 UNAVAILABLE = "DIFF EVIDENCE: unavailable"
 
-_DIFF_RANGE = "origin/HEAD...HEAD"
+_DIFF_BASE = "origin/HEAD"
+_DIFF_RANGE = f"{_DIFF_BASE}...HEAD"
 _GIT_FLAGS = ("--no-ext-diff", "--no-color")
 _TEST_DIRECTORIES = frozenset({"tests", "test"})
 _TEST_BASENAMES = ("test_*.py", "*_test.py", "*.test.*", "*.spec.*")
@@ -54,14 +57,14 @@ def is_test_file(path: str) -> bool:
     return any(fnmatch.fnmatchcase(parts[-1], pattern) for pattern in _TEST_BASENAMES)
 
 
-def _git_diff(story: dict[str, Any], *args: str) -> str | None:
-    """Output of ``git diff`` in the story's worktree, or None when it cannot be read."""
+def _git_output(story: dict[str, Any], *command: str) -> str | None:
+    """Output of a read-only git command in the story's worktree, or None on failure."""
     worktree = story.get("worktree")
     if not worktree:
         return None
     try:
         proc = subprocess.run(
-            ["git", "diff", *_GIT_FLAGS, *args],
+            ["git", *command],
             cwd=worktree,
             capture_output=True,
             text=True,
@@ -73,6 +76,29 @@ def _git_diff(story: dict[str, Any], *args: str) -> str | None:
     if proc.returncode != 0:
         return None
     return proc.stdout
+
+
+def _git_diff(story: dict[str, Any], *args: str) -> str | None:
+    """Output of ``git diff`` in the story's worktree, or None when it cannot be read."""
+    return _git_output(story, "diff", *_GIT_FLAGS, *args)
+
+
+def _moved_code_lines(story: dict[str, Any], paths: list[str]) -> list[str]:
+    """The moved-code report for changed production Python files."""
+    python_paths = [p for p in paths if p.endswith(".py")]
+    base = _git_output(story, "merge-base", _DIFF_BASE, "HEAD")
+    if base is None:
+        return [MOVED_UNAVAILABLE]
+    base = base.strip()
+    files = [
+        (
+            path,
+            _git_output(story, "show", f"{base}:{path}"),
+            _git_output(story, "show", f"HEAD:{path}"),
+        )
+        for path in python_paths
+    ]
+    return moved_code_report(files)
 
 
 def _stat_lines(stat: str) -> list[str]:
@@ -201,6 +227,7 @@ def render_diff_evidence(story: dict[str, Any]) -> str:
     if test_diff is None:
         return UNAVAILABLE
 
+    all_production = [path for path in all_names.splitlines() if path and not is_test_file(path)]
     redacted = redact(diff)
     excerpt = redacted[:DIFF_EXCERPT_MAX_CHARS]
     modified_tests = _joined(_modified_or_deleted_tests(name_status))
@@ -211,6 +238,7 @@ def render_diff_evidence(story: dict[str, Any]) -> str:
         f"declared files: {_joined(declared)}",
         f"outside declared files: {_joined(outside)}",
         f"existing tests modified or deleted: {modified_tests}",
+        *_moved_code_lines(story, all_production),
         *_test_edit_lines(test_diff),
         "production diff (redacted, first 12000 chars):",
         excerpt or "(none)",

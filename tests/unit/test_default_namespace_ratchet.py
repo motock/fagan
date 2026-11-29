@@ -52,7 +52,7 @@ ALLOWLIST: dict[str, int] = {
     # The ratchet counts lines, so the import line counts beside the use.
     "pipeline/bound_records.py": 2,
     "pipeline/health_freshness.py": 2,
-    "pipeline/ci.py": 3,
+    "pipeline/ci.py": 2,
     "pipeline/metrics_exposition.py": 3,
     "pipeline/namespace_resolver.py": 2,
     "pipeline/persistence.py": 2,
@@ -85,7 +85,7 @@ ALLOWLIST_REASONS: dict[str, str] = {
     "pipeline/audit_anchor.py": "audit anchoring is default-only: it reads and publishes the default chains",
     "pipeline/audit_file.py": "file audit layout holds only the default namespace; other namespaces are refused",
     "pipeline/bound_records.py": "refuses only the file layout, which holds the default partition end to end",
-    "pipeline/ci.py": "merge CI gate and manifest namespace plumbing; routing the gate is a separate change",
+    "pipeline/ci.py": "defines the constant and the unknown-plan manifest placeholder; routing the gate is a separate change",
     "pipeline/metrics_exposition.py": "process-wide metrics reads; no request namespace is bound",
     "pipeline/namespace_resolver.py": "built-in resolver maps a request with no namespace plugin to the default namespace",
     "pipeline/persistence.py": "file-layout refusal check: legacy notification and decision writers hold only the default partition",

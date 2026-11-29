@@ -4,6 +4,7 @@ import json
 import logging
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -146,3 +147,37 @@ def test_invalid_env_falls_back_with_one_warning(no_layers, monkeypatch, caplog,
         assert dispatch.scope_related_max({}) == 100
     assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
     assert bad not in caplog.text
+
+
+def _stamped(monkeypatch, scope):
+    monkeypatch.setattr(dispatch, "_test_scope_resolution", lambda *a, **k: {"test_scope": scope, "source": "x", "lock_rejections": []})
+    monkeypatch.setattr(dispatch, "ci_unavailable_reason", lambda manifest: None)
+    monkeypatch.setattr(dispatch, "_tenant_layers", lambda manifest: {})
+    monkeypatch.setattr(dispatch, "scope_related_max", lambda manifest: 42)
+    monkeypatch.setattr(dispatch, "scope_always_entries", lambda manifest: [])
+    monkeypatch.setattr(
+        dispatch, "_context", lambda manifest: SimpleNamespace(namespace="default", team="local")
+    )
+    monkeypatch.setattr(dispatch, "policy_settings", lambda *a, **k: {})
+    monkeypatch.setattr(dispatch, "read_layers", lambda *a, **k: {})
+    monkeypatch.setattr(dispatch, "stamp_file_size_policy", lambda *a, **k: None)
+    monkeypatch.setattr(dispatch, "deployment_host_tests_skipped", lambda layers: False)
+    story = {}
+    dispatch.stamp_test_scope("p", "S1", {}, story)
+    return story
+
+
+def test_stamp_sets_related_max_when_scoped(monkeypatch):
+    assert _stamped(monkeypatch, "scoped")["test_scope_related_max"] == 42
+
+
+def test_stamp_sets_related_max_zero_when_full(monkeypatch):
+    assert _stamped(monkeypatch, "full")["test_scope_related_max"] == 0
+
+
+def test_reference_documents_default_and_range():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[2] / "REFERENCE.md").read_text(encoding="utf-8")
+    row = next(line for line in text.splitlines() if line.startswith("| `PIPELINE_TEST_SCOPE_RELATED_MAX` | `100` |"))
+    assert "0 to 2000" in row

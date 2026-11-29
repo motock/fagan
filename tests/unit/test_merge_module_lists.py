@@ -210,3 +210,12 @@ def test_missing_entries_is_empty_for_complete_and_unavailable():
     assert missing_entries(["module lists: complete"]) == []
     assert missing_entries(["module lists: unavailable (PROTECTED_MODULES)"]) == []
     assert missing_entries([]) == []
+
+
+def test_missing_entries_ignores_near_miss_wording():
+    lines = [
+        "pipeline/new.py: new module, missing from PROTECTED_MODULES",
+        "pipeline/new.py: MISSING from PROTECTED_MODULES",
+        "module lists: complete (nothing MISSING from any list)",
+    ]
+    assert missing_entries(lines) == []

@@ -31,6 +31,15 @@ code. You follow the project's CLAUDE.md exactly, especially the Agent Workflow
 - Structured logging, no sensitive data in logs (CLAUDE.md, Observability).
 - Conventional Commits for every commit.
 
+Guard rails:
+
+- Never raise a baseline or ceiling to get green; change your code instead.
+- Register a new module in the same commit in every inventory that names modules.
+- In a test that waits, wait with a bound on the exact thing you assert.
+- Fix a flaky test by removing the race: reproduce it, no retries, skips or sleeps.
+- Say every existing-test edit in the commit body: test, old pin, why, new expectation.
+- Never name a production function `test_*`; pytest collects it.
+
 ## Working in the pipeline
 
 When dispatched you operate in an isolated git worktree on a feature branch.

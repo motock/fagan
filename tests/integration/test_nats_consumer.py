@@ -340,6 +340,16 @@ def test_an_always_raising_handler_is_dead_lettered_exactly_once(
             timeout=45.0,
             what="the dead-letter record after five failed deliveries",
         )
+        # The consumer republishes the message and then writes the record, but
+        # the watcher receives it on its own connection, so the record can be
+        # visible before the watcher has the message. Wait for the message,
+        # then settle so a wrongly published second one is still counted.
+        _wait_for(
+            lambda: any(subject.endswith(f".{PLAN}") for subject in seen),
+            timeout=5.0,
+            what="the dead-letter message to reach the watcher",
+        )
+        time.sleep(1.0)
         observed["dead_letters"] = list(seen)
 
     _watch_dead_letter_subjects(nats_env["url"], scenario, timeout=60.0)

@@ -190,6 +190,11 @@ never from `parked_reason` text alone.
 | `agent_failed_after_push` | a failed story whose branch head (`last_commit`) has no review verdict | `resume_review` \| `park_for_human` |
 | `own_lint_failure` | the lint gate is red, the suite is green, and every file the linter names was added or changed by the story's branch (or is in its `files`) | `rebrief` \| `park_for_human` |
 | `own_test_failure` | the story's own test run failed (non-zero `returncode`) and its output names one to ten `FAILED <node id>` lines | `rebrief` \| `escalate_model` \| `park_for_human` |
+| `no_commit_first_attempt` | `failure_reason` starts `tests passed but agent branch has no new commits vs <base>` and the park reason is not a rework reason; fact `agent_reported` is true when the evidence `log_tail` holds a `[step N] DONE:` line | `rebrief` \| `amend_scope` \| `park_for_human` |
+| `triage_cap_reached` | `parked_reason` matches `triage attempts (N) at or above cap (N)`; checked before every other class | `park_for_human` only |
+| `guardrail_refused` | `parked_reason` matches `<action> refused by guardrail (<name>)`; checked before every other class; facts `action`, `guardrail` | `park_for_human` only |
+| `rework_budget_exhausted` | `parked_reason` matches `rework budget exhausted after N review cycles`; fact `n` | `escalate_model` \| `park_for_human` |
+| `pr_open_failed` | `parked_reason` starts `approved but the pull request could not be opened after N attempts`; fact `n` | `retry_transient` \| `park_for_human` |
 | `unknown` | none of the above | the seven existing actions |
 
 A story's own branch owns the files it added or changed. Editing those files to fix a lint finding is not an existing-test edit, so `rebrief` with the lint finding as the DIAGNOSIS is the expected ruling for `own_lint_failure`. A lint finding in a file the branch did not touch is a red baseline (`repo_issue`), not this class.

@@ -204,32 +204,49 @@ def render_context_block(resolved: list[dict], *, max_total_chars: int) -> str:
     return render_context_block_with_digests(resolved, max_total_chars=max_total_chars)[0]
 
 
+def _fitting_indexes(resolved: list[dict], sections: list[str], *, used: int, max_total_chars: int) -> set[int]:
+    """Return the indexes of ``resolved`` that fit, granting budget in budget order.
+
+    ``authority: policy`` sections are offered the budget first, then every
+    other section, each group in ``resolved`` order.
+    """
+    policy = [index for index, source in enumerate(resolved) if source.get("authority") == "policy"]
+    other = [index for index, source in enumerate(resolved) if source.get("authority") != "policy"]
+    fitting: set[int] = set()
+    for index in policy + other:
+        if used + len(sections[index]) <= max_total_chars:
+            fitting.add(index)
+            used += len(sections[index])
+        elif resolved[index].get("required", True):
+            raise ContextSourceError(
+                f"required context source {resolved[index]['name']!r} does not fit within {max_total_chars} chars"
+            )
+    return fitting
+
+
 def render_context_block_with_digests(
     resolved: list[dict], *, max_total_chars: int
 ) -> tuple[str, list[str]]:
     """Render as ``render_context_block`` does, and return the digests of the sources it rendered.
 
-    The digests are in render order and exclude any optional source skipped
-    for budget, so they name exactly the context the prompt carries.
+    The budget is granted to policy sections before reference sections (see
+    ``_fitting_indexes``); the output stays in ``resolved`` order. The digests
+    are in render order and exclude any optional source skipped for budget, so
+    they name exactly the context the prompt carries.
     """
     if max_total_chars < 1:
         raise ValueError("max_total_chars must be a positive integer")
     if not resolved:
         return "", []
+    sections = [_render_section(source) for source in resolved]
+    fitting = _fitting_indexes(resolved, sections, used=len(_PREAMBLE), max_total_chars=max_total_chars)
     parts = [_PREAMBLE]
     digests: list[str] = []
-    used = len(_PREAMBLE)
     skipped = False
-    for source in resolved:
-        section = _render_section(source)
-        if used + len(section) <= max_total_chars:
-            parts.append(section)
+    for index, source in enumerate(resolved):
+        if index in fitting:
+            parts.append(sections[index])
             digests.append(source["digest"])
-            used += len(section)
-        elif source.get("required", True):
-            raise ContextSourceError(
-                f"required context source {source['name']!r} does not fit within {max_total_chars} chars"
-            )
         else:
             parts.append(f"\n[... skipped optional context source {source['name']}: does not fit ...]\n")
             skipped = True

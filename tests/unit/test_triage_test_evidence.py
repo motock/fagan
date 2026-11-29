@@ -214,3 +214,73 @@ def test_different_failing_set_accepted(monkeypatch):
     _setup(monkeypatch, ids=["tests/test_w.py::test_a", "tests/test_w.py::test_c"])
     assert _run("test_c second", story)[0] == "rebrief"
     assert story["triage_diagnosis"][-1]["failing_ids"] == sorted(["tests/test_w.py::test_a", "tests/test_w.py::test_c"])
+
+
+# --- triage.py wiring ------------------------------------------------------
+
+
+def _wire(monkeypatch, name="own_test_failure"):
+    import pipeline.triage as tr
+    from pipeline.triage_park_classes import ParkClass
+
+    monkeypatch.setattr(tr, "classify_park", lambda story, evidence: ParkClass(name, {"failing_ids": IDS}))
+    monkeypatch.setattr(tr, "_resolve_base_branch", lambda *_a, **_k: "main")
+    monkeypatch.setattr(tr, "test_failure_evidence", lambda *a, **k: "FAILING TEST EVIDENCE")
+    return tr
+
+
+def test_evidence_section_and_prior_rebrief_no(monkeypatch):
+    tr = _wire(monkeypatch)
+    section = tr._own_test_failure_section("/wt", {"last_test_check": {"stdout_tail": "x"}})
+    assert "FAILING TEST EVIDENCE" in section
+    assert section.endswith("PRIOR REBRIEF FOR THE SAME FAILING TESTS: no")
+
+
+def test_prior_rebrief_yes_when_history_has_same_ids(monkeypatch):
+    tr = _wire(monkeypatch)
+    story = {"triage_diagnosis": [{"failing_ids": sorted(IDS)}]}
+    assert tr._own_test_failure_section("/wt", story).endswith("TESTS: yes")
+
+
+def test_prior_rebrief_no_when_ids_differ(monkeypatch):
+    tr = _wire(monkeypatch)
+    story = {"triage_diagnosis": [{"failing_ids": ["tests/other.py::t"]}]}
+    assert tr._own_test_failure_section("/wt", story).endswith("TESTS: no")
+
+
+def test_section_empty_for_other_class(monkeypatch):
+    tr = _wire(monkeypatch, name="own_lint_failure")
+    assert tr._own_test_failure_section("/wt", {}) == ""
+
+
+def test_collect_triage_evidence_includes_section(monkeypatch):
+    tr = _wire(monkeypatch)
+    monkeypatch.setattr(tr, "_own_test_failure_section", lambda wt, story: "\nSECTION-MARKER")
+    assert tr.collect_triage_evidence("", {"status": "parked"}).endswith("SECTION-MARKER")
+
+
+def _rule(monkeypatch, name):
+    tr = _wire(monkeypatch, name=name)
+    prompts = []
+    monkeypatch.setattr(tr, "_load_policy", lambda: "POLICY")
+    monkeypatch.setattr(tr, "overlord_context", lambda *a, **k: ("", []))
+    monkeypatch.setattr(tr, "_plan_role_config", lambda *_a: None)
+    monkeypatch.setattr(tr, "_invoke_overlord", lambda prompt, **k: prompts.append(prompt) or "RULING: x")
+    tr.rule_on_story("p", "k", {"status": "parked"}, "EVID")
+    return prompts[0], tr
+
+
+def test_rule_on_story_appends_guidance_for_own_test_failure(monkeypatch):
+    prompt, tr = _rule(monkeypatch, "own_test_failure")
+    assert tr.OWN_TEST_FAILURE_GUIDANCE in prompt
+
+
+def test_rule_on_story_no_guidance_for_other_class(monkeypatch):
+    prompt, tr = _rule(monkeypatch, "own_lint_failure")
+    assert tr.OWN_TEST_FAILURE_GUIDANCE not in prompt
+
+
+def test_non_test_class_history_entry_has_no_failing_ids(monkeypatch):
+    _setup(monkeypatch, name="own_lint_failure")
+    _, story = _run("anything")
+    assert "failing_ids" not in story["triage_diagnosis"][-1]

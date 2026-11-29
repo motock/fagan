@@ -887,7 +887,9 @@ def _own_test_failure_section(worktree: str, story: dict) -> str:
         history = story.get("triage_diagnosis")
         ids = sorted(park.facts["failing_ids"])
         repeat = any(isinstance(h, dict) and h.get("failing_ids") == ids for h in history) if isinstance(history, list) else False
-        return "\n" + block + f"\nPRIOR REBRIEF FOR THE SAME FAILING TESTS: {'yes' if repeat else 'no'}" if block else ""
+        if not block:
+            return ""
+        return "\n" + block + f"\nPRIOR REBRIEF FOR THE SAME FAILING TESTS: {'yes' if repeat else 'no'}"
     except Exception as exc:  # noqa: BLE001 - evidence section is best-effort
         logging.getLogger("pipeline").warning("triage test failure evidence failed: %s", type(exc).__name__)
         return ""

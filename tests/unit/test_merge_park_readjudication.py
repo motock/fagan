@@ -653,6 +653,11 @@ def test_guard_rails_never_re_adjudicate(monkeypatch, plan_dir, tmp_path, overri
 def test_non_full_autonomy_never_re_adjudicates_or_gathers(
     monkeypatch, plan_dir, tmp_path, autonomy
 ):
+    # Gated re-adjudicates only as a shadow ruling; with that setting off it
+    # never does (dry-run never does either way).
+    monkeypatch.setattr(
+        "pipeline.config.PIPELINE_MERGE_SHADOW_RULING", False
+    )
     h = _Harness(
         monkeypatch,
         plan_dir,

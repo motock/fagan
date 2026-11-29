@@ -213,6 +213,9 @@ def test_adjudication_due_is_true_exactly_when_the_overlord_is_asked(
 ):
     asked = _Recorder({"action": "park", "reason": "stub"})
     monkeypatch.setattr(merge_mod, "_adjudicate_high_risk_merge", asked)
+    # Shadow rulings under gated do not run the local checks, so they are
+    # outside this parity; it covers the rulings the overlord acts on.
+    monkeypatch.setattr(_owner_config, "PIPELINE_MERGE_SHADOW_RULING", False)
     monkeypatch.setattr(config_mod, "PIPELINE_AUTO_MERGE", auto_merge)
     monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", autonomy)
     monkeypatch.delenv("PIPELINE_TRIAGE_MODE", raising=False)

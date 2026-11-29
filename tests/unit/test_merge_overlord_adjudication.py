@@ -254,6 +254,7 @@ def test_full_low_risk_merges_without_adjudication(monkeypatch):
 
 
 def test_gated_high_risk_hold_is_byte_identical(monkeypatch):
+    monkeypatch.setattr(_owner_config, "PIPELINE_MERGE_SHADOW_RULING", False)
     h = _Harness(monkeypatch, "gated", ruling=PROCEED_REPLY)
     assert h.decide(_story()) == {"action": "park", "reason": HOLD_REASON}
     assert h.invocations == []
@@ -268,6 +269,7 @@ def test_dry_run_high_risk_hold_is_byte_identical(monkeypatch):
 
 
 def test_gated_high_risk_holds_even_when_threshold_is_high(monkeypatch):
+    monkeypatch.setattr(_owner_config, "PIPELINE_MERGE_SHADOW_RULING", False)
     h = _Harness(monkeypatch, "gated", threshold="high", ruling=PROCEED_REPLY)
     assert h.decide(_story(risk="high")) == {"action": "park", "reason": HOLD_REASON}
     assert h.invocations == []
@@ -307,6 +309,7 @@ def test_gated_risk_above_threshold_parks(monkeypatch):
 
 
 def test_unknown_risk_rank_is_treated_as_high(monkeypatch):
+    monkeypatch.setattr(_owner_config, "PIPELINE_MERGE_SHADOW_RULING", False)
     h = _Harness(monkeypatch, "gated", ruling=PROCEED_REPLY)
     assert h.decide(_story(risk="banana")) == {"action": "park", "reason": HOLD_REASON}
     assert h.invocations == []

@@ -142,6 +142,7 @@ def test_should_adjudicate_a_high_risk_merge_when_the_bound_plan_resolves_full(m
 
 
 def test_should_park_without_adjudication_when_the_bound_plan_resolves_gated(monkeypatch):
+    monkeypatch.setattr(config_mod, "PIPELINE_MERGE_SHADOW_RULING", False)
     _pin_plan(monkeypatch, _context())
     _pin_layers(
         monkeypatch,
@@ -153,6 +154,22 @@ def test_should_park_without_adjudication_when_the_bound_plan_resolves_gated(mon
         decision = merge_mod._merge_decision(dict(HIGH_RISK_APPROVED))
 
     assert overlord.invocations == []
+    assert decision == {"action": "park", "reason": HOLD_REASON}
+
+
+def test_should_make_one_shadow_call_when_the_bound_plan_resolves_gated(monkeypatch):
+    monkeypatch.setattr(config_mod, "PIPELINE_MERGE_SHADOW_RULING", True)
+    _pin_plan(monkeypatch, _context())
+    _pin_layers(
+        monkeypatch,
+        {"deployment": {"autonomy": "full"}, "team_repo": {"autonomy": "gated"}},
+    )
+    overlord = _Overlord(monkeypatch)
+
+    with merge_mod.merge_adjudication_plan("plan-7"):
+        decision = merge_mod._merge_decision(dict(HIGH_RISK_APPROVED))
+
+    assert len(overlord.invocations) == 1
     assert decision == {"action": "park", "reason": HOLD_REASON}
 
 

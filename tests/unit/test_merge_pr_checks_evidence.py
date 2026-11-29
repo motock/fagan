@@ -475,9 +475,11 @@ def test_gather_resolves_ci_status_once_from_pipeline_server(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "autonomy,reason", [("dry-run", "dry-run"), ("gated", HOLD_REASON)]
+    "autonomy,reason,shadow",
+    [("dry-run", "dry-run", True), ("gated", HOLD_REASON, False)],
 )
-def test_no_gather_outside_full_autonomy(monkeypatch, autonomy, reason):
+def test_no_gather_outside_full_autonomy(monkeypatch, autonomy, reason, shadow):
+    monkeypatch.setattr(_owner_config, "PIPELINE_MERGE_SHADOW_RULING", shadow)
     h = _Harness(
         monkeypatch, autonomy=autonomy, ruling=PROCEED_REPLY, gather=PASS_STATE
     )
@@ -486,6 +488,16 @@ def test_no_gather_outside_full_autonomy(monkeypatch, autonomy, reason):
     assert h.decide(story) == {"action": "park", "reason": reason}
     assert h.gather_calls == []
     assert "pr_checks" not in story
+
+
+def test_gated_shadow_ruling_gathers_once_and_still_holds(monkeypatch):
+    monkeypatch.setattr(_owner_config, "PIPELINE_MERGE_SHADOW_RULING", True)
+    h = _Harness(monkeypatch, autonomy="gated", ruling=PROCEED_REPLY, gather=PASS_STATE)
+    story = _story()
+
+    assert h.decide(story) == {"action": "park", "reason": HOLD_REASON}
+    assert len(h.gather_calls) == 1
+    assert len(h.invocations) == 1
 
 
 def test_no_gather_when_the_story_is_not_approved(monkeypatch):

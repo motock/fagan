@@ -32,6 +32,13 @@ PIPELINE_AUTONOMY = os.environ.get("PIPELINE_AUTONOMY", "gated").lower()
 # "0". Deliberately not a general bool parser -- "false"/"off"/"" all leave it
 # enabled, so only an unambiguous "0" disables it.
 PIPELINE_AUTO_MERGE = os.environ.get("PIPELINE_AUTO_MERGE", "1") != "0"
+# Shadow overlord rulings on high-risk merges under gated autonomy: on unless
+# explicitly turned off. A shadow ruling is recorded for comparison and never
+# acts; the merge stays held for a human.
+PIPELINE_MERGE_SHADOW_RULING = (
+    os.environ.get("PIPELINE_MERGE_SHADOW_RULING", "1").strip().lower()
+    not in ("0", "false", "no", "off")
+)
 # Highest story risk the overlord may act on unattended.
 PIPELINE_RISK_THRESHOLD = os.environ.get("PIPELINE_RISK_THRESHOLD", "low").lower()
 _RISK_ORDER = {"low": 0, "medium": 1, "high": 2}
@@ -345,6 +352,7 @@ __all__ = [
     "PIPELINE_AUTO_MERGE",
     "PIPELINE_LOCAL_MAX_RISK",
     "PIPELINE_MAX_DISPATCH_PER_TICK",
+    "PIPELINE_MERGE_SHADOW_RULING",
     "PIPELINE_REVIEWER_AUTO_FIX",
     "PIPELINE_RISK_THRESHOLD",
     "PLANE_MAX_ATTEMPTS",

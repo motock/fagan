@@ -42,8 +42,9 @@ from .merge_adjudication_evidence import (
     ci_evidence_note,
     evidence_complete,
 )
-from .merge_diff_evidence import render_diff_evidence
+from .merge_diff_evidence import render_diff_evidence_with_module_lists
 from .merge_local_checks import render_local_checks_line
+from .merge_module_lists import missing_entries
 from .overlord_class_mode import class_mode, matrix_tier
 from .overlord_context import overlord_context
 from .ruling_snapshot import ruling_input
@@ -575,6 +576,7 @@ def _adjudicate_high_risk_merge(
             "otherwise would. Rule 'proceed' to let the merge go ahead or 'park' "
             "to hold it for human review, with a rationale.\n"
         )
+    evidence_block, module_list_lines = render_diff_evidence_with_module_lists(story)
     prompt = (
         intro +
         f"STORY: {story.get('key') or '?'}\n"
@@ -586,7 +588,7 @@ def _adjudicate_high_risk_merge(
         f"{_render_pr_checks_line(story)}\n"
         f"{_ci_note_line(story)}"
         f"{render_local_checks_line(story)}\n"
-        f"{render_diff_evidence(story)}\n"
+        f"{evidence_block}\n"
         "Respond in this exact format:\n"
         "RULING: proceed|park\n"
         "RATIONALE: <one line>\n"
@@ -623,15 +625,36 @@ def _adjudicate_high_risk_merge(
         mode=mode,
         head_sha=head_sha,
     )
+    forced = _force_module_list_park(record, module_list_lines, plan_name, story_key)
     try:
         _append_adjudication_decision(plan_name, record)
     except Exception:  # noqa: BLE001 - audit write must never break the gate
         logging.getLogger("pipeline").warning(
             "failed to append merge adjudication record for %s", story_key
         )
-    if parsed is not None and parsed["ruling"] == "proceed":
+    if not forced and parsed is not None and parsed["ruling"] == "proceed":
         return {"action": "merge", "reason": "overlord ruled proceed"}
     return hold
+
+
+def _force_module_list_park(
+    record: dict[str, Any], module_list_lines: list[str], plan_name: str, story_key: Any
+) -> bool:
+    """Mark *record* as a forced park when a split module is missing from a protected list.
+
+    The overlord's own ruling stays in the record for shadow comparison; the
+    caller holds the merge whatever it ruled.
+    """
+    missing = missing_entries(module_list_lines)
+    if not missing:
+        return False
+    record["forced_park"] = "module_list_missing"
+    record["forced_park_count"] = len(missing)
+    logging.getLogger("pipeline").info(
+        "high-risk merge held: split module missing from a protected list",
+        extra={"plan_name": plan_name, "story_key": story_key, "missing_count": len(missing)},
+    )
+    return True
 
 
 def _merge_decision(

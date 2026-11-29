@@ -134,6 +134,7 @@ def _tally() -> dict[str, Any]:
         "paired_count": 0,
         "incomplete_evidence": 0,
         "paired_inferred": 0,
+        "forced_park": 0,
     }
     tally.update(dict.fromkeys(_OUTCOMES, 0))
     tally.update({f"{key}_inferred": 0 for key in _OUTCOMES})
@@ -569,6 +570,10 @@ def _tally_adjudication(
     tally = tallies.setdefault(HIGH_RISK_MERGE_CLASS, _tally())
     if ruling.get("evidence_complete") is False:
         tally["incomplete_evidence"] += 1
+        return
+    if ruling.get("forced_park") and merge_ruling == _MERGE_PROCEED:
+        # Code held the merge against the model's ruling: not the model's judgment.
+        tally["forced_park"] += 1
         return
     tally["shadow_count"] += 1
     _note_latest(tally, ruling)

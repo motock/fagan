@@ -355,6 +355,17 @@ CORE_REGISTRY: dict[str, SettingKey] = {
             allowed_layers=_ALL_LAYERS,
             legacy_env="",
         ),
+        # Most existing tests that read a changed file a scoped run adds
+        # (see pipeline.test_scope_related); 0 turns the rule off.
+        SettingKey(
+            name="test_scope_related_max",
+            type="int",
+            kind="pref",
+            safe_value=100,
+            allowed_layers=_ALL_LAYERS,
+            legacy_env="",
+            bounds=(0, 2000),
+        ),
         # Deployment-only: when True, the scheduler dispatches no new story and
         # redispatches no interrupted one on any plan (see pipeline.dispatch_hold).
         SettingKey(

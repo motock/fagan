@@ -19,9 +19,12 @@ from .policy_settings import policy_settings
 from .settings_store import read_layers
 from .test_scope import deployment_host_tests_skipped, resolve_test_scope
 
+logger = logging.getLogger("pipeline.test_scope_dispatch")
 _notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 TEST_SCOPE_ENV = "PIPELINE_TEST_SCOPE"
 TEST_SCOPE_ALWAYS_ENV = "PIPELINE_TEST_SCOPE_ALWAYS"
+TEST_SCOPE_RELATED_MAX_ENV = "PIPELINE_TEST_SCOPE_RELATED_MAX"
+DEFAULT_RELATED_MAX = 100
 
 
 def rework_on_ci_fail_enabled(settings: SettingsContext) -> bool:
@@ -93,6 +96,27 @@ def scope_always_entries(manifest):
     return [entry for entry in (part.strip() for part in raw.split(",")) if entry]
 
 
+def scope_related_max(manifest):
+    """The cap on related tests for the plan's repository (0 turns the rule off).
+
+    The environment value stands in for the deployment layer; an invalid one
+    falls back to the default with one warning.
+    """
+    legacy = DEFAULT_RELATED_MAX
+    raw = os.environ.get(TEST_SCOPE_RELATED_MAX_ENV, "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+        except ValueError:
+            parsed = -1
+        if 0 <= parsed <= 2000:
+            legacy = parsed
+        else:
+            logger.warning("test_scope_related_max: invalid environment value, using the default")
+    value = effective("test_scope_related_max", legacy, _context(manifest))
+    return value if isinstance(value, int) and not isinstance(value, bool) else DEFAULT_RELATED_MAX
+
+
 def stamp_test_scope(plan_name, story_key, manifest, story):
     context = _context(manifest)
     settings = policy_settings(context.namespace, context.team)
@@ -120,6 +144,9 @@ def stamp_test_scope(plan_name, story_key, manifest, story):
                 event="test_scope_degraded",
                 dedup_key=f"test_scope_degraded:{plan_name}:{reason}",
             )
+    story["test_scope_related_max"] = (
+        scope_related_max(manifest) if result["test_scope"] == "scoped" else 0
+    )
     story["test_scope_always"] = (
         scope_always_entries(manifest) if result["test_scope"] == "scoped" else []
     )

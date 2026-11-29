@@ -1966,6 +1966,19 @@ paths or node ids added to every `scoped` run, on the host and in the agent's
 own and CI-failure targets. With no other target, the list alone is the target
 list of a pytest command.
 
+The `test_scope_related_max` setting (env `PIPELINE_TEST_SCOPE_RELATED_MAX`)
+adds existing test files that read a changed production file indirectly. A
+test is selected when its text contains `inspect.getsource`, `.read_text(`,
+`subprocess.` or `open(` AND names a changed `.py` production file by path
+(`pipeline/merge.py`), file name (`merge.py`) or dotted module
+(`pipeline.merge`) as a whole token; `__init__.py` matches by path and dotted
+package only. Tests that name the path or module rank before those naming only
+the file name, then by path, and the first `test_scope_related_max` are kept.
+They follow the `always` targets on the host and in the agent's
+`LOCAL_AGENT_TEST_SCOPE` (`related_max` key; absent means off). A git or file
+read failure adds none and logs one warning. `test_scope_grade` records
+`related` (added) and `related_capped` (left out by the cap).
+
 `get_effective_config` reports a `test_scope` block: the plan-level resolution
 (without any story's own request) with its `source`, `lock_rejections` and
 `invalid_layers`.
@@ -2820,7 +2833,8 @@ who is authenticated or allowed without saying so.
 | Ticket provider | `PIPELINE_TICKET_PROVIDER_PLUGIN` | `factory() -> TicketProvider` | `PIPELINE_TICKET_PROVIDER` must stay at its `auto` default. |
 | Policy settings | `PIPELINE_SETTINGS_PLUGIN` | `factory() -> provider` with `policy_settings(namespace, team) -> {"org": {...}, "team": {...}}` | Read-only org/team policy keys (e.g. `test_scope`, `allow_team_loosen`). Core passes the request's bound namespace and the plan's `team`. No plugin means no org/team layer. A provider call that raises or returns the wrong shape fails closed: the seam returns `{"error": "settings_provider_error"}` (logged at WARNING with the exception type only) and every policy key is treated as restrictive - `test_scope` resolves to `full`. A provider answering `{}` means no org/team layer. A malformed spec raises like every other seam. |
 | Settings team | `PIPELINE_SETTINGS_TEAM_PLUGIN` | `factory()` returning an object with `team_for_namespace(namespace) -> str \| None` | Names the team whose settings apply to a plan, from the plan's namespace, instead of its free-text `team` label. `None` keeps the manifest team; unset uses the manifest team, or `local`. An answer that is not a team slug, or an exception, falls back to `local`, so a failure never applies a team's looser settings. Security-sensitive: the team's settings decide test scope, autonomy and the merge gates. Requires `PIPELINE_PLUGIN_MODULES`. |
-| Notification channels | `PIPELINE_CHANNEL_PLUGINS` | comma list of `module:attr` registrars | Each registrar is called once with `register_channel_type`; the channel types it registers are ordinary channel types. |
+| Notification channels | `PIPELINE_TEST_SCOPE_RELATED_MAX` | `100` | Integer 0 to 2000: the most existing tests that read a changed production file a `scoped` run adds; `0` turns the rule off. Stands in for the deployment layer of the `test_scope_related_max` setting; an invalid value falls back to `100` with one warning. Ignored for a non-pytest test command. Recorded as `test_scope_grade.related` and `related_capped`; see "Test scope". |
+| `PIPELINE_CHANNEL_PLUGINS` | comma list of `module:attr` registrars | Each registrar is called once with `register_channel_type`; the channel types it registers are ordinary channel types. |
 | Namespace resolver | `PIPELINE_NAMESPACE_RESOLVER_PLUGIN` | `factory()` returning an object with `accesses(principal) -> tuple[NamespaceAccess, ...]` | Which namespaces a principal may reach, with its roles in each. Unset: the `default` namespace with the principal's own roles. An empty answer, a duplicate namespace or a wrong-typed entry is refused. Requires `PIPELINE_PLUGIN_MODULES`. See "Namespaces". |
 | View scope | `PIPELINE_VIEW_SCOPE_PLUGIN` | `factory()` returning an object with `visible(principal) -> frozenset[str] \| ALL` | Which namespaces plan views (the dashboard plan list) show. Unset: the namespaces the resolver reports. An empty or malformed answer, or an exception, denies the view. Requires `PIPELINE_PLUGIN_MODULES`. |
 | Repo access hook | `PIPELINE_REPO_ACCESS_PLUGIN` | `factory()` returning an object with `check(namespace, repo, action, risk) -> AccessDecision` | Consulted before a dispatch, before a merge (scheduler and `approve_merge`), before a repository read, and when a plan naming a `repo_url` is saved, drafted or ingested. `action` is `dispatch`, `merge` or `read`; `read` is the dashboard's file, directory and search routes when they name a `repo_url`, with `risk` `low`. A plan's question is asked as `dispatch` with `risk` `low`, before anything is cloned, so a refused plan clones nothing. `repo` is `host/owner/name`. Unset: no hook, nothing changes. A refusal, an exception or a malformed answer refuses: a dispatch or scheduler merge parks the story with `access refused: <reason>`; `approve_merge` returns the error and leaves the story as it was; a refused read answers 403 `repository access refused`; a refused plan save, draft or ingest returns `access refused: <reason>`. A refused plan whose repository identity cannot be derived returns `access refused: repository_unidentified` when a hook is configured. A plugin must refuse an action it does not know. Requires `PIPELINE_PLUGIN_MODULES`. |
@@ -4455,6 +4469,7 @@ These keys are tenant settings (ADR 0015). Each is stored in the settings Store 
 | `triage_mode` | ceiling, `shadow` \| `execute` (shadow is tighter) | `shadow` | `set_setting` |
 | `overlord_precedent_limit` | pref, integer 0 to 50 (`0` turns precedent off) | `8` (`0` when the Store cannot be read) | `set_setting` |
 | `test_scope_always` | pref, comma-separated test paths or node ids a `scoped` run always includes | empty (`PIPELINE_TEST_SCOPE_ALWAYS` stands in for the deployment layer) | `set_setting` |
+| `test_scope_related_max` | pref, integer 0 to 2000 (`0` turns the rule off) | `100` (`PIPELINE_TEST_SCOPE_RELATED_MAX` stands in for the deployment layer) | `set_setting` |
 | `notification_routes` | pref, channel instances and routes | `{}` | `set_setting` (not the `deployment` layer) |
 | `role_routing` | pref, per-role provider/model pins | `{}` | `set_setting` (not the `deployment` layer) |
 

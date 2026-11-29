@@ -34,6 +34,7 @@ RESTRICTIVE = {
     "triage_mode": "shadow",
     "overlord_precedent_limit": 0,
     "test_scope_always": "",
+    "test_scope_related_max": 0,
 }
 
 _WARNING = "autonomy setting unreadable; using the restrictive value"

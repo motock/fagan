@@ -668,6 +668,11 @@ def main(argv: list[str] | None = None) -> int:
         help="count only rulings decided on or after this UTC date (inclusive)",
     )
     parser.add_argument("--json", action="store_true", help="print JSON instead of a table")
+    parser.add_argument(
+        "--unknown-breakdown",
+        action="store_true",
+        help="list the unknown class by reason key instead of the per-class report",
+    )
     args = parser.parse_args(argv)
     if args.plan is not None and args.scope not in (None, SCOPE_PLAN):
         parser.error("--plan reports each plan on its own; drop --scope or use --all for a pooled scope")
@@ -692,6 +697,15 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, TypeError, ValueError):
         print("error: a decisions log could not be read", file=sys.stderr)
         return 1
+    if args.unknown_breakdown:
+        from .triage_unknown_breakdown import print_breakdown, unknown_breakdown
+
+        rows = unknown_breakdown((decisions for _, _, decisions in plans), args.include_inferred, since)
+        if args.json:
+            print(json.dumps(rows, indent=2, sort_keys=True))
+        else:
+            print_breakdown(rows)
+        return 0
     try:
         report = scoped_readiness(plans, scope, include_inferred=args.include_inferred, since=since)
     except ValueError:

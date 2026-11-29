@@ -516,8 +516,8 @@ def _adjudicate_high_risk_merge(
     # Prior state captured before any mutation: the caller parks/merges only
     # after this returns, so the story dict still holds its pre-gate state.
     prior_status = story.get("status")
-
     prior_parked_reason = story.get("parked_reason")
+
     head_sha = _ruled_head_sha(story)
     if mode == "shadow":
         intro = (

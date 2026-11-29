@@ -47,6 +47,7 @@ ALLOWED_ACTIONS: dict[str, frozenset[str]] = {
     "transient_bookkeeping": frozenset({"retry_transient", "park_for_human"}),
     "review_inconclusive": frozenset({"resume_review", "park_for_human"}),
     "high_risk_hold": frozenset({"park_for_human"}),
+    "ci_not_started": frozenset({"park_for_human"}),
     "brief_conflicts_existing_test": frozenset({"amend_scope", "approve_test_edit", "rebrief", "park_for_human"}),
     "env_tool_missing": frozenset({"repo_issue", "park_for_human"}),
     "agent_failed_after_push": frozenset({"resume_review", "park_for_human"}),
@@ -67,6 +68,7 @@ _FAILED_RE = re.compile(r"^\s*FAILED\s+(\S+)", re.MULTILINE)
 _OWN_TEST_MAX_IDS = 10
 _NO_COMMIT_RE = re.compile(r"no new commit after (\d+) rework redispatches")
 _TRANSIENT_MARKERS = ("branch head unavailable", "plan lock contended", "unchanged_since_last_review")
+_CI_NOT_STARTED_PREFIX = "CI did not start:"
 _HIGH_RISK_MARKER = "high risk held for human review"
 _INCONCLUSIVE_PREFIX = "review inconclusive after "
 _INCONCLUSIVE_RE = re.compile(r"review inconclusive after (\d+) attempts")
@@ -138,6 +140,8 @@ def _classify(view: dict) -> ParkClass:
     missing = _missing_tool_facts(test_output)
     if missing is not None:
         return ParkClass("env_tool_missing", missing)
+    if reason.startswith(_CI_NOT_STARTED_PREFIX):
+        return ParkClass("ci_not_started", {})
     if _ci_is_red(view):
         return ParkClass("ci_red_after_rework", {"failing_ids": _ci_failing_ids(view)})
     no_commit = _NO_COMMIT_RE.search(reason)

@@ -11,6 +11,7 @@ from typing import Any
 
 from . import advance_merge as _home
 from .ci import SettingsContext
+from .ci_red_after_approval import CI_NOT_STARTED_PREFIX
 from .module_ref import _ModuleRef
 from .rebase_conflict_feedback import _merge_ci_rework_feedback
 from .telemetry import record_merge_result
@@ -226,6 +227,28 @@ def _count_gate_attempt(
     summary["notify"].append(key)
 
 
+def _route_ci_not_started(
+    plan_name: str,
+    key: str,
+    story: dict[str, Any],
+    gate_error: str,
+    summary: dict[str, Any],
+) -> bool:
+    """Park a story whose CI jobs never started; True if parked.
+
+    Not a test failure, so it never reaches CI rework or a counted merge
+    attempt. The ordinary hold reason is kept so a later green poll restores it.
+    """
+    if not gate_error.startswith(f"{CI_NOT_STARTED_PREFIX}:"):
+        return False
+    from .advance_merge_hold import _park_for_decision
+    from .merge_readjudication import _MERGE_HOLD_REASON
+
+    story["merge_hold_reason"] = _MERGE_HOLD_REASON
+    _park_for_decision(plan_name, key, story, {"reason": gate_error}, summary)
+    return True
+
+
 def handle_gate_failure(
     plan_name: str,
     key: str,
@@ -239,6 +262,8 @@ def handle_gate_failure(
 
     Always finishes the story for this tick (the old ``continue``).
     """
+    if _route_ci_not_started(plan_name, key, story, gate_error, summary):
+        return
     if _route_conflict_rework(plan_name, key, story, gate_error, summary):
         return
     if _route_ci_rework(

@@ -140,7 +140,7 @@ def test_checks_snapshot_aged_cache_entry_falls_back_to_rest(tmp_path, monkeypat
     snapshot = GitHubForge().checks_snapshot("feature", SHA)
 
     assert snapshot == CISnapshot({"unit": FAIL})
-    assert len(gh.argv) == 1
+    assert gh.argv[0][2].endswith(f"/commits/{SHA}/check-runs")
 
 
 def test_checks_snapshot_missing_cache_entry_falls_back_to_rest(tmp_path, monkeypatch, _isolated_state):
@@ -168,7 +168,7 @@ def test_checks_snapshot_max_age_zero_never_reads_the_cache(tmp_path, monkeypatc
     snapshot = GitHubForge().checks_snapshot("feature", SHA)
 
     assert snapshot == CISnapshot({"unit": FAIL})
-    assert len(gh.argv) == 1
+    assert gh.argv[0][2].endswith(f"/commits/{SHA}/check-runs")
 
 
 def test_checks_snapshot_empty_sha_never_reads_the_cache(tmp_path, monkeypatch, _isolated_state):

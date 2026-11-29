@@ -18,6 +18,7 @@ from .module_ref import _ModuleRef
 _notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 
 CI_FAILED_PREFIX = "CI failed after approval"
+CI_NOT_STARTED_PREFIX = "CI did not start"
 MAX_NAMES = 5
 _FAILED_RE = re.compile(r"^\s*FAILED\s+(\S+)", re.MULTILINE)
 
@@ -25,6 +26,11 @@ _FAILED_RE = re.compile(r"^\s*FAILED\s+(\S+)", re.MULTILINE)
 def is_ci_failed_park(story: dict[str, Any]) -> bool:
     reason = story.get("parked_reason")
     return isinstance(reason, str) and reason.startswith(CI_FAILED_PREFIX)
+
+
+def is_ci_not_started_park(story: dict[str, Any]) -> bool:
+    reason = story.get("parked_reason")
+    return isinstance(reason, str) and reason.startswith(CI_NOT_STARTED_PREFIX)
 
 
 def eligible_for_poll(story: dict[str, Any]) -> bool:
@@ -57,14 +63,36 @@ def _notify(plan_name: str, key: str, story: dict[str, Any], message: str, event
     _notify_user(plan_name, message, event=event, story_key=key, **extra)
 
 
+def _park_ci_not_started(
+    plan_name: str, key: str, story: dict[str, Any], current: dict[str, Any]
+) -> bool:
+    """Park once on a CI whose jobs never started, keeping the first hold reason."""
+    reason = str(current.get("error") or "job did not start")
+    if not is_ci_failed_park(story):
+        story["merge_hold_reason"] = story.get("parked_reason")
+    story["parked_reason"] = f"{CI_NOT_STARTED_PREFIX}: {reason}"
+    story["merge_park_evidence"] = {"pr_checks": current}
+    _notify(
+        plan_name,
+        key,
+        story,
+        f"{key} CI did not start: {story['pr_url']} - {reason}",
+        "story_ci_not_started",
+    )
+    return True
+
+
 def apply_ci_state(
     plan_name: str, key: str, story: dict[str, Any], current: dict[str, Any]
 ) -> bool:
     """Apply one polled CI state; True when the story's park changed."""
     state = current.get("state")
+    if state == "not_started" and not is_ci_not_started_park(story):
+        return _park_ci_not_started(plan_name, key, story, current)
     if state == "fail" and not is_ci_failed_park(story):
         names = ", ".join(failing_names(current)) or "see PR checks"
-        story["merge_hold_reason"] = story.get("parked_reason")
+        if not is_ci_not_started_park(story):
+            story["merge_hold_reason"] = story.get("parked_reason")
         story["parked_reason"] = f"{CI_FAILED_PREFIX}: {names}"
         story["merge_park_evidence"] = {"pr_checks": current}
         _notify(
@@ -75,7 +103,7 @@ def apply_ci_state(
             "story_ci_failed_after_approval",
         )
         return True
-    if state == "pass" and is_ci_failed_park(story) and "merge_hold_reason" in story:
+    if state == "pass" and _is_ci_hold_park(story) and "merge_hold_reason" in story:
         story["parked_reason"] = story.pop("merge_hold_reason")
         # Restored here (watch_ci_after_approval), not by the re-ruling poll,
         # because a CI-failed park's reason is not the hold reason. The
@@ -90,6 +118,10 @@ def apply_ci_state(
         )
         return True
     return False
+
+
+def _is_ci_hold_park(story: dict[str, Any]) -> bool:
+    return is_ci_failed_park(story) or is_ci_not_started_park(story)
 
 
 def watch_ci_after_approval(plan_name: str, key: str, story: dict[str, Any]) -> bool:

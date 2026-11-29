@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 
-import pipeline.server as p
 from pipeline import persistence as ppers
 from pipeline import triage
 from pipeline import triage_rebrief as tr
@@ -140,7 +139,6 @@ def test_policy_and_reference_name_the_class():
 def test_rebrief_executor_accepts_the_class_and_stores_diagnosis(tmp_path, monkeypatch):
     plan_dir = tmp_path / "plans"
     plan_dir.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", plan_dir)
     monkeypatch.setattr(ppers, "PLAN_DIR", plan_dir)
     monkeypatch.setattr(tr, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr(triage, "_notify_user", lambda *a, **k: None)

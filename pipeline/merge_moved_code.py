@@ -131,14 +131,14 @@ def _report(files: list[tuple[str, str | None, str | None]]) -> list[str]:
             changes = ["signature unchanged"]
         lines.append(f"{gone.name}: {route}, {', '.join([body_part, *changes])}")
 
-    for path, qualname, before, after in kept:
-        old_body, new_body = before.body, after.body
+    for path, qualname, old_entry, new_entry in kept:
+        old_body, new_body = old_entry.body, new_entry.body
         if available and len(new_body) * 2 < len(old_body):
             lines.append(
                 f"{qualname}: split in {path} ({len(old_body)} -> {len(new_body)} "
                 f"statements), {len(available)} new functions added"
             )
-        elif old_body == new_body and (changes := before.interface_changed(after)):
+        elif old_body == new_body and (changes := old_entry.interface_changed(new_entry)):
             lines.append(f"{qualname}: in {path}, {', '.join(changes)}")
     return lines
 

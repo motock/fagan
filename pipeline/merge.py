@@ -445,6 +445,18 @@ def _append_adjudication_decision(
     persistence._append_decision(plan_name, record)
 
 
+def _ruled_head_sha(story: dict[str, Any]) -> str:
+    """The commit a merge ruling is made on, or ``""`` when it is not recorded.
+
+    The head the review verdict is bound to is what the merge path merges; the
+    last reviewed head is the fallback. Never a guess.
+    """
+    for value in (story.get("review_verdict_sha"), story.get("last_reviewed_sha")):
+        if isinstance(value, str) and value:
+            return value
+    return ""
+
+
 def _adjudicate_high_risk_merge(
     story: dict[str, Any], plan_name: str | None = None, mode: str = "live"
 ) -> dict[str, str]:
@@ -505,7 +517,7 @@ def _adjudicate_high_risk_merge(
     # after this returns, so the story dict still holds its pre-gate state.
     prior_status = story.get("status")
     prior_parked_reason = story.get("parked_reason")
-
+    head_sha = _ruled_head_sha(story)
     if mode == "shadow":
         intro = (
             "MERGE ADJUDICATION: this story's merge gate is high-risk. This is "
@@ -569,6 +581,7 @@ def _adjudicate_high_risk_merge(
             "decided_at": datetime.now(UTC).isoformat(),
             "evidence_complete": evidence_complete(story),
             "mode": mode,
+            "head_sha": head_sha,
         }
     else:
         record = {
@@ -583,6 +596,7 @@ def _adjudicate_high_risk_merge(
             "decided_at": datetime.now(UTC).isoformat(),
             "evidence_complete": evidence_complete(story),
             "mode": mode,
+            "head_sha": head_sha,
         }
     try:
         _append_adjudication_decision(plan_name, record)

@@ -30,6 +30,7 @@ class GateOutcome:
 
     settings: Any
     mcp_touched: Any
+    head_sha: str = ""
 
 
 def preflight_refusal(plan_name: str, story_key: str) -> dict[str, Any] | None:
@@ -249,6 +250,11 @@ def _gate_steps(ctx: MergeContext) -> tuple[GateOutcome | None, dict[str, Any] |
     branch, refusal = _bind_branch(ctx)
     if refusal is not None:
         return None, refusal
+    # The head the approval covers, read BEFORE the rebase and push rewrite it
+    # (the push re-binds review_verdict_sha to the rebased head). _bind_branch
+    # has just checked this sha against the remote tip.
+    merged_head = ctx.story.get("review_verdict_sha")
+    merged_head = merged_head if isinstance(merged_head, str) else ""
     refusal = _rebase(ctx, branch)
     if refusal is not None:
         return None, refusal
@@ -261,7 +267,7 @@ def _gate_steps(ctx: MergeContext) -> tuple[GateOutcome | None, dict[str, Any] |
     refusal = _reverify(ctx, settings)
     if refusal is not None:
         return None, refusal
-    return GateOutcome(settings, _merge_pr_step(ctx)), None
+    return GateOutcome(settings, _merge_pr_step(ctx), merged_head), None
 
 
 def run_merge_gate(
@@ -334,6 +340,7 @@ def finish_merge(ctx: MergeContext, outcome: GateOutcome) -> dict[str, Any]:
         human_action="merge_held",
         new_status="done",
         principal=_home.actor_id(),
+        head_sha=outcome.head_sha,
     )
     _ticketing._mark_plane_done(ctx.story_key, ctx.plan_name)
     if outcome.mcp_touched:

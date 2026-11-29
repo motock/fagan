@@ -124,7 +124,7 @@ _HUMAN_INPUT_ACTIONS = frozenset({"amend_scope", "rebrief", "approve_test_edit"}
 
 
 #: The outcomes one scored pairing can add to a class.
-_OUTCOMES = ("agree", "false_proceed", "false_park", "park_needed_input")
+_OUTCOMES = ("agree", "false_proceed", "false_park", "park_needed_input", "superseded")
 
 
 def _tally() -> dict[str, Any]:
@@ -175,12 +175,19 @@ def _count_pair(
     ``include_inferred`` is set, so promotion never rests on inferred evidence
     unless the operator chose that.
     """
+    # A superseded pairing answers a different commit: it is shown on its own
+    # and is neither paired nor an outcome of the rate.
+    superseded = scored["superseded"]
     if resolution.get("inferred") is True:
-        tally["paired_inferred"] += 1
+        if not superseded:
+            tally["paired_inferred"] += 1
         for key in _OUTCOMES:
             tally[f"{key}_inferred"] += scored[key]
         if not include_inferred:
             return
+    if superseded:
+        tally["superseded"] += superseded
+        return
     tally["paired_count"] += 1
     for key in _OUTCOMES:
         tally[key] += scored[key]
@@ -243,7 +250,13 @@ def _score(
         tally["agree"] += 1
 
 
-def _score_merge(tally: dict[str, int], ruling: Any, human_action: Any) -> None:
+def _score_merge(
+    tally: dict[str, int],
+    ruling: Any,
+    human_action: Any,
+    ruling_head: Any = "",
+    resolution_head: Any = "",
+) -> None:
     """Score one paired high-risk merge adjudication.
 
     The human's answer to a merge adjudication is ``merge_held``, not ``park``.
@@ -251,7 +264,14 @@ def _score_merge(tally: dict[str, int], ruling: Any, human_action: Any) -> None:
     ``proceed`` ruling the human answered some other way is a false proceed. A
     ``park`` ruling that the human held is a false park; every other pairing
     agrees with what the machine ruled.
+
+    When the ruling and the resolution both name a head and the two differ, the
+    human answered a different commit than the one ruled on: the pairing is
+    ``superseded`` and scores as neither agreement nor error.
     """
+    if ruling_head and resolution_head and ruling_head != resolution_head:
+        tally["superseded"] += 1
+        return
     held = human_action == _HUMAN_MERGE_HELD
     if ruling == _MERGE_PROCEED:
         if held:
@@ -362,6 +382,7 @@ def _classify(
     records = list(decisions)
     resolutions = _latest_resolutions(records)
     choices = _count_choices(records)
+    repeats = _repeated_adjudications(records)
     tallies: dict[str, dict[str, int]] = {name: _tally() for name in ALLOWED_ACTIONS}
     tallies.setdefault(HIGH_RISK_MERGE_CLASS, _tally())
     for name in choices:
@@ -373,6 +394,8 @@ def _classify(
             if ruled_on is None or ruled_on < since:
                 continue
         if question == _ADJUDICATION_QUESTION:
+            if id(ruling) in repeats:
+                continue
             _tally_adjudication(tallies, resolutions, ruling, include_inferred)
             continue
         if question != _RULING_QUESTION:
@@ -388,6 +411,33 @@ def _classify(
         _score(scored, ruling.get("action"), resolution.get("human_action"), resolution)
         _count_pair(tally, resolution, scored, include_inferred)
     return tallies, choices
+
+
+def _repeated_adjudications(records: list[dict[str, Any]]) -> set[int]:
+    """The ``id`` of every high-risk merge ruling that a later one on its head replaces.
+
+    A held story is ruled on again at each CI state change, so rulings are
+    grouped by ``(story_key, head_sha)`` and only the latest of a group counts.
+    A ruling with no head is never grouped. Only rulings that would be scored
+    are grouped: an empty ruling or one made on incomplete evidence is not one.
+    """
+    latest: dict[tuple[Any, str], dict[str, Any]] = {}
+    repeats: set[int] = set()
+    for record in records:
+        head = record.get("head_sha")
+        if (
+            record.get("question") != _ADJUDICATION_QUESTION
+            or not record.get("ruling")
+            or record.get("evidence_complete") is False
+            or not isinstance(head, str)
+            or not head
+        ):
+            continue
+        group = (record.get("story_key"), head)
+        if group in latest:
+            repeats.add(id(latest[group]))
+        latest[group] = record
+    return repeats
 
 
 def _pool(parts: Iterable[_Counts]) -> _Counts:
@@ -526,7 +576,13 @@ def _tally_adjudication(
     if resolution is None:
         return
     scored = _tally()
-    _score_merge(scored, merge_ruling, resolution.get("human_action"))
+    _score_merge(
+        scored,
+        merge_ruling,
+        resolution.get("human_action"),
+        ruling.get("head_sha"),
+        resolution.get("head_sha"),
+    )
     _count_pair(tally, resolution, scored, include_inferred)
 
 
@@ -563,7 +619,7 @@ def _print_table(report: dict[str, dict[str, dict[str, Any]]], since: date | Non
         f"max false-park {limits['max_false_park_percent']}%"
     )
     header = (
-        f"{'plan':<24}{'class':<28}{'shadow':>7}{'paired':>8}{'agree':>7}{'f-proc':>7}{'f-park':>7}{'rate':>7}"
+        f"{'plan':<24}{'class':<28}{'shadow':>7}{'paired':>8}{'agree':>7}{'f-proc':>7}{'f-park':>7}{'super':>7}{'rate':>7}"
         f"{'choices':>9}{'chose-rec':>10}  eligible  tier  latest"
     )
     print(header)
@@ -573,7 +629,7 @@ def _print_table(report: dict[str, dict[str, dict[str, Any]]], since: date | Non
             eligible = "yes" if cls["eligible"] else "no"
             print(
                 f"{scope_key:<24}{name:<28}{cls['shadow_count']:>7}{cls['paired_count']:>8}"
-                f"{cls['agree']:>7}{cls['false_proceed']:>7}{cls['false_park']:>7}{rate:>7}"
+                f"{cls['agree']:>7}{cls['false_proceed']:>7}{cls['false_park']:>7}{cls['superseded']:>7}{rate:>7}"
                 f"{cls['park_option_choices']:>9}{cls['park_option_agreements']:>10}  "
                 f"{eligible:<8}  {cls['tier']}  {cls['latest']}"
             )

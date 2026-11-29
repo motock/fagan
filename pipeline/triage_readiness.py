@@ -50,6 +50,7 @@ import argparse
 import json
 import sys
 from collections.abc import Iterable
+from datetime import UTC, date, datetime
 from typing import Any
 
 from .actor import current_namespace
@@ -126,8 +127,9 @@ _HUMAN_INPUT_ACTIONS = frozenset({"amend_scope", "rebrief", "approve_test_edit"}
 _OUTCOMES = ("agree", "false_proceed", "false_park", "park_needed_input")
 
 
-def _tally() -> dict[str, int]:
-    tally = {
+def _tally() -> dict[str, Any]:
+    tally: dict[str, Any] = {
+        "latest": None,
         "shadow_count": 0,
         "paired_count": 0,
         "incomplete_evidence": 0,
@@ -136,6 +138,27 @@ def _tally() -> dict[str, int]:
     tally.update(dict.fromkeys(_OUTCOMES, 0))
     tally.update({f"{key}_inferred": 0 for key in _OUTCOMES})
     return tally
+
+
+def _ruling_date(ruling: dict[str, Any]) -> date | None:
+    """The UTC date of a ruling's ``decided_at``, or ``None`` when it has no usable one."""
+    decided_at = ruling.get("decided_at")
+    if not isinstance(decided_at, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(decided_at)
+    except ValueError:
+        return None
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(UTC)
+    return moment.date()
+
+
+def _note_latest(tally: dict[str, Any], ruling: dict[str, Any]) -> None:
+    """Record the date of a counted ruling when it is the class's most recent."""
+    ruled_on = _ruling_date(ruling)
+    if ruled_on is not None and (tally["latest"] is None or ruled_on.isoformat() > tally["latest"]):
+        tally["latest"] = ruled_on.isoformat()
 
 
 def _count_pair(
@@ -310,6 +333,7 @@ def _verdict(tally: dict[str, int], limits: dict[str, Any], tier: str) -> dict[s
         blockers.append(f"false-park rate above {max_percent}%")
     return {
         **tally,
+        "latest": tally["latest"] or "-",
         "false_park_rate": false_park / paired if paired else None,
         "eligible": not blockers,
         "blockers": blockers,
@@ -321,12 +345,19 @@ def _verdict(tally: dict[str, int], limits: dict[str, Any], tier: str) -> dict[s
 _Counts = tuple[dict[str, dict[str, int]], dict[str, dict[str, int]]]
 
 
-def _classify(decisions: Iterable[dict[str, Any]], include_inferred: bool = False) -> _Counts:
+def _classify(
+    decisions: Iterable[dict[str, Any]],
+    include_inferred: bool = False,
+    since: date | None = None,
+) -> _Counts:
     """Count one set of decisions: the per-class tallies and the park option choices.
 
     Pairing happens here, inside the set given, so a set is always one plan or
     one pooled scope of plans that each paired within themselves.
     ``include_inferred`` decides whether inferred pairings enter the counts.
+    With ``since``, a ruling counts only when its ``decided_at`` falls on or after
+    that UTC date; one with no usable timestamp is left out, and a resolution
+    pairs only with a ruling that counts.
     """
     records = list(decisions)
     resolutions = _latest_resolutions(records)
@@ -337,6 +368,10 @@ def _classify(decisions: Iterable[dict[str, Any]], include_inferred: bool = Fals
         tallies.setdefault(name, _tally())
     for ruling in records:
         question = ruling.get("question")
+        if since is not None and question in (_ADJUDICATION_QUESTION, _RULING_QUESTION):
+            ruled_on = _ruling_date(ruling)
+            if ruled_on is None or ruled_on < since:
+                continue
         if question == _ADJUDICATION_QUESTION:
             _tally_adjudication(tallies, resolutions, ruling, include_inferred)
             continue
@@ -345,6 +380,7 @@ def _classify(decisions: Iterable[dict[str, Any]], include_inferred: bool = Fals
         name = ruling.get("park_class") or _UNKNOWN_CLASS
         tally = tallies.setdefault(name, _tally())
         tally["shadow_count"] += 1
+        _note_latest(tally, ruling)
         resolution = _paired_resolution(resolutions, ruling)
         if resolution is None:
             continue
@@ -365,7 +401,11 @@ def _pool(parts: Iterable[_Counts]) -> _Counts:
         for name, tally in part_tallies.items():
             pooled = tallies.setdefault(name, _tally())
             for key, value in tally.items():
-                pooled[key] += value
+                if key == "latest":
+                    if value is not None and (pooled[key] is None or value > pooled[key]):
+                        pooled[key] = value
+                else:
+                    pooled[key] += value
         for name, count in part_choices.items():
             pooled_choices = choices.setdefault(name, _choice_tally())
             for key, value in count.items():
@@ -387,6 +427,7 @@ def readiness(
     decisions: Iterable[dict[str, Any]],
     limits: dict[str, Any] | None = None,
     include_inferred: bool = False,
+    since: date | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Return the promotion readiness of each park class in ``decisions``.
 
@@ -397,10 +438,11 @@ def readiness(
     judged against and the class's matrix ``tier``; an ineligible class always
     names at least one blocker. ``limits`` defaults to :func:`thresholds`.
     Inferred pairings are reported apart; ``include_inferred`` counts them too.
+    ``since`` counts only rulings decided on or after that UTC date.
     """
     if limits is None:
         limits = thresholds()
-    return _verdicts(_classify(decisions, include_inferred), limits)
+    return _verdicts(_classify(decisions, include_inferred, since), limits)
 
 
 def scoped_readiness(
@@ -408,6 +450,7 @@ def scoped_readiness(
     scope: str,
     limits: dict[str, Any] | None = None,
     include_inferred: bool = False,
+    since: date | None = None,
 ) -> dict[str, dict[str, dict[str, Any]]]:
     """Return the readiness report of ``plans`` judged over ``scope``.
 
@@ -424,7 +467,7 @@ def scoped_readiness(
     if limits is None:
         limits = thresholds()
     counted = [
-        (namespace, plan, _classify(decisions, include_inferred))
+        (namespace, plan, _classify(decisions, include_inferred, since))
         for namespace, plan, decisions in plans
     ]
     if scope == SCOPE_PLAN:
@@ -478,6 +521,7 @@ def _tally_adjudication(
         tally["incomplete_evidence"] += 1
         return
     tally["shadow_count"] += 1
+    _note_latest(tally, ruling)
     resolution = _paired_resolution(resolutions, ruling)
     if resolution is None:
         return
@@ -510,7 +554,9 @@ def _read_namespaced_plans() -> list[tuple[str, str, list[dict[str, Any]]]]:
     return plans
 
 
-def _print_table(report: dict[str, dict[str, dict[str, Any]]]) -> None:
+def _print_table(report: dict[str, dict[str, dict[str, Any]]], since: date | None = None) -> None:
+    if since is not None:
+        print(f"since: {since.isoformat()}")
     limits = thresholds()
     print(
         f"thresholds: min paired {limits['min_paired']}, "
@@ -518,7 +564,7 @@ def _print_table(report: dict[str, dict[str, dict[str, Any]]]) -> None:
     )
     header = (
         f"{'plan':<24}{'class':<28}{'shadow':>7}{'paired':>8}{'agree':>7}{'f-proc':>7}{'f-park':>7}{'rate':>7}"
-        f"{'choices':>9}{'chose-rec':>10}  eligible  tier"
+        f"{'choices':>9}{'chose-rec':>10}  eligible  tier  latest"
     )
     print(header)
     for scope_key, classes in report.items():
@@ -529,12 +575,12 @@ def _print_table(report: dict[str, dict[str, dict[str, Any]]]) -> None:
                 f"{scope_key:<24}{name:<28}{cls['shadow_count']:>7}{cls['paired_count']:>8}"
                 f"{cls['agree']:>7}{cls['false_proceed']:>7}{cls['false_park']:>7}{rate:>7}"
                 f"{cls['park_option_choices']:>9}{cls['park_option_agreements']:>10}  "
-                f"{eligible:<8}  {cls['tier']}"
+                f"{eligible:<8}  {cls['tier']}  {cls['latest']}"
             )
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point. Read-only. Returns 0 on a report, 1 if a log is unreadable."""
+    """CLI entry point. Read-only. Returns 0 on a report, 1 if a log is unreadable, 2 on a bad --since."""
     parser = argparse.ArgumentParser(
         prog="python -m pipeline.triage_readiness",
         description="Report per park class whether its shadow rulings meet ADR 0014 decision 8.",
@@ -555,10 +601,24 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="count pairings the backfill inferred from story history toward the thresholds",
     )
+    parser.add_argument(
+        "--since",
+        metavar="YYYY-MM-DD",
+        help="count only rulings decided on or after this UTC date (inclusive)",
+    )
     parser.add_argument("--json", action="store_true", help="print JSON instead of a table")
     args = parser.parse_args(argv)
     if args.plan is not None and args.scope not in (None, SCOPE_PLAN):
         parser.error("--plan reports each plan on its own; drop --scope or use --all for a pooled scope")
+    since = None
+    if args.since is not None:
+        try:
+            since = datetime.strptime(args.since, "%Y-%m-%d").replace(tzinfo=UTC).date()
+        except ValueError:
+            since = None
+        if since is None or since > datetime.now(UTC).date():
+            print("error: --since must be a past or present date as YYYY-MM-DD", file=sys.stderr)
+            return 2
     scope = args.scope or (SCOPE_DEPLOYMENT if args.all else SCOPE_PLAN)
 
     try:
@@ -572,14 +632,18 @@ def main(argv: list[str] | None = None) -> int:
         print("error: a decisions log could not be read", file=sys.stderr)
         return 1
     try:
-        report = scoped_readiness(plans, scope, include_inferred=args.include_inferred)
+        report = scoped_readiness(plans, scope, include_inferred=args.include_inferred, since=since)
     except ValueError:
         print("error: a plan name is held in more than one namespace; use --scope team or deployment", file=sys.stderr)
         return 1
     if args.json:
+        if since is not None:
+            for classes in report.values():
+                for cls in classes.values():
+                    cls["since"] = since.isoformat()
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
-        _print_table(report)
+        _print_table(report, since)
     return 0
 
 

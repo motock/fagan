@@ -203,6 +203,8 @@ in practice.
 
 - The overlord no longer rules on a high-risk merge while its PR checks are still pending. The merge stays held with no ruling recorded, and the hold is re-adjudicated once CI finishes; a cached pending CI snapshot is read again rather than trusted.
 
+- Context sources: the prompt budget is granted to `authority: policy` sections before reference sections, so an optional reference source can no longer crowd out a required policy source.
+
 ### Fixed
 
 - Workspace search (`GET /api/workspace/search`, the chat `search_code` tool and the `search_repository` MCP tool) names each match's path relative to the repository root (`src/app.py:12:...`) instead of the server's absolute clone path. The absolute path no longer reaches a caller.

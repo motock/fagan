@@ -2076,6 +2076,8 @@ the story's `agent_instructions` → `authority: reference` sources → repo
 `CLAUDE.md` / `.claude/rules/` → global fagan rules → persona defaults. A
 source can never override the safety core.
 
+When the sections for a phase do not all fit `max_total_chars`, room is granted to `authority: policy` sections first and then to reference sections, each group in render order. A required section that does not fit blocks the phase; an optional one is left out with a visible line. The rendered order does not change.
+
 ---
 
 ## Preflight ingest gate

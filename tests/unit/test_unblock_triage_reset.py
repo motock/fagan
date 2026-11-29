@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import pytest
 
-import pipeline.server as p
-from pipeline import persistence as ppers
 from pipeline import server_tools_lifecycle as lifecycle
 from pipeline import unpark as unpark_mod
 from pipeline.store import FileStore
@@ -20,14 +18,9 @@ PLAN = "forge"
 STORY = "S1"
 
 
-@pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    d = tmp_path / "plans"
-    d.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", d)
-    monkeypatch.setattr(ppers, "PLAN_DIR", d)
+@pytest.fixture(autouse=True)
+def _isolated(plan_dir, monkeypatch):
     monkeypatch.setattr(unpark_mod, "_notify_user", lambda *a, **k: None)
-    return d
 
 
 def _write(**extra) -> None:

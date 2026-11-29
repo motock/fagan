@@ -1966,6 +1966,19 @@ paths or node ids added to every `scoped` run, on the host and in the agent's
 own and CI-failure targets. With no other target, the list alone is the target
 list of a pytest command.
 
+The `test_scope_related_max` setting (env `PIPELINE_TEST_SCOPE_RELATED_MAX`)
+adds existing test files that read a changed production file indirectly. A
+test is selected when its text contains `inspect.getsource`, `.read_text(`,
+`subprocess.` or `open(` AND names a changed `.py` production file by path
+(`pipeline/merge.py`), file name (`merge.py`) or dotted module
+(`pipeline.merge`) as a whole token; `__init__.py` matches by path and dotted
+package only. Tests that name the path or module rank before those naming only
+the file name, then by path, and the first `test_scope_related_max` are kept.
+They follow the `always` targets on the host and in the agent's
+`LOCAL_AGENT_TEST_SCOPE` (`related_max` key; absent means off). A git or file
+read failure adds none and logs one warning. `test_scope_grade` records
+`related` (added) and `related_capped` (left out by the cap).
+
 `get_effective_config` reports a `test_scope` block: the plan-level resolution
 (without any story's own request) with its `source`, `lock_rejections` and
 `invalid_layers`.
@@ -3182,6 +3195,7 @@ an unconfigured deployment would 404 on every scheduled tick, burn the
 | `PIPELINE_SETTINGS_PLUGIN` | *(unset → off)* | `module:attr` factory `() -> provider` returning org/team policy settings — see the "Plugins (operator-supplied adapters)" section |
 | `PIPELINE_FILE_SIZE_POLICY` | `advisory` | `advisory` \| `enforced` — the file-size policy request; see "File size policy". Unknown values resolve to `advisory`. |
 | `PIPELINE_TEST_SCOPE_ALWAYS` | *(empty)* | Comma-separated repository-relative test paths or pytest node ids that every `scoped` run adds after its other targets (for repository-wide ratchet tests no changed-file rule selects). Stands in for the deployment layer of the `test_scope_always` setting; a team_repo, team or org value overrides it. An unsafe entry is dropped with one warning (a count, never the value); an entry whose file is missing is dropped silently. Ignored for a non-pytest test command. Recorded as `test_scope_grade.always`; see "Test scope". |
+| `PIPELINE_TEST_SCOPE_RELATED_MAX` | `100` | Integer 0 to 2000: the most existing tests that read a changed production file a `scoped` run adds; `0` turns the rule off. Stands in for the deployment layer of the `test_scope_related_max` setting; an invalid value falls back to `100` with one warning. Ignored for a non-pytest test command. Recorded as `test_scope_grade.related` and `related_capped`; see "Test scope". |
 | `PIPELINE_CHANNEL_PLUGINS` | *(unset → off)* | Comma list of `module:attr` registrars called with `register_channel_type` — see the "Plugins (operator-supplied adapters)" section |
 | `PIPELINE_CREDENTIALS_PLUGIN` | *(unset → off)* | `module:attr` factory `() -> CredentialProvider` (its `get(ref) -> Credential \| None` resolves `env`, `model` and `notification` credentials) — see the "Credentials (operator-supplied provider)" section. A bad plugin raises and never falls back to ambient values |
 | `PLANE_BASE` | `http://localhost` | Plane instance URL |
@@ -4455,6 +4469,7 @@ These keys are tenant settings (ADR 0015). Each is stored in the settings Store 
 | `triage_mode` | ceiling, `shadow` \| `execute` (shadow is tighter) | `shadow` | `set_setting` |
 | `overlord_precedent_limit` | pref, integer 0 to 50 (`0` turns precedent off) | `8` (`0` when the Store cannot be read) | `set_setting` |
 | `test_scope_always` | pref, comma-separated test paths or node ids a `scoped` run always includes | empty (`PIPELINE_TEST_SCOPE_ALWAYS` stands in for the deployment layer) | `set_setting` |
+| `test_scope_related_max` | pref, integer 0 to 2000 (`0` turns the rule off) | `100` (`PIPELINE_TEST_SCOPE_RELATED_MAX` stands in for the deployment layer) | `set_setting` |
 | `notification_routes` | pref, channel instances and routes | `{}` | `set_setting` (not the `deployment` layer) |
 | `role_routing` | pref, per-role provider/model pins | `{}` | `set_setting` (not the `deployment` layer) |
 

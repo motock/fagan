@@ -13,9 +13,11 @@ from .build_detect import (
     failed_node_ids,
 )
 from .config import _LOCAL_BACKEND_NAMES
+from .test_scope_related import related_test_paths
 
 NO_TESTS_CMD = [sys.executable, "-c", "print('test_scope=scoped: no tests in scope on the pipeline host; the full suite runs in remote CI')"]
 MAX_CI_FAILURE_TARGETS = 200
+MAX_RELATED_TEST_BYTES = 1_000_000
 logger = logging.getLogger("pipeline.test_scope_run")
 _NODE_ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*\.py(::\S+)?$")
 
@@ -64,9 +66,9 @@ def usable_always_entries(worktree, entries) -> list[str]:
 
 
 def scoped_test_cmd(test_cmd: list[str], *, acceptance: list[str], own: list[str], ci_failures: list[str], test_dir,
-                    always: list[str] | tuple[str, ...] = ()) -> list[str]:
+                    always: list[str] | tuple[str, ...] = (), related: list[str] | tuple[str, ...] = ()) -> list[str]:
     if _is_pytest_cmd(test_cmd):
-        targets = list(dict.fromkeys([*acceptance, *own, *ci_failures, *always]))
+        targets = list(dict.fromkeys([*acceptance, *own, *ci_failures, *always, *related]))
         if not targets:
             return list(NO_TESTS_CMD)
         return [*test_cmd, *targets]
@@ -114,6 +116,45 @@ def changed_test_paths(worktree, base_branch: str) -> list[str]:
     return sorted({p for p in [*committed, *uncommitted, *untracked] if _is_test_file_path(p)})
 
 
+def _is_production_path(path: str) -> bool:
+    return path.endswith(".py") and not _is_test_file_path(path)
+
+
+def changed_production_paths(worktree, base_branch: str) -> list[str]:
+    """Repo-relative python production files changed, committed or not; raises when git fails."""
+    committed = _git_lines(worktree, "diff", "--name-only", "--diff-filter=ACM", f"{base_branch}...HEAD")
+    if committed is None:
+        raise OSError("git diff failed")
+    uncommitted = _git_lines(worktree, "diff", "--name-only", "--diff-filter=ACM", "HEAD") or []
+    untracked = _git_lines(worktree, "ls-files", "--others", "--exclude-standard") or []
+    return sorted({p for p in [*committed, *uncommitted, *untracked] if _is_production_path(p)})
+
+
+def _read_test_texts(worktree) -> dict[str, str]:
+    root = Path(worktree)
+    texts: dict[str, str] = {}
+    for pattern in ("test_*.py", "*_test.py"):
+        for path in (root / "tests").rglob(pattern):
+            if path.is_file() and path.stat().st_size <= MAX_RELATED_TEST_BYTES:
+                texts[path.relative_to(root).as_posix()] = path.read_text(errors="replace")
+    return texts
+
+
+def related_targets(worktree, base_branch: str, cap) -> tuple[list[str], int]:
+    """Existing tests that read a changed production file, up to *cap*, and the count left out.
+
+    Any failure reading git or files fails open to no related tests.
+    """
+    if not isinstance(cap, int) or isinstance(cap, bool) or cap <= 0:
+        return [], 0
+    try:
+        changed = changed_production_paths(worktree, base_branch)
+        return related_test_paths(changed, _read_test_texts(worktree), cap) if changed else ([], 0)
+    except Exception as exc:  # noqa: BLE001 - a scope widening never breaks the run
+        logger.warning("test_scope_related: selection failed", extra={"error_type": type(exc).__name__})
+        return [], 0
+
+
 def _absolute(worktree, rel_paths: list[str]) -> list[str]:
     return [str(Path(worktree) / p) for p in rel_paths]
 
@@ -135,18 +176,27 @@ def grade_test_cmd(story: dict, story_key: str, worktree, test_dir, base_test_cm
     own = changed_test_paths(worktree, _default_branch())
     ci = ci_failure_targets(story.get("review_feedback")) if story.get("ci_rework") else []
     always = usable_always_entries(worktree, story.get("test_scope_always")) if _is_pytest_cmd(base_test_cmd) else []
-    targets = [*acceptance, *own, *ci, *always]
+    related, capped = (
+        related_targets(worktree, _default_branch(), story.get("test_scope_related_max", 0))
+        if _is_pytest_cmd(base_test_cmd) else ([], 0)
+    )
+    targets = [*acceptance, *own, *ci, *always, *related]
     cmd = scoped_test_cmd(
         base_test_cmd,
         acceptance=_absolute(worktree, acceptance),
         own=_absolute(worktree, own),
         ci_failures=_absolute(worktree, ci),
         always=_absolute(worktree, always),
+        related=_absolute(worktree, related),
         test_dir=test_dir,
     )
+    if capped:
+        logger.info("test_scope_related: cap left tests out", extra={"related": len(related), "related_capped": capped})
     story["test_scope_grade"] = {
         "targets": list(dict.fromkeys(targets)),
         "always": always,
+        "related": len(related),
+        "related_capped": capped,
         "no_tests": is_no_tests_cmd(cmd),
         "ts": datetime.now(UTC).isoformat(),
     }
@@ -164,6 +214,7 @@ def local_scope_kwargs(story: dict, dispatch_backend: str, worktree) -> dict:
             "ci_failures": ci_failure_targets(story.get("review_feedback")) if story.get("ci_rework") else [],
             "base_branch": _default_branch(),
             "always": list(story.get("test_scope_always") or []),
+            "related_max": story.get("test_scope_related_max", 0),
         }
     }
 
@@ -178,6 +229,9 @@ def _malformed_spec(spec) -> bool:
         return True
     always = spec.get("always", [])
     if not isinstance(always, list) or not all(isinstance(p, str) for p in always):
+        return True
+    related_max = spec.get("related_max", 0)
+    if not isinstance(related_max, int) or isinstance(related_max, bool):
         return True
     return not isinstance(spec.get("base_branch"), str)
 
@@ -196,8 +250,10 @@ def agent_scoped_test_argv(cwd, test_dir, test_cmd: list[str], raw_spec: str | N
     ci = [node_id for node_id in spec["ci_failures"] if _is_safe_node_id(node_id)]
     own = changed_test_paths(cwd, spec["base_branch"])
     always = usable_always_entries(cwd, spec.get("always", [])) if _is_pytest_cmd(test_cmd) else []
+    related, _ = related_targets(cwd, spec["base_branch"], spec.get("related_max", 0)) if _is_pytest_cmd(test_cmd) else ([], 0)
     return scoped_test_cmd(
         test_cmd,
+        related=_absolute(cwd, related),
         acceptance=_absolute(cwd, acceptance),
         own=_absolute(cwd, own),
         ci_failures=_absolute(cwd, ci),

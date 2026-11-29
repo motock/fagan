@@ -30,6 +30,7 @@ def test_registry_holds_exactly_the_eight_plan_keys():
         "dispatch_hold",
         "overlord_precedent_limit",
         "test_scope_always",
+        "test_scope_related_max",
     }
     assert "overlord_precedent_limit" in REGISTRY
 
@@ -102,6 +103,7 @@ def test_legacy_env_names_are_the_plan_names():
         "dispatch_hold": "",
         "overlord_precedent_limit": "",
         "test_scope_always": "",
+        "test_scope_related_max": "",
     }
     assert REGISTRY["dispatch_hold"].legacy_env == ""
 

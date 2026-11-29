@@ -197,6 +197,8 @@ never from `parked_reason` text alone.
 | `pr_open_failed` | `parked_reason` starts `approved but the pull request could not be opened after N attempts`; fact `n` | `retry_transient` \| `park_for_human` |
 | `unknown` | none of the above | the seven existing actions |
 
+For `no_commit_first_attempt`: when the agent's report says the fix needs a kind of change the story forbids (for example a production change on a story scoped test-only, or the reverse), rule `park_for_human`. Widening the kind of change a story allows is the owner's decision, however concrete the diagnosis and however small the fix. `amend_scope` on this class is only for adding a path of the kind the story already allows. When the agent's report names a different cause from the brief and its fix stays within the kind of change the story allows, rule `rebrief` with that diagnosis; a stronger model is not the answer.
+
 A story's own branch owns the files it added or changed. Editing those files to fix a lint finding is not an existing-test edit, so `rebrief` with the lint finding as the DIAGNOSIS is the expected ruling for `own_lint_failure`. A lint finding in a file the branch did not touch is a red baseline (`repo_issue`), not this class.
 
 The five new actions (`resolve_rebase`, `retry_transient`, `rebrief`, `approve_test_edit`,

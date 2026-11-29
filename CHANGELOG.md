@@ -11,6 +11,7 @@ in practice.
 
 ### Added
 
+- The overlord policy states that on a `no_commit_first_attempt` park, a fix needing a kind of change the story forbids is `park_for_human` (widening the kind of change is the owner's decision), `amend_scope` only adds a path of an allowed kind, and a different cause within the allowed kind is a `rebrief`.
 - Four more known-answer overlord scenarios from the 2026-11-29 rulings: a green merge that cannot handle the incident it names (park), a renamed test that is not a deletion (proceed), an agent that stopped with the correct diagnosis (rebrief) and one that stopped on a production defect (park for human).
 - Five park reasons that classified as `unknown` have their own park classes with narrow allowed actions (`no_commit_first_attempt`, `triage_cap_reached`, `guardrail_refused`, `rework_budget_exhausted`, `pr_open_failed`); a ruling outside the set is replaced with `park_for_human`.
 - Triage ruling records carry a normalised `reason_key`, and `python -m pipeline.triage_readiness --unknown-breakdown` lists the `unknown` park class by that key (older records show as `(not recorded)`).

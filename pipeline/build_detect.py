@@ -730,11 +730,15 @@ def _last_done_summary(agent_log: Path) -> str:
     local_agent.py's `done` tool prints its summary argument verbatim as
     "[step N] DONE: <summary>"; this is that real signal, not a fictitious
     exit protocol."""
-    if not agent_log.exists():
-        return ""
+    from . import worktree_files
+
     marker = "] DONE:"
     last = ""
-    with open(agent_log, "rb") as fh:
+    try:
+        fh = worktree_files.open_read(Path(agent_log).parent, Path(agent_log).name)
+    except (FileNotFoundError, worktree_files.WorktreeFileRefused):
+        return ""
+    with fh:
         for raw in fh:
             line = raw.decode("utf-8", errors="replace").strip()
             idx = line.find(marker)

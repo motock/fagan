@@ -13,7 +13,7 @@ from datetime import UTC, datetime  # noqa: F401
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, server_bindings, tenant_exec  # noqa: F401
+from . import bound_records, server_bindings, tenant_exec, worktree_files  # noqa: F401
 from .build_detect import (
     _acceptance_rel_paths,  # noqa: F401
     _is_pytest_cmd,  # noqa: F401
@@ -103,7 +103,7 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
     if result is not None:
         return result
 
-    last_log_line = server_bindings.server()._last_nonempty_line(agent_log) if agent_log.exists() else ""
+    last_log_line = server_bindings.server()._last_nonempty_line(agent_log) if worktree_files.is_regular_file(worktree, "agent.log") else ""
     result = check_infra_failure(
         plan_name, story_key, story, manifest, pid, worktree, last_log_line)
     if result is not None:

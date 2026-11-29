@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from app import role_registry
 
-from . import bound_records, persistence, server_bindings, tenant_exec
+from . import bound_records, persistence, server_bindings, tenant_exec, worktree_files
 from . import ticketing as _ticketing
 from .actor import current_namespace
 
@@ -410,16 +410,18 @@ def _acceptance_tampered(story: dict[str, Any], worktree: str) -> list[str]:
     }
     tampered = []
     for path, expected in digests.items():
-        target = Path(worktree) / path
-        if not target.is_file():
+        try:
+            with worktree_files.open_read(worktree, path) as fh:
+                content = fh.read()
+        except OSError:
             tampered.append(path)
             continue
-        actual = hashlib.sha256(target.read_bytes()).hexdigest()
+        actual = hashlib.sha256(content).hexdigest()
         if actual == expected:
             continue
         if not tdd_split:
             original = sources.get(path, "")
-            if original and target.read_bytes().startswith(
+            if original and content.startswith(
                 original.encode("utf-8")
             ):
                 continue

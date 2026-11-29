@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from pipeline import worktree_files
 from pipeline.paths import _WORKTREE_LOG_EXCLUDES
 
 logger = logging.getLogger(__name__)
@@ -120,7 +121,7 @@ def _parse_numstat(raw: str) -> dict[str, tuple[int, int, bool]]:
 def _count_untracked(worktree: Path, rel_path: str) -> tuple[int, bool]:
     """(line count, is_binary) for an untracked file, read without writing."""
     try:
-        with open(worktree / rel_path, "rb") as handle:
+        with worktree_files.open_read(worktree, rel_path) as handle:
             data = handle.read(_UNTRACKED_READ_LIMIT)
     except OSError:
         return 0, False

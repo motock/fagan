@@ -9,6 +9,7 @@ remote execution without touching the call sites again.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -17,6 +18,8 @@ import tempfile
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
+
+from . import worktree_files
 
 
 def _remap_path_prefix(value: str, local_prefix: str, remote_prefix: str) -> str:
@@ -62,6 +65,11 @@ def _build_spec(cmd, env, cwd, remote_cwd) -> dict:
     }
 
 
+def _open_log(path: Path, *, append: bool, **text_kwargs):
+    """Open a log (or sidecar) inside the worktree for writing; refuse a link."""
+    return worktree_files.open_write(Path(path).parent, Path(path).name, append=append, **text_kwargs)
+
+
 def _spawn_ssh(cmd: list[str], *, cwd: Path, log_path: Path, append: bool, env: dict | None = None) -> AgentHandle:
     """Spawn a harness on a remote host via SSH.
 
@@ -97,7 +105,7 @@ def _spawn_ssh(cmd: list[str], *, cwd: Path, log_path: Path, append: bool, env: 
     finally:
         spec_file.close()
 
-    with open(log_path, "a" if append else "w") as log_file:
+    with _open_log(log_path, append=append) as log_file:
         proc = subprocess.Popen(
             [
                 sys.executable,
@@ -168,8 +176,11 @@ def _tail_ts_sidecar(
     before this thread starts, so this tailer only ever appends.
     """
     with (
-        open(ts_path, "a", encoding="utf-8") as ts_file,
-        open(log_path, "r", encoding="utf-8", errors="replace") as log_file,
+        _open_log(ts_path, append=True, encoding="utf-8") as ts_file,
+        io.TextIOWrapper(
+            worktree_files.open_read(log_path.parent, log_path.name),
+            encoding="utf-8", errors="replace",
+        ) as log_file,
     ):
         while True:
             line = log_file.readline()
@@ -203,12 +214,12 @@ def _spawn_fd_redirect(
     instead of a pipe relay. Used by ``spawn_harness``'s default local path
     via ``spawn_local(_fd_redirect=True)``.
     """
-    with open(log_path, "a" if append else "w") as log_file:
+    with _open_log(log_path, append=append) as log_file:
         proc = subprocess.Popen(
             cmd, cwd=cwd, env=env, stdout=log_file, stderr=log_file
         )
     ts_path = log_path.with_name(log_path.name + ".ts")
-    with open(ts_path, "a" if append else "w", encoding="utf-8"):
+    with _open_log(ts_path, append=append, encoding="utf-8"):
         pass  # create/truncate the sidecar with the log's own mode
     stop = threading.Event()
     threading.Thread(
@@ -329,7 +340,6 @@ def spawn_local(
     public entrypoint while preserving the fd-redirect contract for the
     default no-filter path; callers should not pass it.
     """
-    mode = "a" if append else "w"
     if _fd_redirect and line_filter is None:
         # Byte-identical fd-redirect spawn: the child inherits the log file
         # descriptor, so agent.log's bytes and the Popen call shape are
@@ -339,9 +349,9 @@ def spawn_local(
         )
     # The drain thread owns these handles and closes them in its finally; a
     # with-block here would close them while the background relay is live.
-    log_file = open(log_path, mode, encoding="utf-8", errors="replace")  # noqa: SIM115
+    log_file = _open_log(log_path, append=append, encoding="utf-8", errors="replace")
     ts_path = log_path.with_name(log_path.name + ".ts")
-    ts_file = open(ts_path, mode, encoding="utf-8")  # noqa: SIM115
+    ts_file = _open_log(ts_path, append=append, encoding="utf-8")
     proc = subprocess.Popen(
         cmd,
         cwd=cwd,

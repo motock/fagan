@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, persistence, server_bindings
+from . import bound_records, persistence, server_bindings, worktree_files
 from .config import STEP_CAP_FALLBACK_THRESHOLD
 
 
@@ -208,7 +208,11 @@ def check_empty_launch_log(
     window, a counted failed launch after it. Returns None when the log has
     output and the caller should keep checking.
     """
-    if not (agent_log.exists() and agent_log.stat().st_size == 0):
+    try:
+        log_stat = worktree_files.stat_regular(agent_log.parent, agent_log.name)
+    except OSError:
+        return None
+    if log_stat.st_size != 0:
         return None
     # Empty log within the startup grace window means the agent is alive
     # and bootstrapping - its first print() hasn't flushed yet, especially
@@ -217,7 +221,7 @@ def check_empty_launch_log(
     # dispatch_attempts on a process that's just slow to print. After the
     # grace window elapses with the log still empty, the agent is
     # presumed genuinely dead (failed launch) and we count it.
-    log_age = time.time() - agent_log.stat().st_mtime
+    log_age = time.time() - log_stat.st_mtime
     if log_age < server_bindings.server().DISPATCH_STARTUP_GRACE_SECONDS:
         return {"status": "running", "pid": pid}
     # The agent process exited without ever writing a byte of output -

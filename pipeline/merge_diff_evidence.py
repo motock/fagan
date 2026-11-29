@@ -20,6 +20,8 @@ import subprocess
 from pathlib import PurePosixPath
 from typing import Any
 
+from .merge_module_lists import LISTS as MODULE_LISTS
+from .merge_module_lists import module_lists_report
 from .merge_moved_code import UNAVAILABLE as MOVED_UNAVAILABLE
 from .merge_moved_code import moved_code_report
 from .story_evidence import redact
@@ -99,6 +101,42 @@ def _moved_code_lines(story: dict[str, Any], paths: list[str]) -> list[str]:
         for path in python_paths
     ]
     return moved_code_report(files)
+
+
+def _module_list_lines(story: dict[str, Any], all_production: list[str]) -> list[str]:
+    """The ``module lists:`` section: split modules missing from the protected lists."""
+    try:
+        return _module_list_section(story, all_production)
+    except Exception:  # noqa: BLE001 - evidence must never stop adjudication
+        return ["module lists: unavailable"]
+
+
+def _module_list_section(story: dict[str, Any], all_production: list[str]) -> list[str]:
+    base = _git_output(story, "merge-base", _DIFF_BASE, "HEAD")
+    if base is None:
+        return ["module lists: unavailable"]
+    base = base.strip()
+    added_names = _git_diff(story, "--name-only", "--no-renames", "--diff-filter=A", _DIFF_RANGE)
+    if added_names is None:
+        return ["module lists: unavailable"]
+    added = [p for p in added_names.splitlines() if p]
+    changed = [
+        (
+            path,
+            _git_output(story, "show", f"{base}:{path}"),
+            _git_output(story, "show", f"HEAD:{path}"),
+        )
+        for path in all_production
+        if path.endswith(".py") and path not in added
+    ]
+    sources = {
+        name: (
+            _git_output(story, "show", f"{base}:{path}"),
+            _git_output(story, "show", f"HEAD:{path}"),
+        )
+        for name, path, _ in MODULE_LISTS
+    }
+    return module_lists_report(added, changed, sources)
 
 
 def _stat_lines(stat: str) -> list[str]:
@@ -239,6 +277,7 @@ def render_diff_evidence(story: dict[str, Any]) -> str:
         f"outside declared files: {_joined(outside)}",
         f"existing tests modified or deleted: {modified_tests}",
         *_moved_code_lines(story, all_production),
+        *_module_list_lines(story, all_production),
         *_test_edit_lines(test_diff),
         "production diff (redacted, first 12000 chars):",
         excerpt or "(none)",

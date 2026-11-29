@@ -68,7 +68,9 @@ def adjudication_due(story: dict[str, Any], plan_name: str | None) -> bool:
     Mirrors that function's checks, in its order, with the same helpers: the
     review must be APPROVE, autonomy must not be dry-run, auto-merge must be on,
     and the risk must rank high (an unrecognised risk counts as high), in full
-    autonomy. The parity is pinned by a test; change both together.
+    autonomy. The parity is pinned by a test; change both together. A shadow
+    ruling under gated autonomy is deliberately not due: it runs no local
+    checks.
     """
     from . import config as _config
     from .autonomy_settings import effective_auto_merge, effective_autonomy

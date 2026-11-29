@@ -185,6 +185,9 @@ def test_unrecognised_triage_mode_environment_value_holds(monkeypatch):
 
 
 def test_gated_autonomy_parks_high_risk_without_asking_the_overlord(monkeypatch):
+    # Shadow rulings (PIPELINE_MERGE_SHADOW_RULING) are what ask the overlord
+    # under gated; with the setting off, gated never asks.
+    monkeypatch.setattr(config_mod, "PIPELINE_MERGE_SHADOW_RULING", False)
     monkeypatch.setenv("PIPELINE_TRIAGE_MODE", "execute")
     h = _Harness(monkeypatch, "gated", ruling=PROCEED_REPLY)
 

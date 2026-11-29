@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from . import access_hooks
+from . import config as _config
+from .autonomy_settings import effective_autonomy
 from .ci import settings_for_plan
 from .module_ref import _ModuleRef
 
@@ -44,8 +46,10 @@ def _readjudicate_parked_merge_hold(
     * the park recorded the evidence the ruling was made on
       (``merge_park_evidence`` - parks created before this feature, and
       human/triage parks, have none);
-    * autonomy is ``full``: gated and dry-run never adjudicated in the first
-      place, so they must never re-adjudicate - checked BEFORE any gather.
+    * autonomy is ``full``, or ``gated`` with PIPELINE_MERGE_SHADOW_RULING on
+      (a shadow ruling): dry-run never adjudicates, and gated without the
+      setting never did, so they must never re-adjudicate - checked BEFORE
+      any gather.
 
     The CURRENT single-poll CI state is gathered with the non-polling
     ``_ci_status_once`` (never the blocking ``_ci_status`` poller), the branch
@@ -75,7 +79,11 @@ def _readjudicate_parked_merge_hold(
     # Dereference once: PIPELINE_AUTONOMY is a _ServerRef proxy (see the
     # dry-run preview above for why the raw proxy is not used in comparisons
     # that outlive this expression).
-    if PIPELINE_AUTONOMY._value() != "full":
+    autonomy = effective_autonomy(
+        PIPELINE_AUTONOMY._value(), settings_for_plan(plan_name)
+    )
+    shadow = autonomy == "gated" and _config.PIPELINE_MERGE_SHADOW_RULING
+    if autonomy != "full" and not shadow:
         return None
 
     from .ci import _ci_status_once
@@ -110,6 +118,12 @@ def _readjudicate_parked_merge_hold(
     story["pr_checks"] = current
     with merge_adjudication_plan(plan_name), _merge_mod.merge_adjudication_story(key):
         decision = access_hooks.merge_decision(_merge_decision, plan_name, story)
+    if shadow:
+        # A shadow ruling never acts: the story stays parked whatever was
+        # ruled. Refresh the snapshot (the flap guard) and return None so the
+        # caller neither notifies a second time nor counts a second park.
+        story["merge_park_evidence"] = {"pr_checks": story.get("pr_checks")}
+        return None
     if decision["action"] == "merge":
         story.pop("merge_park_evidence", None)
         story.pop("merge_parked_at", None)

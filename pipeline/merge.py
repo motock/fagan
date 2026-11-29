@@ -446,9 +446,13 @@ def _append_adjudication_decision(
 
 
 def _adjudicate_high_risk_merge(
-    story: dict[str, Any], plan_name: str | None = None
+    story: dict[str, Any], plan_name: str | None = None, mode: str = "live"
 ) -> dict[str, str]:
-    """Ask the overlord to rule on a high-risk merge (full autonomy only).
+    """Ask the overlord to rule on a high-risk merge.
+
+    ``mode`` is ``live`` (full autonomy: the ruling is followed) or ``shadow``
+    (gated autonomy: the ruling is recorded for comparison and the caller
+    discards it; a human decides the merge).
 
     Sends the merge context - PR checks state, review verdict,
     security-review verdict, risk and story summary - with an instruction to
@@ -502,11 +506,23 @@ def _adjudicate_high_risk_merge(
     prior_status = story.get("status")
     prior_parked_reason = story.get("parked_reason")
 
+    if mode == "shadow":
+        intro = (
+            "MERGE ADJUDICATION: this story's merge gate is high-risk. This is "
+            "a shadow ruling recorded for comparison; a human makes the merge "
+            "decision and your ruling will not be acted on. Rule 'proceed' if "
+            "you would let the merge go ahead or 'park' if you would hold it "
+            "for human review, with a rationale.\n"
+        )
+    else:
+        intro = (
+            "MERGE ADJUDICATION: this story's merge gate is high-risk and the "
+            "pipeline is running in full autonomy, so you rule where a human "
+            "otherwise would. Rule 'proceed' to let the merge go ahead or 'park' "
+            "to hold it for human review, with a rationale.\n"
+        )
     prompt = (
-        "MERGE ADJUDICATION: this story's merge gate is high-risk and the "
-        "pipeline is running in full autonomy, so you rule where a human "
-        "otherwise would. Rule 'proceed' to let the merge go ahead or 'park' "
-        "to hold it for human review, with a rationale.\n"
+        intro +
         f"STORY: {story.get('key') or '?'}\n"
         f"SUMMARY: {story.get('summary') or '(none)'}\n"
         f"RISK: {story.get('risk') or 'unknown'}\n"
@@ -552,6 +568,7 @@ def _adjudicate_high_risk_merge(
             "decided_by": "overlord",
             "decided_at": datetime.now(UTC).isoformat(),
             "evidence_complete": evidence_complete(story),
+            "mode": mode,
         }
     else:
         record = {
@@ -565,6 +582,7 @@ def _adjudicate_high_risk_merge(
             "decided_by": "overlord",
             "decided_at": datetime.now(UTC).isoformat(),
             "evidence_complete": evidence_complete(story),
+            "mode": mode,
         }
     try:
         _append_adjudication_decision(plan_name, record)
@@ -669,6 +687,16 @@ def _merge_decision(
                         f"{story.get('key')} high-risk merge proceeding at tier auto+notify",
                     )
             return decision
+        if autonomy == "gated" and _config.PIPELINE_MERGE_SHADOW_RULING:
+            # Shadow ruling: asked for the record only. The return value is
+            # discarded and any failure is swallowed, so the hold below is
+            # returned whatever the overlord says.
+            try:
+                _adjudicate_high_risk_merge(story, plan_name, mode="shadow")
+            except Exception as exc:  # noqa: BLE001 - a shadow ruling never breaks the gate
+                logging.getLogger("pipeline").warning(
+                    "shadow merge adjudication failed: %s", type(exc).__name__
+                )
         return {"action": "park", "reason": "high risk held for human review"}
     if autonomy == "full":
         return {"action": "merge", "reason": "autonomy=full"}

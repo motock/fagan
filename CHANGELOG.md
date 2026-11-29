@@ -11,6 +11,7 @@ in practice.
 
 ### Added
 
+- Under gated autonomy the overlord now records a shadow ruling on each high-risk merge (`PIPELINE_MERGE_SHADOW_RULING`, on by default; `0`, `false`, `no` or `off` disables it), at the first merge gate and at the re-ruling once pending PR checks conclude. The ruling is discarded and the merge stays held for a human; decision records gain `mode: shadow` (gated) or `mode: live` (full), and a shadow re-ruling sends no second hold notification and counts no second park. Gated autonomy still runs no pre-merge local checks.
 - `_notify_user` and `_append_decision` are no longer re-exported by `pipeline.server`: production code reads them from `pipeline.persistence` at call time and tests patch them there; no behaviour change.
 - Ruff now selects `BLE001` (broad `except`); a `# noqa: BLE001` must carry ` - <reason of three or more words>`, enforced for production code by `tests/unit/test_broad_except_reasons.py`.
 - `tests/unit/test_function_length_ceiling.py` fails when any function in `pipeline/`, `app/` or `scripts/` is over 150 lines and not in its baseline, or when a baseline entry is stale or has grown; the baseline may only shrink.

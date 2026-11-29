@@ -35,7 +35,7 @@ from .rebrief import collect_failure_evidence
 from .escalation import (_auto_escalation_enabled, _escalate_to_claude, _escalate_to_local_fallback_model, _escalation_label, _escalation_target)
 from .escalation import (_escalate_to_claude as _orig_escalate_to_claude, _escalate_to_local_fallback_model as _orig_escalate_to_local_fallback_model)
 from .repo_health import format_findings, classify_repo_health
-from .triage_park_classes import ALLOWED_ACTIONS, NEW_ACTIONS, check_ruling_allowed, classify_park, with_lint_evidence
+from .triage_park_classes import ALLOWED_ACTIONS, NEW_ACTIONS, check_ruling_allowed, classify_park, reason_key, with_lint_evidence
 from .triage_digest import sweep_digest
 from .triage_test_evidence import OWN_TEST_FAILURE_GUIDANCE, test_failure_evidence
 from .test_scope_run import is_scoped
@@ -961,6 +961,7 @@ def rule_on_story(plan_name: str, story_key: str, story: dict, evidence: str) ->
         "story_key": story_key,
         "question": "failure triage",
         **ruling,
+        "reason_key": reason_key(story),
         "input": ruling_input(evidence=prompt[len(policy) + len(ctx_block):] if stage != "policy" else evidence, prompt=prompt if stage != "policy" else None, policy=policy if stage != "policy" else None, context_digests=ctx_digests if stage != "policy" else None, park_class=park.name, plan_role_config=_plan_role_config(plan_name)),
         "decided_by": "overlord-triage",
         "decided_at": datetime.now(timezone.utc).isoformat(),

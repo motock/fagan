@@ -11,6 +11,7 @@ in practice.
 
 ### Added
 
+- Triage ruling records carry a normalised `reason_key`, and `python -m pipeline.triage_readiness --unknown-breakdown` lists the `unknown` park class by that key (older records show as `(not recorded)`).
 - The overlord scenario check names the provider, model and registry path it ran on, keeps each run's rationale (`rationales`, `--show-rationale`), adds `--json-rows` for the old bare list and `--expect-model` to refuse a run on another model (exit 2); `triage-flaky-test` now accepts `repo_issue`.
 - The high-risk merge diff evidence shows every changed production file: decision-forming modules first, an equal share of a 24000-character budget per file, a `not fully shown:` line naming each cut file, and a `diff_truncated` flag on the ruling record.
 - A check the forge reports as failed whose job never started (no steps, empty runner name; for example blocked Actions billing) is now the CI state `not_started`, not a failure: the merge gate does not merge, nothing is sent to CI rework, and the story is parked once as `CI did not start: <reason>` (park class `ci_not_started`, `park_for_human` only) until a later poll shows pending, pass or a real failure.

@@ -77,6 +77,13 @@ _BRIEF_CONFLICT_SUFFIX = " contradict the brief"
 _MISSING_TOOL_RE = re.compile(r"FileNotFoundError[^\n]*?No such file or directory: '([A-Za-z0-9_.+-]+)'")
 
 
+_REASON_KEY_MAX = 80
+_REASON_CUT_RE = re.compile(r"[:\n]")
+_DIGITS_RE = re.compile(r"\d+")
+# A hex run needs a letter, else a plain number would read as a hash.
+_HEX_RE = re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-f]*[a-f])[0-9a-f]{7,}(?![0-9A-Za-z])", re.IGNORECASE)
+
+
 def classify_park(story: dict, evidence: dict) -> ParkClass:
     """Name the park by the live signal it carries; ``unknown`` if none match."""
     try:
@@ -112,6 +119,23 @@ def _text(view: dict, key: str) -> str:
 def _reason(view: dict) -> str:
     """The park reason: ``parked_reason``, else the overlord's ``park_reason``."""
     return _text(view, "parked_reason") or _text(view, "park_reason")
+
+
+def reason_key(view: dict) -> str:
+    """A short normalised key for the park reason, safe to store and group by.
+
+    The reason (else the ``failure_reason``) is redacted, cut at the first ``:``
+    or newline within ``_REASON_KEY_MAX`` characters, then lowercased; digit runs become
+    ``N`` and runs of 7 or more hex characters become ``H``. Empty gives ``(none)``.
+    """
+    from .story_evidence import (
+        redact,  # deferred: story_evidence reaches this module through parsers
+    )
+    view = view if isinstance(view, dict) else {}
+    text = redact((_reason(view) or _text(view, "failure_reason")).strip())[:_REASON_KEY_MAX]
+    head = _REASON_CUT_RE.split(text, maxsplit=1)[0]
+    head = _DIGITS_RE.sub("N", _HEX_RE.sub("H", head.lower()))
+    return head.strip() or "(none)"
 
 
 def _files(view: dict) -> list:

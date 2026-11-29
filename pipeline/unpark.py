@@ -146,6 +146,27 @@ def _derive_human_action(
     return "other"
 
 
+#: Triage loop-breaker state a person's fix starts over.
+TRIAGE_RESET_FIELDS = ("triage_attempts", "triage_actions")
+
+
+def reset_triage_for_fix(
+    story: dict, cleared: list[str], *, has_note: bool, files_added: list[str]
+) -> None:
+    """Delete the triage counters when the unblock carries a person's fix.
+
+    A non-empty note or a newly declared file is new information, so the
+    loop-breaker starts again. Names already in ``cleared`` are not repeated;
+    each deleted name is appended to it.
+    """
+    if not has_note and not files_added:
+        return
+    for field in TRIAGE_RESET_FIELDS:
+        if field in story:
+            del story[field]
+            cleared.append(field)
+
+
 def unpark_story(
     plan_name: str,
     story_key: str,
@@ -230,6 +251,7 @@ def unpark_story(
         files_added = [path for path in new_paths if path not in declared]
         if files_added:
             story["files"] = [*declared, *files_added]
+        reset_triage_for_fix(story, cleared, has_note=False, files_added=files_added)
         if status is not None:
             story["status"] = status
         store.save_manifest(plan_name, manifest)

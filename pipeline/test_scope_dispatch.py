@@ -79,7 +79,7 @@ def _test_scope_resolution(manifest, *, plan_value, story_value=None, layers=Non
     )
 
 
-def test_scope_always_entries(manifest):
+def scope_always_entries(manifest):
     """The configured always-run entries for the plan's repository, unvalidated.
 
     The environment value stands in for the deployment layer; a team_repo,
@@ -121,7 +121,7 @@ def stamp_test_scope(plan_name, story_key, manifest, story):
                 dedup_key=f"test_scope_degraded:{plan_name}:{reason}",
             )
     story["test_scope_always"] = (
-        test_scope_always_entries(manifest) if result["test_scope"] == "scoped" else []
+        scope_always_entries(manifest) if result["test_scope"] == "scoped" else []
     )
     # Only a story CI gates keeps no host tests; a degraded story is full above.
     if result["test_scope"] == "scoped" and deployment_host_tests_skipped(layers):

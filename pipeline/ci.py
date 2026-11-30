@@ -708,7 +708,7 @@ def _get_effective_config_impl(
 
     manifest = _plan_manifest(plan_name) if plan_name else None
     team = settings_team(manifest or {})
-    namespace = (manifest or {}).get("namespace") or DEFAULT_NAMESPACE
+    namespace = (manifest or {}).get("namespace") or current_namespace()
     # No repo here: the view shows the deployment, org and team layers only.
     settings = effective_settings(namespace, team, "")
 

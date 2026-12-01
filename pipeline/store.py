@@ -31,6 +31,12 @@ from typing import Any, Protocol, cast
 from app.plugin_loader import SPEC_RE, load_plugin, plugin_spec
 from pipeline.audit_file import FileAuditLog
 from pipeline.live_ref import LiveRef
+from pipeline.manifest_revision import (
+    ManifestWriteBusyError,
+    mark_saved,
+    next_document,
+    with_revision,
+)
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
@@ -225,6 +231,14 @@ class Store(Protocol):
     def get_journal_final_ts(self, plan_name: str, story_key: str) -> str | None: ...
 
 
+def _stored_or_none(path: Path) -> dict[str, Any] | None:
+    """Return the manifest document at ``path``, or ``None`` when there is no file."""
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        return None
+
+
 class _TransactionLock:
     """Class-based context manager wrapping ``_plan_lock``.
 
@@ -279,10 +293,21 @@ class FileStore:
         WORKTREE_ROOT.mkdir(parents=True, exist_ok=True)
 
     def get_manifest(self, plan_name: str) -> dict[str, Any]:
-        return json.loads((self._plans_dir() / f"{plan_name}.manifest.json").read_text())
+        return with_revision(json.loads((self._plans_dir() / f"{plan_name}.manifest.json").read_text()))
 
     def save_manifest(self, plan_name: str, manifest: dict[str, Any]) -> None:
-        _atomic_write_json(self._plans_dir() / f"{plan_name}.manifest.json", manifest)
+        """Write the manifest unless the stored copy moved past the one loaded.
+
+        The revision compare and the write happen under the plan's transaction,
+        so a save that races another writer is refused and writes nothing.
+        """
+        path = self._plans_dir() / f"{plan_name}.manifest.json"
+        with self.transaction(plan_name) as acquired:
+            if not acquired:
+                raise ManifestWriteBusyError(plan_name)
+            document = next_document(plan_name, _stored_or_none(path), manifest)
+            _atomic_write_json(path, document)
+        mark_saved(manifest, document)
 
     def audit_log(self) -> FileAuditLog:
         """Return the file audit log this store keeps its chains in."""

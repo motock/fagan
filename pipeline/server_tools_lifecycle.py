@@ -13,12 +13,14 @@ keep landing.
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 from . import audit, audit_anchor, security_audit
 from . import unpark as unpark_module
 from .decision_record_tool import record_decision
+from .manifest_revision import StaleManifestError
 from .module_ref import _ModuleRef
 from .plan_guidance_tool import resolve_plan_guidance
 from .unpark import (
@@ -517,11 +519,8 @@ def unblock_story(
     not be re-reviewed until its branch moves; clear ``last_reviewed_sha`` in
     the same call or use ``review_story(force=True)``.
     """
-    from .actor import actor_id
     from .authorization import authorize
-    from .concurrency import command_lock_wait_seconds
     from .parsers import _validate_key
-    from .plan_approval import approval_enabled, reset_if_changed
 
     try:
         _validate_key(plan_name)
@@ -534,6 +533,43 @@ def unblock_story(
     refusal = _validate_unblock_arguments(clear_fields, status, add_files, note)
     if refusal is not None:
         return refusal
+
+    return _retry_once_on_stale(
+        lambda: _unblock_under_lock(
+            plan_name, story_key, clear_fields, status, add_files, note
+        )
+    )
+
+
+def _retry_once_on_stale(operation: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """Run an operator write; if the plan changed under it, re-read and run it once more.
+
+    A second refusal is reported as ``plan_changed`` so the caller re-reads the
+    plan itself. Nothing is written by a refused attempt, so the retry starts
+    from the stored copy.
+    """
+    try:
+        return operation()
+    except StaleManifestError:
+        pass
+    try:
+        return operation()
+    except StaleManifestError:
+        return {"ok": False, "error": "plan_changed"}
+
+
+def _unblock_under_lock(
+    plan_name: str,
+    story_key: str,
+    clear_fields: list[str],
+    status: str | None,
+    add_files: list[str] | None,
+    note: str | None,
+) -> dict[str, Any]:
+    """The locked part of unblock_story: edit, reset approval, notify. Runs once per attempt."""
+    from .actor import actor_id
+    from .concurrency import command_lock_wait_seconds
+    from .plan_approval import approval_enabled, reset_if_changed
 
     wait_seconds = command_lock_wait_seconds()
     with _store.transaction(plan_name, wait_seconds) as acquired:

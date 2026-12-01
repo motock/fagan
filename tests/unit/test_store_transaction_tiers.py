@@ -40,6 +40,10 @@ from pipeline.store_contract_usage import usage_record
 from pipeline.store_memory import InMemoryRecordStore
 from pipeline.store_records import DEFAULT_NAMESPACE
 from pipeline.store_sqlite import SqliteRecords
+from tests.unit._manifest_revision_helpers import (
+    WithoutRevisionRecords,
+    without_revision,
+)
 
 _PLAN = 'plan-a'
 _OTHER_PLAN = 'plan-b'
@@ -144,7 +148,7 @@ class TestFileRecordsOrderedTier(OrderedTransactionContract):
     """The ordered tier, run against the file store's record view."""
 
     def make_store(self):
-        return FileStore().records()
+        return WithoutRevisionRecords(FileStore().records())
 
 
 class TestTransactionTierAttribute:
@@ -163,7 +167,7 @@ class TestTransactionTierAttribute:
 
     def test_the_tier_is_readable_from_an_instance(self):
         assert isinstance(InMemoryRecordStore().atomic_transactions, bool)
-        assert isinstance(FileStore().records().atomic_transactions, bool)
+        assert isinstance(WithoutRevisionRecords(FileStore().records()).atomic_transactions, bool)
 
 
 class TestTierContractMixins:
@@ -178,7 +182,7 @@ class TestTierContractMixins:
         assert checked, 'the atomic mixin must carry the tier assertion'
         assert failed == []
         _, rejected = _mixin_failures(
-            AtomicTransactionContract, lambda: FileStore().records(), False
+            AtomicTransactionContract, lambda: WithoutRevisionRecords(FileStore().records()), False
         )
         assert rejected, 'the atomic mixin must reject a store that is not atomic'
 
@@ -186,7 +190,7 @@ class TestTierContractMixins:
         self,
     ):
         checked, failed = _mixin_failures(
-            OrderedTransactionContract, lambda: FileStore().records(), False
+            OrderedTransactionContract, lambda: WithoutRevisionRecords(FileStore().records()), False
         )
         assert checked, 'the ordered mixin must carry the tier assertion'
         assert failed == []
@@ -401,7 +405,7 @@ def plan_dir(tmp_path, monkeypatch):
 @pytest.fixture
 def file_store():
     """A file-backed record store writing into the temporary plans directory."""
-    return FileStore().records()
+    return WithoutRevisionRecords(FileStore().records())
 
 
 class TestOrderedTransactionTier:
@@ -429,7 +433,7 @@ class TestOrderedTransactionTier:
         plan_dir.mkdir()
         result = _run_child(_CRASH_BEFORE_OUTBOX, plan_dir)
         assert result.returncode == 1, result.stderr
-        manifest = json.loads((plan_dir / f'{_PLAN}.manifest.json').read_text())
+        manifest = without_revision(json.loads((plan_dir / f'{_PLAN}.manifest.json').read_text()))
         assert manifest == {'version': 2}
         assert not (plan_dir / f'{_PLAN}.outbox.jsonl').exists()
 
@@ -438,7 +442,7 @@ class TestOrderedTransactionTier:
         plan_dir.mkdir()
         result = _run_child(_CRASH_AFTER_OUTBOX, plan_dir)
         assert result.returncode == 0, result.stderr
-        manifest = json.loads((plan_dir / f'{_PLAN}.manifest.json').read_text())
+        manifest = without_revision(json.loads((plan_dir / f'{_PLAN}.manifest.json').read_text()))
         assert manifest == {'version': 2}
         spool = plan_dir / f'{_PLAN}.outbox.jsonl'
         assert spool.exists()

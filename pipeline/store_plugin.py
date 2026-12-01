@@ -17,6 +17,12 @@ from typing import Any
 
 from app.plugin_loader import require_methods
 from pipeline.actor import current_namespace
+from pipeline.manifest_revision import (
+    ManifestWriteBusyError,
+    mark_saved,
+    next_document,
+    with_revision,
+)
 from pipeline.store_records import RECORD_STORE_METHODS
 
 #: Every name a plugin record store must provide: the record surface
@@ -62,6 +68,27 @@ def _legacy_notification(record: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _loaded_manifest(plugin: Any, namespace: str, plan_name: str) -> dict | None:
+    """Return the plugin's manifest stamped with its stored revision, or ``None``."""
+    stored = plugin.get_manifest(namespace, plan_name)
+    return None if stored is None else with_revision(stored)
+
+
+def _save_manifest(plugin: Any, namespace: str, plan_name: str, manifest: dict[str, Any]) -> None:
+    """Write the manifest unless the stored copy moved past the one loaded.
+
+    The plugin's own ``put_manifest`` has no revision check and its protocol
+    is unchanged, so the compare runs here, inside the plugin's transaction
+    for this plan. Every manifest write on a plugin store comes through here.
+    """
+    with plugin.transaction(namespace, plan_name) as acquired:
+        if not acquired:
+            raise ManifestWriteBusyError(plan_name)
+        document = next_document(plan_name, plugin.get_manifest(namespace, plan_name), manifest)
+        plugin.put_manifest(namespace, plan_name, document)
+    mark_saved(manifest, document)
+
+
 class PluginStore:
     """A ``Store`` served by a plugin record store.
 
@@ -80,7 +107,12 @@ class PluginStore:
         return getattr(plugin, name)
 
     def records(self) -> Any:
-        """The namespaced record API: the plugin itself."""
+        """The namespaced record API: the plugin itself.
+
+        Manifest reads and writes through it bypass the revision rule, so
+        callers that hold a manifest go through this store's manifest methods
+        or ``bound_records``, which do not.
+        """
         return self._plugin
 
     def audit_log(self) -> Any:
@@ -89,16 +121,17 @@ class PluginStore:
     # -- manifests -----------------------------------------------------
     def get_manifest(self, plan_name: str) -> dict[str, Any]:
         """Return the plan's manifest, failing when the plugin has none."""
-        manifest = self._plugin.get_manifest(_namespace(), plan_name)
+        manifest = self.get_manifest_or_none(plan_name)
         if manifest is None:
             raise FileNotFoundError(f"no manifest for plan {plan_name!r}")
         return manifest
 
     def get_manifest_or_none(self, plan_name: str) -> dict | None:
-        return self._plugin.get_manifest(_namespace(), plan_name)
+        return _loaded_manifest(self._plugin, _namespace(), plan_name)
 
     def save_manifest(self, plan_name: str, manifest: dict[str, Any]) -> None:
-        self._plugin.put_manifest(_namespace(), plan_name, manifest)
+        """Write the manifest unless the stored copy moved past the one loaded."""
+        _save_manifest(self._plugin, _namespace(), plan_name, manifest)
 
     def list_manifests(self) -> list[str]:
         return sorted(self._plugin.list_plans(_namespace()))

@@ -16,6 +16,7 @@ import json
 import pytest
 
 from pipeline import server as p
+from tests.unit._manifest_revision_helpers import without_revision
 
 # ---------------------------------------------------------------------------
 # Helpers / fixtures (mirror the ones in test_pipeline_service_seam.py so this
@@ -153,7 +154,7 @@ def test_manifest_path_returns_a_path():
 def test_get_manifest_returns_parsed_json(plan_dir):
     manifest = {"epics": {}, "stories": {"s1": {"status": "pending"}}}
     _write_manifest(plan_dir, "demo", manifest)
-    assert p._store.get_manifest("demo") == manifest
+    assert without_revision(p._store.get_manifest("demo")) == manifest
 
 
 def test_get_manifest_raises_file_not_found_for_unknown_plan(plan_dir):
@@ -182,15 +183,15 @@ def test_save_manifest_writes_atomically_and_round_trips(plan_dir):
     manifest = {"epics": {}, "stories": {"s1": {"status": "done"}}}
     p._store.save_manifest("demo", manifest)
     # Round-trips through get_manifest.
-    assert p._store.get_manifest("demo") == manifest
+    assert without_revision(p._store.get_manifest("demo")) == manifest
     # The file on disk parses as JSON.
-    assert _read_manifest(plan_dir, "demo") == manifest
+    assert without_revision(_read_manifest(plan_dir, "demo")) == manifest
 
 
 def test_save_manifest_overwrites_existing(plan_dir):
     _write_manifest(plan_dir, "demo", {"old": True})
     p._store.save_manifest("demo", {"new": True})
-    assert p._store.get_manifest("demo") == {"new": True}
+    assert without_revision(p._store.get_manifest("demo")) == {"new": True}
 
 
 def test_save_manifest_writes_to_manifest_path(plan_dir):
@@ -200,8 +201,8 @@ def test_save_manifest_writes_to_manifest_path(plan_dir):
     # the content written to that path must still parse back to the manifest.
     manifest = {"k": "v"}
     p._store.save_manifest("demo", manifest)
-    assert _read_manifest(plan_dir, "demo") == manifest
-    assert json.loads((p.PLAN_DIR / "demo.manifest.json").read_text()) == manifest
+    assert without_revision(_read_manifest(plan_dir, "demo")) == manifest
+    assert without_revision(json.loads((p.PLAN_DIR / "demo.manifest.json").read_text())) == manifest
 
 
 # ---------------------------------------------------------------------------
@@ -366,7 +367,7 @@ def test_update_story_returns_updated_story_and_persists(plan_dir):
     _write_manifest(plan_dir, "demo", {"stories": {"s1": {"status": "pending"}}})
     result = p._store.update_story("demo", "s1", {"status": "done"})
     assert result == {"status": "done"}
-    assert _read_manifest(plan_dir, "demo") == {"stories": {"s1": {"status": "done"}}}
+    assert without_revision(_read_manifest(plan_dir, "demo")) == {"stories": {"s1": {"status": "done"}}}
 
 
 def test_update_story_returns_none_for_unknown_story_key(plan_dir):

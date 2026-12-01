@@ -290,7 +290,7 @@ def test_set_plan_role_config_uses_store_transaction(plan_dir, seeded_registry, 
     result = _svc().set_plan_role_config("demo", "review", provider="claude", model="sonnet")
 
     assert result["ok"] is True
-    assert calls == ["demo"]
+    assert set(calls) == {"demo"}
 
 
 def test_set_plan_role_config_skipped_when_locked(plan_dir, seeded_registry, monkeypatch):

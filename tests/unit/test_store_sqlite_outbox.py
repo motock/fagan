@@ -39,6 +39,7 @@ from pipeline.store_records import (
     UnknownNamespaceError,
 )
 from pipeline.store_sqlite import SqliteStore
+from tests.unit._manifest_revision_helpers import without_revision
 
 PLAN = 'plan-a'
 OTHER_PLAN = 'plan-b'
@@ -446,7 +447,7 @@ def test_a_raising_transaction_rolls_back_the_manifest_and_the_outbox(
         records.put_manifest(DEFAULT_NAMESPACE, PLAN, {'version': 2})
         records.append_outbox(DEFAULT_NAMESPACE, PLAN, INSTANCE, {'n': 0})
         raise RuntimeError('boom')
-    assert records.get_manifest(DEFAULT_NAMESPACE, PLAN) == {'version': 1}
+    assert without_revision(records.get_manifest(DEFAULT_NAMESPACE, PLAN)) == {'version': 1}
     assert records.read_outbox(DEFAULT_NAMESPACE, PLAN, INSTANCE) == []
 
 
@@ -468,7 +469,7 @@ def test_a_completed_transaction_commits_the_manifest_and_the_outbox(records):
         assert acquired is True
         records.put_manifest(DEFAULT_NAMESPACE, PLAN, {'version': 2})
         records.append_outbox(DEFAULT_NAMESPACE, PLAN, INSTANCE, {'n': 0})
-    assert records.get_manifest(DEFAULT_NAMESPACE, PLAN) == {'version': 2}
+    assert without_revision(records.get_manifest(DEFAULT_NAMESPACE, PLAN)) == {'version': 2}
     entries = records.read_outbox(DEFAULT_NAMESPACE, PLAN, INSTANCE)
     assert len(entries) == 1
     assert entries[0]['record'] == {'n': 0}
@@ -627,7 +628,7 @@ def test_a_crash_before_the_outbox_append_leaves_the_old_manifest(db_path, plan_
     repo_root = str(Path(__file__).resolve().parents[2])
     assert _run_child(repo_root, db_path, 'after-manifest', plan_dir) == 1
     with _reopen(db_path) as view:
-        assert view.get_manifest(DEFAULT_NAMESPACE, PLAN) == {'version': 1}
+        assert without_revision(view.get_manifest(DEFAULT_NAMESPACE, PLAN)) == {'version': 1}
         assert view.read_outbox(DEFAULT_NAMESPACE, PLAN, INSTANCE) == []
 
 
@@ -637,7 +638,7 @@ def test_a_crash_after_the_outbox_append_rolls_both_writes_back(db_path, plan_di
     repo_root = str(Path(__file__).resolve().parents[2])
     assert _run_child(repo_root, db_path, 'after-outbox', plan_dir) == 1
     with _reopen(db_path) as view:
-        assert view.get_manifest(DEFAULT_NAMESPACE, PLAN) == {'version': 1}
+        assert without_revision(view.get_manifest(DEFAULT_NAMESPACE, PLAN)) == {'version': 1}
         assert view.read_outbox(DEFAULT_NAMESPACE, PLAN, INSTANCE) == []
 
 
@@ -646,7 +647,7 @@ def test_a_child_that_finishes_its_transaction_leaves_both_writes(db_path, plan_
     repo_root = str(Path(__file__).resolve().parents[2])
     assert _run_child(repo_root, db_path, 'complete', plan_dir) == 0
     with _reopen(db_path) as view:
-        assert view.get_manifest(DEFAULT_NAMESPACE, PLAN) == {'version': 2}
+        assert without_revision(view.get_manifest(DEFAULT_NAMESPACE, PLAN)) == {'version': 2}
         entries = view.read_outbox(DEFAULT_NAMESPACE, PLAN, INSTANCE)
         assert len(entries) == 1
         assert entries[0]['record'] == {'n': 0}

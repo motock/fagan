@@ -29,7 +29,7 @@ def test_should_write_the_manifest_with_two_space_indentation(store, tmp_path):
     store.save_manifest("demo", manifest)
 
     text = (tmp_path / "demo.manifest.json").read_text()
-    assert text == json.dumps(manifest, indent=2)
+    assert text == json.dumps({**manifest, "revision": 1}, indent=2)
 
 
 def test_should_route_the_write_through_the_server_atomic_writer(
@@ -45,7 +45,7 @@ def test_should_route_the_write_through_the_server_atomic_writer(
 
     store.save_manifest("demo", manifest)
 
-    assert calls == [(tmp_path / "demo.manifest.json", manifest)]
+    assert calls == [(tmp_path / "demo.manifest.json", {**manifest, "revision": 1})]
 
 
 def test_should_leave_the_old_manifest_untouched_when_the_writer_raises(

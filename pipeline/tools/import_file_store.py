@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from pipeline.audit_file import FileAuditLog
+from pipeline.manifest_revision import manifest_content
 from pipeline.plan_approval import canonical_digest
 from pipeline.store import FileStore, build_store
 from pipeline.store_import_audit import REFUSED, import_audit_chains
@@ -174,7 +175,7 @@ def _manifests(source: Any, target: Any, plans: list[str], dry_run: bool) -> dic
                 _refuse(tally, plan, "unreadable")
             continue
         stored = target._stored_document(plan)
-        if stored == manifest:
+        if stored is not None and manifest_content(stored) == manifest_content(manifest):
             tally["already_present"] += 1
         elif stored is not None:
             _refuse(tally, plan, "conflict")

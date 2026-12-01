@@ -24,6 +24,7 @@ from pipeline import store
 from pipeline.actor import bind_namespace
 from pipeline.store_plugin import PluginStore
 from pipeline.store_records import RECORD_STORE_METHODS
+from tests.unit._manifest_revision_helpers import without_revision
 
 STORE_ENV = "PIPELINE_STORE"
 PLUGIN_ENV = "PIPELINE_STORE_PLUGIN"
@@ -47,7 +48,7 @@ def test_plugin_factory_is_loaded_and_its_store_is_used():
 
     assert isinstance(built, PluginStore)
     built.put_manifest("default", "p", {"stories": {}})
-    assert built.records().get_manifest("default", "p") == {"stories": {}}
+    assert without_revision(built.records().get_manifest("default", "p")) == {"stories": {}}
 
 
 def test_plugin_store_provides_every_record_store_method():
@@ -120,7 +121,7 @@ def test_facade_writes_and_reads_the_bound_namespace():
     with bind_namespace("a/b"):
         built.save_manifest("p", {"stories": {}})
 
-    assert built.records().get_manifest("a/b", "p") == {"stories": {}}
+    assert without_revision(built.records().get_manifest("a/b", "p")) == {"stories": {}}
     assert built.records().get_manifest("default", "p") is None
 
 
@@ -140,4 +141,4 @@ def test_facade_with_no_namespace_bound_uses_the_default():
 
     built.save_manifest("p", {"stories": {}})
 
-    assert built.records().get_manifest("default", "p") == {"stories": {}}
+    assert without_revision(built.records().get_manifest("default", "p")) == {"stories": {}}

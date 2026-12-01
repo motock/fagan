@@ -29,6 +29,7 @@ from pipeline.audit_memory import InMemoryAuditLog
 from pipeline.store_memory import InMemoryRecordStore
 from pipeline.store_plugin import PLUGIN_STORE_METHODS, PluginStore, build_plugin_store
 from pipeline.store_records import UnknownNamespaceError
+from tests.unit._manifest_revision_helpers import without_revision
 
 PLAN = "adapter-plan"
 MANIFEST = {"schema_version": 1, "stories": {"S1": {"status": "pending", "title": "T"}}}
@@ -67,8 +68,8 @@ def test_wrapped_store_round_trips_manifest_through_both_apis():
 
     store.save_manifest(PLAN, MANIFEST)
 
-    assert store.get_manifest(PLAN) == MANIFEST
-    assert store.records().get_manifest("default", PLAN) == MANIFEST
+    assert without_revision(store.get_manifest(PLAN)) == MANIFEST
+    assert without_revision(store.records().get_manifest("default", PLAN)) == MANIFEST
 
 
 def test_get_manifest_of_absent_plan_raises_file_not_found():
@@ -99,7 +100,7 @@ def test_update_story_on_unknown_key_returns_none_and_writes_nothing():
     store.save_manifest(PLAN, MANIFEST)
 
     assert store.update_story(PLAN, "NO-SUCH-KEY", {"status": "done"}) is None
-    assert store.get_manifest(PLAN) == MANIFEST
+    assert without_revision(store.get_manifest(PLAN)) == MANIFEST
 
 
 def test_list_manifests_and_list_plans_report_recorded_plans_sorted():

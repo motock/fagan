@@ -1826,6 +1826,25 @@ The plan name `host` is reserved: `save_plan`, `ingest_plan` and the record stor
 
 ---
 
+## Manifest revision (reserved `revision` key)
+
+`revision` is a reserved top-level key on every `<plan>.manifest.json`, owned by
+the store. Do not write it by hand and do not treat it as plan content.
+
+- A load stamps the stored revision into the copy it returns: `0` when the stored
+  copy has none, so existing data needs no migration.
+- A save of a copy that carries a `revision` is written only while the stored
+  revision still matches the one the copy was loaded at, and is then stored as
+  `revision + 1`. A stale save raises `StaleManifestError` and writes nothing.
+- A save of a dict with no `revision` key (a create, an ingest overwrite, an
+  import) is unconditional and is still stored as the stored revision plus one.
+- A save into a store that holds no manifest for the plan is a create: it is
+  accepted whatever revision the dict carries and is stored as `1`.
+- Digests, exports and imports ignore the key: `canonical_digest` hashes only
+  the named authored fields, `render_plan_document` renders a fixed field list,
+  and `pipeline.manifest_revision.manifest_content` removes it wherever two
+  copies are compared (the import tool's already-present check).
+
 ## Manifest descriptive fields (`ingest_plan`)
 
 `ingest_plan` copies the plan's authored, *descriptive* content onto

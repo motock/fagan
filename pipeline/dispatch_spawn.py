@@ -10,9 +10,74 @@ Names tests patch on ``pipeline.dispatch`` are reached through that module at
 call time.
 """
 
+import logging
 import os
+import signal
 from pathlib import Path
 from typing import Any
+
+from .manifest_revision import StaleManifestError
+
+# The story fields a launch records once the agent is running.
+_LAUNCH_FIELDS = (
+    "status",
+    "pid",
+    "dispatched_at",
+    "worktree",
+    "log",
+    "dispatched_model",
+    "_dispatched_agent_instructions",
+)
+_LAUNCH_SAVE_ATTEMPTS = 3
+
+
+def _save_launch_record(
+    store: Any,
+    plan_name: str,
+    story_key: str,
+    manifest: dict[str, Any],
+    launch_fields: dict[str, Any],
+    pid: int,
+) -> None:
+    """Write the launched story's in_progress fields, re-reading when the plan changed under the launch.
+
+    The agent is already running here, so a refusal cannot be reported as an
+    ordinary dispatch failure: the story would stay ``todo`` while the agent
+    works. Each retry re-reads the stored copy and applies only this story's
+    launch fields. After the last refusal the agent is stopped and the refusal
+    is re-raised, so the tick abandons and the next tick re-reads.
+    """
+    from . import bound_records
+
+    refusal: StaleManifestError | None = None
+    for _ in range(_LAUNCH_SAVE_ATTEMPTS):
+        story = manifest.get("stories", {}).get(story_key)
+        if story is None:
+            break
+        story.pop("conflict_handoff", None)
+        story.update(launch_fields)
+        try:
+            bound_records.put_manifest(store, plan_name, manifest)
+            return
+        except StaleManifestError as caught:
+            refusal = caught
+        manifest = bound_records.get_manifest(store, plan_name) or {}
+    logging.getLogger("pipeline").error(
+        "launched agent for story %s of plan %s could not record in_progress after %d attempts; stopping it",
+        story_key,
+        plan_name,
+        _LAUNCH_SAVE_ATTEMPTS,
+    )
+    _stop_launched_agent(pid)
+    raise refusal or StaleManifestError(plan_name, None, None)
+
+
+def _stop_launched_agent(pid: int) -> None:
+    """Terminate the agent that was launched for a story whose in_progress record could not be saved."""
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
 
 
 def spawn_agent(
@@ -89,7 +154,8 @@ def spawn_agent(
     # backend - so the baseline is always current regardless of how the next
     # rework is routed.
     story["_dispatched_agent_instructions"] = story.get("agent_instructions", "")
-    _home.bound_records.put_manifest(_home._store, plan_name, manifest)
+    launch_fields = {name: story[name] for name in _LAUNCH_FIELDS if name in story}
+    _save_launch_record(_home._store, plan_name, story_key, manifest, launch_fields, handle.pid)
 
     # W4-logging slice: stamp the success event with the story's
     # correlation ID (plus the role/model context already in scope here)

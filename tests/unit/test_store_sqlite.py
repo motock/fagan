@@ -29,6 +29,7 @@ import pipeline.persistence
 import pipeline.server
 from pipeline import store as store_module
 from pipeline.store_sqlite import SqliteStore
+from tests.unit._manifest_revision_helpers import without_revision
 
 PLAN = "s1"
 
@@ -106,7 +107,7 @@ def test_transaction_commits(store):
         assert acquired is True, "an uncontended acquire must succeed"
         store.save_manifest(PLAN, manifest)
 
-    assert store.get_manifest(PLAN) == manifest
+    assert without_revision(store.get_manifest(PLAN)) == manifest
 
 
 def test_transaction_rolls_back_and_next_transaction_still_works(store):
@@ -124,7 +125,7 @@ def test_transaction_rolls_back_and_next_transaction_still_works(store):
         )
         store.save_manifest(PLAN, {"a": 2})
 
-    assert store.get_manifest(PLAN) == {"a": 2}
+    assert without_revision(store.get_manifest(PLAN)) == {"a": 2}
 
 
 def test_manifest_json_round_trip(store):
@@ -132,7 +133,7 @@ def test_manifest_json_round_trip(store):
     manifest = {"b": [1, 2], "a": {"nested": True}}
 
     store.save_manifest(PLAN, manifest)
-    got = store.get_manifest(PLAN)
+    got = without_revision(store.get_manifest(PLAN))
 
     assert got == {"b": [1, 2], "a": {"nested": True}}
     assert isinstance(got, dict)
@@ -160,7 +161,7 @@ def test_injection_shaped_key_stored_literally(store, db_path):
 
     store.save_manifest(INJECTION_KEY, manifest)
 
-    assert store.get_manifest(INJECTION_KEY) == manifest
+    assert without_revision(store.get_manifest(INJECTION_KEY)) == manifest
     assert store.list_manifests() == [INJECTION_KEY]
     with _probe(db_path) as probe:
         survived = probe.execute(
@@ -201,7 +202,7 @@ def test_factory_builds_a_sqlite_store(store_env, isolated_plan_dir, tmp_path, m
     try:
         assert type(built) is SqliteStore
         built.save_manifest(PLAN, {"a": 1})
-        assert built.get_manifest(PLAN) == {"a": 1}
+        assert without_revision(built.get_manifest(PLAN)) == {"a": 1}
         assert db_path.exists(), "the store must open the configured database"
     finally:
         built.close()
@@ -316,7 +317,7 @@ def test_two_processes_never_both_acquire(store, db_path):
     with store.transaction(PLAN) as acquired:
         assert acquired is True, "the write lock must be free after both contenders"
         store.save_manifest(PLAN, {"after": "contention"})
-    assert store.get_manifest(PLAN) == {"after": "contention"}
+    assert without_revision(store.get_manifest(PLAN)) == {"after": "contention"}
 
 
 # -- the database is the only manifest record -------------------------------
@@ -366,12 +367,12 @@ def test_read_under_contention_serves_the_row(store, db_path):
         assert entered.wait(timeout=30), "the holder never took the write lock"
 
         started = time.monotonic()
-        served = store.get_manifest(PLAN)
+        served = without_revision(store.get_manifest(PLAN))
         elapsed = time.monotonic() - started
         assert served == manifest, "the row must be served under contention"
 
         started = time.monotonic()
-        assert store.get_manifest_or_none(PLAN) == manifest
+        assert without_revision(store.get_manifest_or_none(PLAN)) == manifest
         assert time.monotonic() - started < _READ_DEADLINE_S, (
             "a contended read blocked past the bounded busy timeout"
         )
@@ -385,15 +386,15 @@ def test_read_under_contention_serves_the_row(store, db_path):
     assert not holder.is_alive(), "the holding process hung"
     assert holder.exitcode == 0, "the holding process failed"
 
-    assert store.get_manifest(PLAN) == manifest
+    assert without_revision(store.get_manifest(PLAN)) == manifest
 
 
 def test_get_manifest_or_none_and_get_manifest_read_the_same_row(store):
     """Both readers agree that a plan the database records is present."""
     store.save_manifest(PLAN, {"a": 1})
 
-    assert store.get_manifest_or_none(PLAN) == {"a": 1}
-    assert store.get_manifest(PLAN) == {"a": 1}
+    assert without_revision(store.get_manifest_or_none(PLAN)) == {"a": 1}
+    assert without_revision(store.get_manifest(PLAN)) == {"a": 1}
 
 
 def test_get_manifest_or_none_is_none_without_any_record(store):

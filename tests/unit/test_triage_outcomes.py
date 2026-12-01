@@ -24,6 +24,7 @@ from pipeline import persistence as ppers
 from pipeline import triage_outcomes as to
 from pipeline import unpark as unpark_mod
 from pipeline.store import FileStore
+from tests.unit._manifest_revision_helpers import without_revision
 
 _PLAN = "forge"
 _STORY = "FORGE-S1B"
@@ -412,7 +413,7 @@ def test_unchanged_path_writes_the_same_manifest_and_notice_as_before(
     expected = {k: v for k, v in story.items() if k != "rework_attempts"}
     expected["status"] = "interrupted"
     FileStore().save_manifest(_PLAN, {"plan": _PLAN, "stories": {_STORY: expected}})
-    assert actual == _manifest_bytes()
+    assert without_revision(json.loads(actual)) == without_revision(json.loads(_manifest_bytes()))
 
     assert notices == [
         {

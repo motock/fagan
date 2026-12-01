@@ -30,6 +30,7 @@ from pipeline.store_records import DEFAULT_NAMESPACE, context_digest
 from pipeline.store_sqlite import SqliteStore
 from pipeline.tools import import_file_store
 from pipeline.tools.import_file_store import main
+from tests.unit._manifest_revision_helpers import without_revision
 
 NS = DEFAULT_NAMESPACE
 PLAN = "alpha"
@@ -208,6 +209,18 @@ def test_a_second_run_imports_nothing(plans, db, capsys):
     assert _statuses(summary) == {PLAN: "already_present", HOST_CHAIN_ID: "already_present"}
 
 
+def test_a_manifest_already_present_at_another_revision_is_not_a_conflict(plans, db, capsys):
+    _seed(plans)
+    _run(["--db", db], capsys)
+    target = SqliteStore(db)
+    target.save_manifest(PLAN, target.get_manifest(PLAN))  # same content, the target's revision moves on
+
+    code, summary = _run(["--db", db], capsys)
+
+    assert code == 0
+    assert _statuses(summary)[PLAN] == "already_present"
+
+
 def test_a_refused_audit_chain_exits_non_zero_after_the_rest_is_imported(plans, db, capsys):
     _seed(plans)
     stream = plans / f"{PLAN}{SUFFIX}"
@@ -259,7 +272,7 @@ def test_a_malformed_source_manifest_is_reported_and_the_rest_imports(plans, db,
 
     assert code == 1
     assert {"name": "broken", "reason": "unreadable"} in _kinds(summary)["manifests"]["refused"]
-    assert SqliteStore(db).records().get_manifest(NS, PLAN) == MANIFEST
+    assert without_revision(SqliteStore(db).records().get_manifest(NS, PLAN)) == MANIFEST
 
 
 def test_a_manifest_whose_digest_changes_on_import_is_refused(plans, db, capsys, monkeypatch):

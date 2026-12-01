@@ -35,6 +35,7 @@ import pipeline.persistence
 import pipeline.server
 from pipeline import store_sqlite_schema
 from pipeline.store_sqlite import SqliteStore
+from tests.unit._manifest_revision_helpers import without_revision
 
 PLAN = 'plan-a'
 MANIFEST = {'plan_name': PLAN, 'stories': {'s1': {'status': 'planned'}}}
@@ -275,7 +276,7 @@ def test_an_adopted_database_still_serves_its_manifest(db_path):
     _legacy_database(db_path)
 
     with _opened(db_path) as store:
-        assert store.get_manifest(PLAN) == MANIFEST
+        assert without_revision(store.get_manifest(PLAN)) == MANIFEST
 
 
 def test_an_adopted_database_keeps_its_append_only_guards(db_path):
@@ -421,7 +422,7 @@ def test_opening_twice_is_idempotent(db_path):
     snapshot = _row_counts(db_path)
 
     with _opened(db_path) as store:
-        assert store.get_manifest(PLAN) == MANIFEST
+        assert without_revision(store.get_manifest(PLAN)) == MANIFEST
 
     assert _version(db_path) == [store_sqlite_schema.latest_version()]
     assert _row_counts(db_path) == snapshot

@@ -14,6 +14,10 @@ from pipeline.store import FileRecords, FileStore
 from pipeline.store_contract import RecordStoreContract, SingleNamespaceContract
 from pipeline.store_contract_transactions import TransactionContract
 from pipeline.store_records import DEFAULT_NAMESPACE, InvalidRecordKeyError
+from tests.unit._manifest_revision_helpers import (
+    WithoutRevisionRecords,
+    without_revision,
+)
 from tests.unit._store_outbox_helpers import SingleNamespaceOutboxBehaviour
 
 
@@ -30,7 +34,7 @@ class TestFileRecordsTransaction(TransactionContract):
     """The transaction lock contract, run against the file-backed store."""
 
     def make_store(self):
-        return FileStore().records()
+        return WithoutRevisionRecords(FileStore().records())
 
     def plans_dir(self):
         # The file store locks by creating ``<plan>.lock`` in PLAN_DIR, so the
@@ -40,7 +44,7 @@ class TestFileRecordsTransaction(TransactionContract):
 
 class TestFileRecords(RecordStoreContract, SingleNamespaceContract):
     def make_store(self):
-        return FileStore().records()
+        return WithoutRevisionRecords(FileStore().records())
 
     # -- the two views share one record --------------------------------
     def test_manifest_written_through_records_is_readable_by_legacy_store(
@@ -48,14 +52,14 @@ class TestFileRecords(RecordStoreContract, SingleNamespaceContract):
     ):
         manifest = {'title': 'p', 'stories': {}}
         FileStore().records().put_manifest(DEFAULT_NAMESPACE, 'p', manifest)
-        assert FileStore().get_manifest('p') == manifest
+        assert without_revision(FileStore().get_manifest('p')) == manifest
 
     def test_manifest_written_through_legacy_store_is_readable_through_records(
         self, plan_dir
     ):
         manifest = {'title': 'p', 'stories': {}}
         FileStore().save_manifest('p', manifest)
-        assert FileStore().records().get_manifest(DEFAULT_NAMESPACE, 'p') == manifest
+        assert without_revision(FileStore().records().get_manifest(DEFAULT_NAMESPACE, 'p')) == manifest
 
     def test_records_returns_a_file_records_view(self, plan_dir):
         assert isinstance(FileStore().records(), FileRecords)

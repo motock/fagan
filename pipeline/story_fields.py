@@ -29,6 +29,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from pipeline.manifest_revision import REVISION_FIELD
+
 logger = logging.getLogger(__name__)
 
 # The baseline marker's NAME lives in ``pipeline/dispatch.py``, its only writer
@@ -123,7 +125,7 @@ def merge_into_fresh_manifest(
         # Plan-level fields (role_config, escalation, ...) are the caller's;
         # only the story is merged field-by-field.
         for key, value in manifest.items():
-            if key != "stories":
+            if key not in ("stories", REVISION_FIELD):
                 fresh[key] = value
     target.update(story)
     for key in drop:

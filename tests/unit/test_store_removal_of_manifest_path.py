@@ -12,6 +12,7 @@ from pipeline import server
 from pipeline.store import FileStore, Store
 from pipeline.store_records import DEFAULT_NAMESPACE
 from pipeline.store_sqlite import SqliteStore
+from tests.unit._manifest_revision_helpers import without_revision
 
 PLAN = "removal-plan"
 NS = DEFAULT_NAMESPACE
@@ -30,7 +31,7 @@ def test_file_store_round_trips_manifest_into_patched_plans_dir(tmp_path, monkey
     store.save_manifest(PLAN, manifest)
 
     assert (tmp_path / f"{PLAN}.manifest.json").is_file()
-    assert store.get_manifest(PLAN) == manifest
+    assert without_revision(store.get_manifest(PLAN)) == manifest
 
 
 def test_manifest_updated_at_is_a_float_for_a_saved_manifest(tmp_path, monkeypatch):

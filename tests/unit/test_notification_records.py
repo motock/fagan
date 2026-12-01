@@ -290,7 +290,7 @@ def test_notify_user_signature_is_keyword_only_for_new_params():
     kw_only = {p.name for p in params if p.kind == inspect.Parameter.KEYWORD_ONLY}
     assert kw_only == {
         "story_key", "severity", "event", "dedup_key",
-        "correlation_id", "attempt", "role", "provider", "model",
+        "correlation_id", "attempt", "role", "provider", "model", "details",
     }
     # Defaults: severity="info", the rest None.
     assert params[2].default is None  # story_key
@@ -298,7 +298,7 @@ def test_notify_user_signature_is_keyword_only_for_new_params():
     assert params[4].default is None  # event
     assert params[5].default is None  # dedup_key
     # The correlation/context params added by W4L-01: keyword-only, None.
-    for name in ("correlation_id", "attempt", "role", "provider", "model"):
+    for name in ("correlation_id", "attempt", "role", "provider", "model", "details"):
         p = sig.parameters[name]
         assert p.kind == inspect.Parameter.KEYWORD_ONLY, (
             f"{name} must be keyword-only"

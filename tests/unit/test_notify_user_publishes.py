@@ -341,6 +341,7 @@ def test_signature_unchanged_keyword_only_defaults():
         "role",
         "provider",
         "model",
+        "details",
     ]
     # story_key/event/dedup_key default to None; severity defaults to "info".
     assert params[2].default is None  # story_key

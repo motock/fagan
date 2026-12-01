@@ -59,18 +59,16 @@ def _plans_to_scan(records: Any, namespace: str, kind: str) -> list[str]:
     really hold a journal survive. Other kinds come from the manifest plans and
     the sidecar files of that kind.
     """
-    from pipeline import persistence
-
-    plan_dir = Path(persistence.PLAN_DIR)
+    plans_dir = records._store._plans_dir()
     plans = set(records.list_plans(namespace))
     if kind == 'journal':
-        for path in plan_dir.glob('*.journal.json'):
+        for path in plans_dir.glob('*.journal.json'):
             parts = path.name[: -len('.journal.json')].split('.')
             plans.update('.'.join(parts[:end]) for end in range(1, len(parts)))
         return sorted(name for name in plans if _holds_journal(records, namespace, name))
     suffix = _SIDECAR_SUFFIX.get(kind)
     if suffix is not None:
-        for path in plan_dir.glob('*' + suffix):
+        for path in plans_dir.glob('*' + suffix):
             plans.add(path.name[: -len(suffix)])
     return sorted(plans)
 

@@ -2168,6 +2168,11 @@ git ref character. The default namespace, and a process with no namespace
 bound, keep `agent/<key>`. A key equal to the encoded namespace is refused,
 for the same git reason as above.
 
+Known limit: a default-namespace story key equal to another namespace's
+encoded name (for example key `team@a` against namespace `team/a`) cannot share
+a repository with that namespace, because git cannot hold both
+`agent/team@a` and `agent/team@a/<key>`; this is not detected in code.
+
 Dispatch records the chosen name on the story as `branch`, and every reader
 that has the story prefers it, so a story dispatched before the variable was
 set resumes on its old branch. A story whose lowercased key equals the

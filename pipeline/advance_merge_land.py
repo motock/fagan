@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import advance_merge as _home
-from . import bound_records
+from . import bound_records, merge_approval
 from .branch_names import recorded_kwargs
 from .ci import SettingsContext, gate_record
 from .module_ref import _ModuleRef
@@ -207,4 +207,7 @@ def land_story(
     except Exception as e:  # noqa: BLE001 - recorded by _record_merge_failure (gh/git transient failure, see MERGE_MAX_ATTEMPTS)
         _record_merge_failure(plan_name, key, story, e, summary)
         return
+    # Only a merge that succeeded consumes the human approval, so a failed
+    # attempt keeps it for the next tick.
+    merge_approval.record_landing(plan_name, key, story)
     _record_merged(plan_name, key, story, manifest, mcp_touched, settings, summary)

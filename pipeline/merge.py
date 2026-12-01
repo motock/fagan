@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
-from . import bound_records, forge_auth  # noqa: F401
+from . import bound_records, forge_auth, merge_approval  # noqa: F401
 from .actor import actor_id  # noqa: F401
 from .audit import record_audit
 from .branch_names import recorded_kwargs, story_branch  # noqa: F401
@@ -678,10 +678,12 @@ def _merge_decision(
     plan's decisions log.
 
     Honors PIPELINE_AUTO_MERGE, PIPELINE_AUTONOMY and PIPELINE_RISK_THRESHOLD.
-    The checks run in this order: "not approved", dry-run, then
-    PIPELINE_AUTO_MERGE, then risk/threshold handling. Because the
-    PIPELINE_AUTO_MERGE gate sits after "not approved"/dry-run but before any
-    risk handling, an unapproved story still parks with reason "not approved"
+    The checks run in this order: "not approved", dry-run, a valid human merge
+    approval (``merge_approval``: it lands the story with no ruling and
+    overrides the holds below), then PIPELINE_AUTO_MERGE, then risk/threshold
+    handling. Because the PIPELINE_AUTO_MERGE gate sits after
+    "not approved"/dry-run but before any risk handling, an unapproved story
+    still parks with reason "not approved"
     when the flag is off, while every other unattended merge parks with reason
     "auto-merge disabled (PIPELINE_AUTO_MERGE=0)" - including a high-risk
     story in full autonomy, which therefore never reaches the overlord
@@ -714,6 +716,10 @@ def _merge_decision(
         return {"action": "park", "reason": "not approved"}
     if autonomy == "dry-run":
         return {"action": "park", "reason": "dry-run"}
+    # A named human asked for this merge: the approval overrides the holds
+    # below, exactly as approve_merge does. It never reaches an overlord ruling.
+    if merge_approval.current(plan_name, story) is not None:
+        return {"action": "merge", "reason": "approved by a named human"}
     if not auto_merge:
         reason = (
             "auto-merge disabled (PIPELINE_AUTO_MERGE=0)"

@@ -53,6 +53,7 @@ PROTECTED_MODULES = frozenset(
         "pipeline/review_orchestrator.py",
         "pipeline/merge.py",
         "pipeline/merge_approve.py",
+        "pipeline/merge_approval.py",
         "pipeline/advance_merge.py",
         "pipeline/advance_merge_hold.py",
         "pipeline/advance_merge_ci_gate.py",

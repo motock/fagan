@@ -20,7 +20,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from . import merge_reverify
+from . import merge_approval, merge_reverify
 from .ci import settings_for_plan
 from .host_state import build_host_state
 from .merge_adjudication_evidence import HOST_TESTS_SKIPPED_WORDING
@@ -66,7 +66,8 @@ def adjudication_due(story: dict[str, Any], plan_name: str | None) -> bool:
     """True exactly when ``merge._merge_decision`` would ask the overlord.
 
     Mirrors that function's checks, in its order, with the same helpers: the
-    review must be APPROVE, autonomy must not be dry-run, auto-merge must be on,
+    review must be APPROVE, autonomy must not be dry-run, a valid human merge
+    approval must be absent (it lands without a ruling), auto-merge must be on,
     and the risk must rank high (an unrecognised risk counts as high), in full
     autonomy. The parity is pinned by a test; change both together. A shadow
     ruling under gated autonomy is deliberately not due: it runs no local
@@ -83,6 +84,8 @@ def adjudication_due(story: dict[str, Any], plan_name: str | None) -> bool:
     if story.get("review_verdict") != "APPROVE":
         return False
     if autonomy == "dry-run":
+        return False
+    if merge_approval.valid_approval(story) is not None:
         return False
     if not auto_merge:
         return False

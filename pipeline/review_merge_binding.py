@@ -48,6 +48,7 @@ import subprocess
 from typing import Any, cast
 
 from pipeline import forge_auth
+from pipeline.merge_approval import carry_forward
 
 logger = logging.getLogger(__name__)
 
@@ -404,6 +405,7 @@ def rebind_after_pipeline_push(story: object, pushed_sha: object) -> bool:
         return False
     if fields.get("review_verdict_sha") == pushed_sha:
         return False
+    rebased_from = fields.get("review_verdict_sha")
     try:
         from datetime import UTC, datetime
 
@@ -413,6 +415,8 @@ def rebind_after_pipeline_push(story: object, pushed_sha: object) -> bool:
     except Exception:
         logger.exception("could not re-bind the review verdict after a pipeline push")
         return False
+    # A human approval of the rebased head moves with the pipeline's push.
+    carry_forward(fields, rebased_from, pushed_sha)
     logger.info(
         "re-bound the review verdict to %s after the merge-gate push", _short(pushed_sha)
     )

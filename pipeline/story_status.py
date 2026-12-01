@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from . import bound_records, server_bindings, tenant_exec, worktree_files  # noqa: F401
+from .branch_names import recorded_kwargs
 from .build_detect import (
     _acceptance_rel_paths,  # noqa: F401
     _is_pytest_cmd,  # noqa: F401
@@ -204,6 +205,7 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
         worktree,
         story_key,
         base_branch=server_bindings.server()._default_branch(),
+        **recorded_kwargs(story),
     ):
         base = server_bindings.server()._default_branch()
         story["status"] = "failed"

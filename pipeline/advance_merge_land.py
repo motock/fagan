@@ -12,6 +12,7 @@ from typing import Any
 
 from . import advance_merge as _home
 from . import bound_records
+from .branch_names import recorded_kwargs
 from .ci import SettingsContext, gate_record
 from .module_ref import _ModuleRef
 from .telemetry import record_merge_result
@@ -202,7 +203,7 @@ def land_story(
     # self-source diff must be taken BEFORE the merge, not after.
     mcp_touched = _mcp_self_source_touched(worktree, f"origin/{_default_branch()}")
     try:
-        _merge_pr(story.get("worktree", ""), key)
+        _merge_pr(story.get("worktree", ""), key, **recorded_kwargs(story))
     except Exception as e:  # noqa: BLE001 - recorded by _record_merge_failure (gh/git transient failure, see MERGE_MAX_ATTEMPTS)
         _record_merge_failure(plan_name, key, story, e, summary)
         return

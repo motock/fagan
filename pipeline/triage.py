@@ -41,6 +41,7 @@ from .triage_test_evidence import OWN_TEST_FAILURE_GUIDANCE, test_failure_eviden
 from .test_scope_run import is_scoped
 from .triage_executors import EXECUTORS
 from .triage_rebrief import parse_diagnosis
+from .branch_names import recorded_kwargs
 from .git_ops import _worktree_has_new_commits, _worktree_new_commits, _resolve_base_branch
 from .triage_story_actions import _MARK_DONE_UNCORROBORATED_REASON, _SUITE_PASSES_SENTINEL, _execute_mark_done, _execute_split_story  # noqa: E402,F401
 from .ci_red_after_approval import is_ci_failed_park  # noqa: E402
@@ -760,6 +761,7 @@ def _current_git_state_impl(worktree: str, story: dict) -> str:
         if base:
             state, resolved = _worktree_new_commits(
                 Path(worktree), str(story.get("story_key") or story.get("key") or ""), base,
+                **recorded_kwargs(story),
             )
             if state == "unknown":
                 lines.append(

@@ -11,8 +11,8 @@ import subprocess
 import pytest
 from test_story_ci_read import KEY, PLAN, PR_URL, FakeForge, store  # noqa: F401
 
+from pipeline import git_ops, merge, story_ci_read, worktree_cleanup
 from pipeline import pr as ppr
-from pipeline import story_ci_read, worktree_cleanup
 from pipeline.actor import bind_namespace
 from pipeline.branch_names import NAMESPACE_ENV
 from pipeline.forge import PASS
@@ -95,3 +95,96 @@ def test_should_resolve_pr_branch_to_recorded_branch_without_bound_namespace(tmp
         ppr._resolve_story_branch(str(worktree), "S1", recorded="agent/team-a/s1")
         == "agent/team-a/s1"
     )
+
+
+def _story_repo(path, branch, subject):
+    """A repo on ``master`` plus ``branch`` carrying one commit named ``subject``."""
+    subprocess.run(["git", "init", "-q", "-b", "master", str(path)], check=True)
+    _git(path, "commit", "-q", "--allow-empty", "-m", "base")
+    _git(path, "checkout", "-q", "-b", branch)
+    _git(path, "commit", "-q", "--allow-empty", "-m", subject)
+    return path
+
+
+class _RecordingForge:
+    def __init__(self):
+        self.merged = []
+        self.pushed = []
+
+    def merge_pr(self, worktree, branch, title):
+        self.merged.append(branch)
+        return "merged"
+
+    def pr_title(self, worktree, branch):
+        return "title"
+
+    def prepare_merge(self, worktree, branch):
+        self.pushed.append(branch)
+        return {"ok": True, "pushed_sha": "abc"}
+
+
+def test_should_merge_recorded_branch_for_story_in_flight_under_bound_namespace(
+    tmp_path, monkeypatch
+):
+    forge = _RecordingForge()
+    monkeypatch.setattr(ppr, "get_forge", lambda root: forge)
+    monkeypatch.setattr(ppr, "_remove_story_checkout", lambda worktree, branch: None)
+    worktree = _story_repo(tmp_path / "wt", "agent/s1", "real work")
+    with bind_namespace("team-a"):
+        ppr._merge_pr(str(worktree), "S1", recorded="agent/s1")
+    assert forge.merged == ["agent/s1"]
+
+
+def test_should_merge_convention_branch_for_story_without_recorded_branch(
+    tmp_path, monkeypatch
+):
+    forge = _RecordingForge()
+    monkeypatch.setattr(ppr, "get_forge", lambda root: forge)
+    monkeypatch.setattr(ppr, "_remove_story_checkout", lambda worktree, branch: None)
+    worktree = _story_repo(tmp_path / "wt", "agent/s1", "real work")
+    with bind_namespace("team-a"):
+        ppr._merge_pr(str(worktree), "S1")
+    assert forge.merged == ["agent/team-a/s1"]
+
+
+def test_should_push_recorded_branch_in_merge_gate_under_bound_namespace(
+    tmp_path, monkeypatch
+):
+    forge = _RecordingForge()
+    monkeypatch.setattr("pipeline.forge.get_forge", lambda root: forge)
+    worktree = _story_repo(tmp_path / "wt", "agent/s1", "real work")
+    with bind_namespace("team-a"):
+        merge._rebase_and_push_for_merge("go", "S1", "agent/s1", str(worktree), recorded="agent/s1")
+    assert forge.pushed == ["agent/s1"]
+
+
+def test_should_count_new_commits_on_recorded_branch_under_bound_namespace(tmp_path):
+    repo = _story_repo(tmp_path / "wt", "agent/s1", "real work")
+    with bind_namespace("team-a"):
+        assert git_ops._worktree_has_new_commits(repo, "S1", "master", recorded="agent/s1")
+
+
+def test_should_not_count_new_commits_when_only_convention_branch_is_checked(tmp_path):
+    repo = _story_repo(tmp_path / "wt", "agent/s1", "real work")
+    with bind_namespace("team-a"):
+        assert not git_ops._worktree_has_new_commits(repo, "S1", "master")
+
+
+def test_should_count_non_wip_commits_on_recorded_branch_under_bound_namespace(tmp_path):
+    repo = _story_repo(tmp_path / "wt", "agent/s1", "real work")
+    with bind_namespace("team-a"):
+        assert git_ops._worktree_has_non_wip_commits(repo, "S1", "master", recorded="agent/s1")
+
+
+def test_should_not_count_wip_checkpoint_on_recorded_branch_under_bound_namespace(tmp_path):
+    repo = _story_repo(tmp_path / "wt", "agent/s1", "wip(S1): parked on step 3")
+    with bind_namespace("team-a"):
+        assert not git_ops._worktree_has_non_wip_commits(
+            repo, "S1", "master", recorded="agent/s1"
+        )
+
+
+def test_should_resolve_cleanup_branch_to_recorded_branch_under_bound_namespace(tmp_path):
+    worktree = _story_repo(tmp_path / "wt", "agent/s1", "real work")
+    with bind_namespace("team-a"):
+        assert worktree_cleanup._branch_for(str(worktree), "S1", recorded="agent/s1") == "agent/s1"

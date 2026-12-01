@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import bound_records, persistence, server_bindings
+from .branch_names import recorded_kwargs
 from .no_progress import classify_no_progress
 from .story_fields import merge_into_fresh_manifest
 
@@ -162,7 +163,8 @@ def route_acceptance_failure_to_review(
         and story["status"] == "failed"
         and os.environ.get("PIPELINE_REVIEW_ON_ACCEPTANCE_FAIL", "0") == "1"
         and server_bindings.server()._worktree_has_new_commits(
-            worktree, story_key, base_branch=server_bindings.server()._default_branch()
+            worktree, story_key, base_branch=server_bindings.server()._default_branch(),
+            **recorded_kwargs(story),
         )
     ):
         story["status"] = "tests_passed"  # reviewable; reviewer sees the failure

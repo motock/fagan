@@ -328,7 +328,9 @@ def _upstream_exclusion(worktree: Path, base_branch: str) -> list[str]:
     return [f"^origin/{base_branch}"]
 
 
-def _worktree_new_commits(worktree: Path, story_key: str, base_branch: str) -> tuple[str, str]:
+def _worktree_new_commits(
+    worktree: Path, story_key: str, base_branch: str, recorded: str | None = None
+) -> tuple[str, str]:
     """``(state, base)`` for commits on the agent branch beyond ``base``.
 
     ``state`` is ``"yes"``, ``"no"``, or ``"unknown"``; ``base`` is the branch
@@ -343,7 +345,7 @@ def _worktree_new_commits(worktree: Path, story_key: str, base_branch: str) -> t
     base = _resolve_base_branch(worktree, base_branch)
     if not base:
         return "unknown", ""
-    branch = story_branch(story_key)
+    branch = story_branch(story_key, recorded)
     # Exclude origin/<base> too: a stale local base would count commits
     # already merged upstream as this story's own.
     r = subprocess.run(
@@ -355,7 +357,9 @@ def _worktree_new_commits(worktree: Path, story_key: str, base_branch: str) -> t
     return ("yes" if r.stdout.strip() else "no"), base
 
 
-def _worktree_has_new_commits(worktree: Path, story_key: str, base_branch: str) -> bool:
+def _worktree_has_new_commits(
+    worktree: Path, story_key: str, base_branch: str, recorded: str | None = None
+) -> bool:
     """True iff the agent branch has any commits not on base_branch.
 
     A thin wrapper over :func:`_worktree_new_commits`: only ``"yes"`` is True,
@@ -364,11 +368,11 @@ def _worktree_has_new_commits(worktree: Path, story_key: str, base_branch: str) 
     rather mark a real attempt failed than let a transient git hiccup silently
     re-dispatch.
     """
-    return _worktree_new_commits(worktree, story_key, base_branch)[0] == "yes"
+    return _worktree_new_commits(worktree, story_key, base_branch, recorded)[0] == "yes"
 
 
 def _worktree_has_non_wip_commits(
-    worktree: Path, story_key: str, base_branch: str,
+    worktree: Path, story_key: str, base_branch: str, recorded: str | None = None,
 ) -> bool:
     """True iff the agent branch has at least one commit not on
     ``base_branch`` whose subject is NOT a WIP checkpoint.
@@ -396,7 +400,7 @@ def _worktree_has_non_wip_commits(
     mixed-case key (e.g. a UUID) must match either way. Returns False on any
     git error (fail open, mirroring ``_worktree_has_new_commits``).
     """
-    branch = story_branch(story_key)
+    branch = story_branch(story_key, recorded)
     prefix = f"wip({story_key}):".lower()
     r = subprocess.run(
         ["git", "log", f"{base_branch}..{branch}",

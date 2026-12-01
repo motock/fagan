@@ -246,7 +246,7 @@ def _merge_pr_step(ctx: MergeContext) -> Any:
     # _merge_pr removes the worktree and deletes the branch, so the
     # self-source diff must be taken BEFORE the merge, not after.
     mcp_touched = _self_mod._mcp_self_source_touched(worktree, f"origin/{_default_branch()}")
-    _pr._merge_pr(ctx.story.get("worktree", ""), ctx.story_key)
+    _pr._merge_pr(ctx.story.get("worktree", ""), ctx.story_key, **recorded_kwargs(ctx.story))
     return mcp_touched
 
 

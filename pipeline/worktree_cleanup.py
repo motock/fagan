@@ -62,15 +62,16 @@ def _status_paths(worktree: str) -> list[str] | None:
     return paths
 
 
-def _branch_for(worktree: str, story_key: str) -> str:
-    """The branch the worktree is actually on (alias-aware), else the convention."""
+def _branch_for(worktree: str, story_key: str, recorded: str | None = None) -> str:
+    """The branch the worktree is actually on (alias-aware), else the recorded
+    or convention branch."""
     from .pr import _resolve_story_branch
 
-    return _resolve_story_branch(worktree, story_key)
+    return _resolve_story_branch(worktree, story_key, recorded)
 
 
 def remove_finished_worktree(
-    repo_root, worktree: str, story_key: str, *, worktree_root
+    repo_root, worktree: str, story_key: str, *, worktree_root, recorded: str | None = None
 ) -> str:
     """Remove a finished story's worktree and local branch; never raises.
 
@@ -78,7 +79,7 @@ def remove_finished_worktree(
     ``removed`` or ``failed`` (see the module docstring for the rules).
     """
     try:
-        return _remove_finished_worktree(repo_root, worktree, story_key, worktree_root)
+        return _remove_finished_worktree(repo_root, worktree, story_key, worktree_root, recorded)
     except Exception:  # noqa: BLE001 - cleanup is best effort, never fatal
         logger.warning(
             "worktree cleanup crashed",
@@ -88,7 +89,7 @@ def remove_finished_worktree(
 
 
 def _remove_finished_worktree(
-    repo_root, worktree: str, story_key: str, worktree_root
+    repo_root, worktree: str, story_key: str, worktree_root, recorded: str | None = None
 ) -> str:
     if not worktree:
         return "absent"
@@ -125,7 +126,7 @@ def _remove_finished_worktree(
 
     # Resolve the branch BEFORE removal: a removed worktree has no HEAD and
     # the alias suffix (agent/<key>-<suffix>) is only visible from the worktree.
-    branch = _branch_for(str(path), story_key)
+    branch = _branch_for(str(path), story_key, recorded)
 
     try:
         removed = subprocess.run(

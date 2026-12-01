@@ -269,7 +269,7 @@ def _open_pr(worktree: str, story_key: str, story: dict[str, Any]) -> str:
     return get_forge(_repo_root()).open_pr(worktree, branch, title, body)
 
 
-def _merge_pr(worktree: str, story_key: str) -> str:
+def _merge_pr(worktree: str, story_key: str, recorded: str | None = None) -> str:
     """Squash-merge the story's PR, then remove its worktree and branches.
 
     External boundary: the forge spawns `git`/`gh`. Tests mock this function
@@ -283,7 +283,7 @@ def _merge_pr(worktree: str, story_key: str) -> str:
     is done explicitly below, from REPO_ROOT, after the merge succeeds.
     """
     repo_root = _repo_root()
-    branch = _resolve_story_branch(worktree, story_key)
+    branch = _resolve_story_branch(worktree, story_key, recorded)
     # Recover the PR's own title (the same one _open_pr set via `gh pr
     # create --title`) and pass it explicitly as the squash commit's subject.
     # Without --subject, `gh pr merge --squash` can fall back to the branch's

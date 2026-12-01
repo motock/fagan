@@ -192,7 +192,7 @@ def _merge_pushes_for(monkeypatch, tmp_path, namespace):
                         lambda story, wt, key, settings=None: {"state": "pass"})
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda wt, settings=None: {"state": "pass"})
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, base: "")
-    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key, **kwargs: "merged")
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
 
     with bind_namespace(namespace):

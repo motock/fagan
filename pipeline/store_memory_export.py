@@ -5,6 +5,10 @@ structure this module reads.  The export never writes: each record is copied out
 under the store lock by itself, so no plan transaction is taken and no lock is
 held between two records.  Append-only lists are read by index, so a record
 appended while the export runs is either seen or not, never torn.
+
+Limit: a purge of the namespace while its export runs removes the entries the
+export has yet to read, so the stream ends early with fewer records than a
+clean run would give. An export and a purge of one namespace must not overlap.
 """
 
 from __future__ import annotations

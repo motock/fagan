@@ -32,6 +32,7 @@ from typing import Any
 
 from pipeline import (
     store_sqlite_audit,
+    store_sqlite_export,
     store_sqlite_notifications,
     store_sqlite_outbox,
     store_sqlite_records,
@@ -367,6 +368,7 @@ class SqliteStore(
 
 
 class SqliteRecords(
+    store_sqlite_export.SqliteExportMixin,
     store_sqlite_settings.SettingsRecordsMixin,
     store_sqlite_notifications.NotificationHistoryMixin,
     OutboxContract,

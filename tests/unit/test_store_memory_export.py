@@ -6,6 +6,7 @@ cases seed real records through the store's own writes; nothing is mocked.
 """
 
 import collections.abc
+import hashlib
 import json
 
 import pytest
@@ -86,8 +87,6 @@ def _seed_every_kind(store, plan):
 
 
 def _digest(content):
-    import hashlib
-
     return 'sha256:' + hashlib.sha256(content.encode('utf-8')).hexdigest()
 
 

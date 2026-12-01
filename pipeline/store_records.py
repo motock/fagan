@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from pipeline.namespace_names import is_segmented_namespace
+from pipeline.store_export import NamespaceExport
 
 DEFAULT_NAMESPACE = 'default'
 
@@ -676,6 +677,34 @@ class RecordStore(Protocol):
         """
         ...
 
+    def export_namespace(self, namespace: str) -> NamespaceExport:
+        """Stream every record ``namespace`` holds, kind by kind (ADR 0009, decision 6).
+
+        Iterating yields ``(kind, record)`` pairs, one per stored record, in
+        the order of :data:`pipeline.store_export.EXPORT_KINDS`. Each record is
+        a JSON-serialisable dict whose field names are
+        :data:`pipeline.store_export.EXPORT_FIELDS`. The kinds are the plan
+        manifests, drafts, completion markers and reports, decisions, usage,
+        notifications, journals, outbox entries, context snapshots,
+        security-audit states, settings, and the audit entries (read-only).
+
+        Secrets never leave the store: a settings record carries its value
+        names, never a value. The export is read-only and holds no plan lock
+        across the stream. Records are yielded as they are read: a backend
+        holds one page of a table, or one plan's sidecar file, at a time, and
+        never a whole kind.
+
+        The namespace is validated when the export is requested, so a
+        malformed one raises :class:`InvalidRecordKeyError` before anything is
+        read. A namespace the store does not serve raises
+        :class:`UnknownNamespaceError`. The default namespace may be exported.
+
+        The returned object's ``counts`` maps every kind to the records it
+        yielded, and is available only once the stream has been read to its
+        end. An export is read once.
+        """
+        ...
+
 
 RECORD_STORE_METHODS = (
     'get_manifest',
@@ -709,6 +738,7 @@ RECORD_STORE_METHODS = (
     'put_security_audit_state',
     'get_settings', 'put_settings', 'list_settings',
     'purge_namespace',
+    'export_namespace',
     'transaction',
 )
 

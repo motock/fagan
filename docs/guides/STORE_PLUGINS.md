@@ -47,6 +47,18 @@ purged inside its own `transaction`; a plan another writer holds raises
 `NamespaceBusyError`, and the purge is then completed by a repeat call. The
 conformance suite grades it in `pipeline/testing/store_conformance_purge.py`.
 
+**Contract change (ADR 0009, decision 6):** the record surface also includes
+`export_namespace(namespace)`, so a plugin must implement it. It returns a
+single-pass stream of `(kind, record)` pairs in the order of `EXPORT_KINDS`, and
+its `counts` property gives the records yielded per kind once the stream has
+ended. Each record is JSON-serialisable and has the fields listed for its kind in
+`EXPORT_FIELDS` (`pipeline/store_export.py`); the audit entries are read-only.
+Settings records carry their value names, never a value. The export is
+read-only and holds no lock across the stream. A malformed namespace is refused
+with `InvalidRecordKeyError` and a namespace the store does not serve with
+`UnknownNamespaceError`; the default namespace may be exported. The conformance
+suite grades it in `pipeline/testing/store_conformance_export.py`.
+
 ```python
 # mystore/store.py
 class PostgresRecordStore:

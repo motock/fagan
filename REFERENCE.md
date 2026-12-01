@@ -407,6 +407,9 @@ The outcome comes later, from the scheduler. Read the story's status, call
 `get_story_events`, or watch for the `merge_approval_voided` event. The
 MCP tool takes `wait=true`, which polls until the story lands, the approval is
 voided, or the CI budget runs out. The dashboard route does not wait.
+A human approval lands in every autonomy mode, dry-run included: dry-run
+restricts unattended merges only. A story nobody approved still parks with
+reason `dry-run`.
 
 A merge refused at the approval step answers `409` with a fixed body, never the
 raw service error (which can carry paths, branch names or command output):
@@ -1306,7 +1309,8 @@ Each record has the following keys:
   of: `ci_failed` (CI failed, or was cancelled after its one rerun),
   `ci_timeout` (the CI wait ran out), `ci_unreadable`, `ci_not_started`,
   `rebase_conflict`, `rebase_failed`, `push_rejected`, `reverify_failed`,
-  `gate_failed` (any other gate text), `head_changed` (the branch head is not
+  `build_reverify_failed` (the build re-verify failed), `gate_failed` (any other
+  gate text), `head_changed` (the branch head is not
   one the pipeline pushed), `review_changed` (a review left the story not
   APPROVE), and `merge_refused` (the merge call itself failed). The same void
   is written to the audit log as `story.merge_approval_voided`. Pending CI never

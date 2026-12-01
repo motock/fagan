@@ -11,7 +11,7 @@ in practice.
 
 ### Changed
 
-- **Behaviour change:** `approve_merge` (the MCP tool and `POST /api/plans/{plan_name}/stories/{story_key}/approve_merge`) no longer blocks until the story is merged. It records the approval and returns at once: `{"ok": true, "status": "merging", ...}`, and the dashboard answers 202. The scheduler then lands the story on a later tick, through the same rebase, push, CI, re-verify and merge gates as before. The call no longer blocks the plan's tick while it runs. Pass `wait=true` to get the old behaviour: the call polls until the story is done, the approval is voided (with the reason code), or the CI budget runs out. A paused plan records the approval and answers `paused: true`; nothing lands until the plan is resumed.
+- **Behaviour change:** `approve_merge` (the MCP tool and `POST /api/plans/{plan_name}/stories/{story_key}/approve_merge`) no longer blocks until the story is merged. It records the approval and returns at once: `{"ok": true, "status": "merging", ...}`, and the dashboard answers 202. The scheduler then lands the story on a later tick, through the same rebase, push, CI, re-verify and merge gates as before. The call no longer blocks the plan's tick while it runs. Pass `wait=true` to get the old behaviour: the call polls until the story is done, the approval is voided (with the reason code), or the CI budget runs out. A paused plan records the approval and answers `paused: true`; nothing lands until the plan is resumed, and `wait=true` answers that at once rather than polling. A human approval now lands in every autonomy mode, dry-run included: dry-run restricts unattended merges only, and a story nobody approved still parks with reason `dry-run`.
 
 ### Added
 

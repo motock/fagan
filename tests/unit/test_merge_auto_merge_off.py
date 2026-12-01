@@ -201,8 +201,6 @@ class _FakeSubprocess:
 
 def test_flag_off_does_not_block_human_approve_merge(monkeypatch, plan_dir):  # noqa: F811
     _set_flag(monkeypatch, OFF)
-    # Full autonomy isolates the auto-merge flag: dry-run parks even a human approval.
-    monkeypatch.setattr(config_mod, "PIPELINE_AUTONOMY", "full")
 
     # The human path must never consult the unattended gate.
     def explode(*args, **kwargs):

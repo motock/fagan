@@ -354,6 +354,18 @@ def test_scheduler_records_the_approver_when_it_lands(plan_dir, boundaries):
     assert record["detail"]["approved_by"] == actor_id()
 
 
+def test_dry_run_lands_a_story_a_named_human_approved(plan_dir, boundaries, monkeypatch):
+    # Operator note 3: dry-run restricts unattended merges, not a human approval.
+    monkeypatch.setattr("pipeline.config.PIPELINE_AUTONOMY", "dry-run", raising=False)
+    _write_manifest(plan_dir, PLAN, {KEY: _story()})
+
+    server_mod.approve_merge(PLAN, KEY)
+    _tick()
+
+    assert boundaries.merges == [KEY]
+    assert _load(plan_dir)["status"] == "done"
+
+
 def test_paused_plan_lands_only_after_resume(plan_dir, boundaries):
     manifest = {"epics": {}, "stories": {KEY: _story()}, "paused": True}
     (plan_dir / f"{PLAN}.manifest.json").write_text(json.dumps(manifest))
@@ -420,6 +432,17 @@ def test_wait_returns_the_success_shape_once_the_scheduler_lands_it(plan_dir, bo
 
     assert result == {"ok": True, "story_key": KEY, "status": "done"}
     assert boundaries.merges == [KEY]
+
+
+def test_wait_on_a_paused_plan_answers_merging_without_polling(plan_dir, boundaries, clock):
+    manifest = {"epics": {}, "stories": {KEY: _story()}, "paused": True}
+    (plan_dir / f"{PLAN}.manifest.json").write_text(json.dumps(manifest))
+
+    result = server_mod.approve_merge(PLAN, KEY, wait=True)
+
+    assert result["status"] == "merging"
+    assert result["paused"] is True
+    assert clock["sleeps"] == 0
 
 
 def test_wait_holds_no_plan_lock_while_it_waits(plan_dir, boundaries, clock):

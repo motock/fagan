@@ -31,7 +31,7 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
-from pipeline import config, detached_grade, merge, merge_approve
+from pipeline import detached_grade, merge, merge_approve
 from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline.store_records import InvalidRecordKeyError, validate_plan_name
@@ -154,8 +154,6 @@ def _merge_seams(monkeypatch, ci_state="pass"):
     import pipeline.review_merge_binding as binding
 
     monkeypatch.setattr(auth, "authorize", lambda *a, **k: None)
-    # The scheduler's merge pass lands an approved story only outside dry-run.
-    monkeypatch.setattr(config, "PIPELINE_AUTONOMY", "full")
     monkeypatch.setattr("pipeline.audit.record_audit", lambda *a, **k: None)
     monkeypatch.setattr(binding, "branch_head_sha", lambda branch: "head-sha")
     monkeypatch.setattr(binding, "check", lambda story, head: {"ok": True})

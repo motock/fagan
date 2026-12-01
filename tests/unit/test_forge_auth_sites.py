@@ -188,8 +188,6 @@ def _merge_pushes_for(monkeypatch, tmp_path, namespace):
     monkeypatch.setattr(concurrency, "_plan_lock", _always_acquired_lock)
     monkeypatch.setattr(server, "_store", _RecordsFacade(records))
     monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
-    # The scheduler's merge pass lands an approved story only outside dry-run.
-    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
     # The reference store refuses settings reads outside the default namespace;
     # nothing is stored here, so every settings layer reads as absent.
     monkeypatch.setattr(InMemoryRecordStore, "get_settings", lambda *a, **k: None)

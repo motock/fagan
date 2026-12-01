@@ -11,9 +11,6 @@ import hashlib
 
 import pytest
 
-import pipeline.paths
-import pipeline.persistence
-import pipeline.server
 from pipeline.store import FileStore
 from pipeline.store_records import DEFAULT_NAMESPACE, RecordStoreError
 
@@ -26,18 +23,7 @@ CONTENT = 'context body'
 
 
 @pytest.fixture
-def plans(tmp_path, monkeypatch):
-    """Point every plans-directory binding at ``tmp_path``; return that directory."""
-    directory = tmp_path / 'plans'
-    directory.mkdir()
-    monkeypatch.setattr(pipeline.server, 'PLAN_DIR', directory)
-    monkeypatch.setattr(pipeline.persistence, 'PLAN_DIR', directory)
-    monkeypatch.setattr(pipeline.paths, 'PLAN_DIR', directory)
-    return directory
-
-
-@pytest.fixture
-def records(plans):
+def records(plan_dir):
     return FileStore().records()
 
 
@@ -56,9 +42,9 @@ def test_a_journal_is_attributed_to_the_plan_it_belongs_to_when_plan_names_share
     assert journals == [{'plan': 'release.x', 'story_key': 'S-1', 'record': {'event': 'dispatched'}}]
 
 
-def test_a_journal_no_visible_plan_owns_refuses_the_whole_export_before_any_record(records, plans):
+def test_a_journal_no_visible_plan_owns_refuses_the_whole_export_before_any_record(records, plan_dir):
     records.put_manifest(DEFAULT_NAMESPACE, PLAN, M1)
-    (plans / 'ghost.S-1.journal.json').write_text('[]')
+    (plan_dir / 'ghost.S-1.journal.json').write_text('[]')
 
     with pytest.raises(RecordStoreError) as refused:
         records.export_namespace(DEFAULT_NAMESPACE)
@@ -84,8 +70,8 @@ def test_a_plan_known_only_by_its_draft_is_exported_with_that_draft(records):
     assert _exported(records, 'plan_draft') == [{'plan': PLAN, 'draft': DRAFT}]
 
 
-def test_a_sidecar_whose_name_is_not_a_plan_name_is_skipped_without_error(records, plans):
-    (plans / 'Bad NS.decisions.json').write_text('[]')
+def test_a_sidecar_whose_name_is_not_a_plan_name_is_skipped_without_error(records, plan_dir):
+    (plan_dir / 'Bad NS.decisions.json').write_text('[]')
 
     assert _exported(records, 'decisions') == []
 

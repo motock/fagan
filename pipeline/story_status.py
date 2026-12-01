@@ -48,6 +48,7 @@ from .story_status_records import (
     _record_test_check,  # noqa: F401
 )
 from .story_status_review_reuse import (
+    agent_branch_has_commits,
     check_no_new_commit_since_review,
     route_acceptance_failure_to_review,
 )
@@ -200,10 +201,8 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
     # `interrupted`) because re-dispatching the same prompt to the same
     # model on the same empty worktree is unlikely to produce a different
     # outcome next tick; better to surface it for the dashboard.
-    if passed and not server_bindings.server()._worktree_has_new_commits(
-        worktree,
-        story_key,
-        base_branch=server_bindings.server()._default_branch(),
+    if passed and not agent_branch_has_commits(
+        story, worktree, story_key, server_bindings.server()._default_branch()
     ):
         base = server_bindings.server()._default_branch()
         story["status"] = "failed"

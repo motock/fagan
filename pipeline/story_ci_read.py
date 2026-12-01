@@ -4,8 +4,8 @@ The merge gate reads CI through the forge adapter. This tool answers the same
 question for a remote client: which checks ran on the story's pull request,
 what state they are in, and -- when they failed -- a bounded excerpt of the
 failing log. It is read-only and takes no branch, sha, repository or path
-argument: the branch is always ``agent/<story_key>`` and the repository is the
-one the plan is scoped to.
+argument: the branch is the one recorded on the story (else the convention for
+the bound namespace) and the repository is the one the plan is scoped to.
 
 Every string returned passes through :func:`redact` before it is cut, so a
 secret cannot be sliced in half and escape the masking patterns.
@@ -70,7 +70,8 @@ def get_story_ci(plan_name: str, story_key: str) -> dict[str, Any]:
     plan_name: the plan's name this story belongs to.
     story_key: the story's key within that plan's manifest.
 
-    The branch is ``agent/<story_key>`` and the repository is the plan's own.
+    The branch is the story's recorded ``branch``, else the convention for the
+    bound namespace, and the repository is the plan's own.
     The reply is {"available": True, "pr_url", "state", "checks", "failure_excerpt"}
     where each check is {"name", "state"}, sorted by name, at most 100 of them
     ("truncated": true when cut). failure_excerpt is masked and cut to 4000

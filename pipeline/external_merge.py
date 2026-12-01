@@ -16,6 +16,7 @@ import logging
 import time
 from typing import Any
 
+from .branch_names import recorded_kwargs
 from .ci import gate_record, settings_for_plan
 from .forge import get_forge
 from .persistence import _notify_user
@@ -107,9 +108,9 @@ def _finish_outside_merge(
 
     worktree = story.get("worktree") or ""
     if worktree:
-        branch = _resolve_story_branch(worktree, key)
+        branch = _resolve_story_branch(worktree, key, **recorded_kwargs(story))
     else:
-        branch = _convention_branch(key)
+        branch = _convention_branch(key, story.get("branch"))
     try:
         _remove_story_checkout(worktree, branch)
     except OSError as exc:

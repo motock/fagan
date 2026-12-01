@@ -23,7 +23,7 @@ from typing import Any
 from app import role_registry
 
 from . import bound_records
-from .branch_names import story_branch
+from .branch_names import recorded_kwargs, story_branch
 from .concurrency import _ServerRef
 from .persistence import _notify_user
 from .rebrief import (
@@ -152,7 +152,7 @@ def _escalate_to_claude(manifest: dict, plan_name: str, story_key: str) -> None:
     story = manifest["stories"][story_key]
     repo_root = _escalation_repo_root(manifest)
     worktree = story.get("worktree", "")
-    branch = story_branch(story_key)
+    branch = story_branch(story_key, story.get("branch"))
     # A rework round can leave the worktree HEAD on an alias branch
     # agent/<key>-<suffix>. Resolve it BEFORE the worktree is removed below
     # (rev-parse needs the worktree) so the teardown deletes the branch the
@@ -160,7 +160,7 @@ def _escalate_to_claude(manifest: dict, plan_name: str, story_key: str) -> None:
     # alias lingers after the force worktree removal.
     from .pr import _resolve_story_branch
 
-    resolved = _resolve_story_branch(worktree, story_key)
+    resolved = _resolve_story_branch(worktree, story_key, **recorded_kwargs(story))
     # CLAUDE.md Step 9: encode the diagnosis into the next attempt's
     # instructions rather than an open-ended retry. Must run BEFORE the
     # worktree is removed below - the evidence (agent.log) lives there.
@@ -227,14 +227,14 @@ def _escalate_to_local_fallback_model(
     story = manifest["stories"][story_key]
     repo_root = _escalation_repo_root(manifest)
     worktree = story.get("worktree", "")
-    branch = story_branch(story_key)
+    branch = story_branch(story_key, story.get("branch"))
     # A rework round can leave the worktree HEAD on an alias branch
     # keep local backend, set fallback model
     story["backend"] = "local"
     story["model"] = fallback_model
     from .pr import _resolve_story_branch
 
-    resolved = _resolve_story_branch(worktree, story_key)
+    resolved = _resolve_story_branch(worktree, story_key, **recorded_kwargs(story))
     # CLAUDE.md Step 9: encode the diagnosis into the next attempt's
     # instructions rather than an open-ended retry. Must run BEFORE the
     # worktree is removed below - the evidence (agent.log) lives there.

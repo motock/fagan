@@ -29,7 +29,7 @@ from typing import Any, cast
 from . import bound_records, forge_auth  # noqa: F401
 from .actor import actor_id  # noqa: F401
 from .audit import record_audit
-from .branch_names import story_branch  # noqa: F401
+from .branch_names import recorded_kwargs, story_branch  # noqa: F401
 from .ci import (
     SettingsContext,
     context_from_manifest,  # noqa: F401
@@ -112,7 +112,11 @@ def _rebase_and_push_for_merge(plan_name, key, branch, worktree) -> tuple[str, s
     # a subprocess (the rebase helper below applies the same guard).
     resolved = branch
     if worktree and Path(worktree).is_dir():
-        resolved = _resolve_story_branch(worktree, key)
+        # The recorded branch is read from the story record, not passed in:
+        # a story dispatched before namespaced names keeps its agent/<key>.
+        manifest = _store.get_manifest_or_none(plan_name) or {}
+        story = manifest.get("stories", {}).get(key) or {}
+        resolved = _resolve_story_branch(worktree, key, **recorded_kwargs(story))
 
     prepared = get_forge(str(REPO_ROOT)).prepare_merge(worktree, resolved)
     if prepared.get("auto_resolved"):
@@ -316,10 +320,11 @@ def _populate_pr_checks_once(story, story_key: str | None = None):
         from .pr import _convention_branch, _resolve_story_branch
 
         plan_name = _adjudication_plan_name.get() or story.get("plan") or ""
-        branch = _convention_branch(key)
+        recorded = story.get("branch")
+        branch = _convention_branch(key, recorded)
         worktree = story.get("worktree")
         if worktree and Path(worktree).is_dir():
-            branch = _resolve_story_branch(worktree, key)
+            branch = _resolve_story_branch(worktree, key, **recorded_kwargs(story))
         checks = _ci._ci_status_once(
             branch, sha="", settings=settings_for_plan(plan_name)
         )

@@ -2152,10 +2152,27 @@ branch or choose a different story key.
 ### Branch namespace (`PIPELINE_BRANCH_NAMESPACE`)
 
 Set `PIPELINE_BRANCH_NAMESPACE` to opt in to `agent/<ns>/<key>` branch names
-for newly dispatched stories; unset (the default) keeps `agent/<key>`. The
-value must match `^[a-z0-9][a-z0-9-]{0,31}$`; any other non-empty value
-raises a `ValueError` naming the variable rather than being ignored. Two
-operators sharing one `origin` should each set a distinct value.
+for newly dispatched stories. The value must match
+`^[a-z0-9][a-z0-9-]{0,31}$`; any other non-empty value raises a `ValueError`
+naming the variable rather than being ignored. Two operators sharing one
+`origin` should each set a distinct value. When the variable is set it
+overrides the bound namespace for every story.
+
+With the variable unset, a story dispatched in a non-default bound namespace
+(a hosted control plane, see `docs/specs/WORKTREE_NAMESPACE.md`) gets
+`agent/<encoded-ns>/<key>`, so two namespaces that share a repository and a
+story key never share a branch or a pull request. The encoding replaces each
+`/` in a two-segment namespace with `@` (`team/a` becomes `team@a`). A valid
+namespace never contains `@`, so the encoding is injective and `@` is a legal
+git ref character. The default namespace, and a process with no namespace
+bound, keep `agent/<key>`. A branch already recorded on a story is kept, so a
+story in flight keeps the branch it was dispatched with. A key equal to the encoded namespace is refused,
+for the same git reason as above.
+
+Known limit: a default-namespace story key equal to another namespace's
+encoded name (for example key `team@a` against namespace `team/a`) cannot share
+a repository with that namespace, because git cannot hold both
+`agent/team@a` and `agent/team@a/<key>`; this is not detected in code.
 
 Dispatch records the chosen name on the story as `branch`, and every reader
 that has the story prefers it, so a story dispatched before the variable was

@@ -23,6 +23,7 @@ from app import role_registry
 from . import bound_records, persistence, server_bindings, tenant_exec, worktree_files
 from . import ticketing as _ticketing
 from .actor import current_namespace
+from .branch_names import recorded_kwargs
 
 # Import helpers for test detection and scoping.  These imports are used in
 # :func:`_reverify_acceptance` below; the ``noqa`` comments were removed as
@@ -856,11 +857,13 @@ def _mark_story_done_impl(plan_name: str, story_key: str) -> dict[str, Any]:
             new_status="done",
             principal=actor_id(),
         )
-    _cleanup_finished_worktree(plan_name, story_key, worktree)
+    _cleanup_finished_worktree(plan_name, story_key, worktree, **recorded_kwargs(story))
     return result
 
 
-def _cleanup_finished_worktree(plan_name: str, story_key: str, worktree: str) -> None:
+def _cleanup_finished_worktree(
+    plan_name: str, story_key: str, worktree: str, recorded: str | None = None
+) -> None:
     """Remove a just-finished story's worktree; never raises.
 
     Split out of ``_mark_story_done_impl`` so the cleanup helper and the logger
@@ -873,6 +876,7 @@ def _cleanup_finished_worktree(plan_name: str, story_key: str, worktree: str) ->
             worktree,
             story_key,
             worktree_root=WORKTREE_ROOT,
+            recorded=recorded,
         )
         logger.info(
             "story worktree cleanup finished",

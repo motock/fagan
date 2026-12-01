@@ -655,6 +655,27 @@ class RecordStore(Protocol):
         """Return the namespace's settings records, ordered by key (ADR 0015)."""
         ...
 
+    def purge_namespace(self, namespace: str) -> dict:
+        """Delete every record ``namespace`` holds; return counts only (ADR 0009).
+
+        Deletes the manifests, plan drafts, plan completion markers and reports,
+        decisions, usage, journals, notifications, outbox entries, context
+        snapshots, security-audit states and settings of the namespace. Audit
+        records are kept (decision 4) and only counted. Worktrees, branches and
+        bus messages are the caller's to remove, never the store's.
+
+        Returns ``{'deleted': {kind: n}, 'retained': {'audit': n}}`` with every
+        kind present, so a second call returns zeros. The default namespace is
+        refused with :class:`pipeline.store_purge.DefaultNamespacePurgeError`, a
+        malformed one with :class:`InvalidRecordKeyError`, and a namespace the
+        store does not serve with :class:`UnknownNamespaceError`; a refused call
+        deletes nothing. Each plan is purged inside its own ``transaction``, so a
+        failure part way leaves each plan whole and a repeat call completes; a
+        plan held by another writer raises
+        :class:`pipeline.store_purge.NamespaceBusyError`.
+        """
+        ...
+
 
 RECORD_STORE_METHODS = (
     'get_manifest',
@@ -687,6 +708,7 @@ RECORD_STORE_METHODS = (
     'get_security_audit_state',
     'put_security_audit_state',
     'get_settings', 'put_settings', 'list_settings',
+    'purge_namespace',
     'transaction',
 )
 

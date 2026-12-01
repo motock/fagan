@@ -33,6 +33,20 @@ plugin built before this change is refused at startup naming those methods
 until it implements them. A `put_settings` is compare-and-set on the version it
 names, and a stale or duplicate create raises `SettingsVersionConflictError`.
 
+**Contract change (ADR 0009):** the record surface now includes
+`purge_namespace(namespace)`, so a plugin must implement it. It deletes every
+record of one namespace: manifests, plan drafts, completion markers and reports,
+decisions, usage, journals, notifications, outbox entries, context snapshots,
+security-audit states and settings. It keeps the audit records and returns
+their count as `retained`, and it never touches worktrees, branches or the bus.
+It returns `{'deleted': {kind: n}, 'retained': {'audit': n}}` with every kind
+present, so a repeat call returns zeros. The default namespace is refused with
+`DefaultNamespacePurgeError`, a malformed one with `InvalidRecordKeyError`, and
+a namespace the store does not serve with `UnknownNamespaceError`. Each plan is
+purged inside its own `transaction`; a plan another writer holds raises
+`NamespaceBusyError`, and the purge is then completed by a repeat call. The
+conformance suite grades it in `pipeline/testing/store_conformance_purge.py`.
+
 ```python
 # mystore/store.py
 class PostgresRecordStore:

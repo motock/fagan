@@ -21,6 +21,7 @@ import time
 from pipeline.audit_memory import InMemoryAuditLog
 from pipeline.concurrency import PLAN_LOCK_RETRY_INTERVAL_SECONDS
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
+from pipeline.store_memory_export import MemoryExportMixin
 from pipeline.store_memory_purge import MemoryPurgeMixin
 from pipeline.store_purge import DefaultNamespacePurgeError
 from pipeline.store_records import (
@@ -51,7 +52,9 @@ from pipeline.store_settings import (
 _ABSENT = object()
 
 
-class InMemoryRecordStore(MemoryPurgeMixin, OutboxContract, OutboxSummaryContract):
+class InMemoryRecordStore(
+    MemoryPurgeMixin, MemoryExportMixin, OutboxContract, OutboxSummaryContract
+):
     """A thread-safe, non-durable :class:`pipeline.store_records.RecordStore`.
 
     Atomic tier (ADR 0012 decision 9): while a thread holds the outermost

@@ -38,6 +38,8 @@ from pipeline.manifest_revision import (
     with_revision,
 )
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
+from pipeline.store_export import NamespaceExport
+from pipeline.store_file_export import export_file_namespace
 from pipeline.store_purge import DefaultNamespacePurgeError, validate_purge_namespace
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
@@ -499,6 +501,14 @@ class FileRecords(
         validate_purge_namespace(namespace)
         self._refuse_other_namespace(namespace)
         raise DefaultNamespacePurgeError('the default namespace cannot be purged')
+
+    def export_namespace(self, namespace: str) -> NamespaceExport:
+        """Stream the records this layout holds; see :mod:`pipeline.store_file_export`.
+
+        Validates the namespace and refuses any but the default one before a
+        record is read, so a refused call reads nothing.
+        """
+        return export_file_namespace(self, namespace)
 
     # -- notification history ------------------------------------------
     def append_notification(

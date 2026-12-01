@@ -15,6 +15,7 @@ pytest_plugins = ('pytester',)
 
 # pipeline.server is imported for its PLAN_DIR binding, which the file backend
 # reads through; see ``record_store_factory``.
+import pipeline.paths
 import pipeline.persistence
 import pipeline.server
 from pipeline.store import FileStore
@@ -59,6 +60,9 @@ def record_store_factory(backend_kind, tmp_path, monkeypatch):
     plan_dir.mkdir()
     monkeypatch.setattr(pipeline.server, 'PLAN_DIR', plan_dir)
     monkeypatch.setattr(pipeline.persistence, 'PLAN_DIR', plan_dir)
+    # The instance outbox channel resolves its directory from paths.PLAN_DIR; an
+    # unpatched one writes to, and reads from, the live plans directory.
+    monkeypatch.setattr(pipeline.paths, 'PLAN_DIR', plan_dir)
     if backend_kind == 'file':
         yield WithoutRevisionRecords(FileStore().records())
     elif backend_kind == 'sqlite':

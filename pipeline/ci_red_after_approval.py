@@ -95,6 +95,11 @@ def apply_ci_state(
             story["merge_hold_reason"] = story.get("parked_reason")
         story["parked_reason"] = f"{CI_FAILED_PREFIX}: {names}"
         story["merge_park_evidence"] = {"pr_checks": current}
+        # Red CI voids a human approval. The park itself is unchanged: this
+        # runs once, on the transition into the CI-failed park.
+        from . import merge_approval
+
+        merge_approval.void(plan_name, key, story, "ci_failed")
         _notify(
             plan_name,
             key,

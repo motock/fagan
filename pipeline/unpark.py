@@ -48,7 +48,7 @@ import argparse
 import logging
 import sys
 
-from . import triage_outcomes
+from . import merge_approval, triage_outcomes
 from .actor import actor_id
 from .parsers import _validate_key
 from .persistence import _notify_user
@@ -82,6 +82,11 @@ UNPARKABLE_FIELDS: frozenset[str] = frozenset(
         "triage_actions",
         "triage_attempts",
     }
+)
+
+#: The review records whose clearing also drops a stale ``merge_approval``.
+_APPROVAL_CLEARING_FIELDS: frozenset[str] = frozenset(
+    {"last_review_findings", "last_reviewed_sha", "review_feedback", "review_verdict"}
 )
 
 #: The statuses ``set_story_status`` accepts -- the fixed set the pipeline
@@ -248,6 +253,11 @@ def unpark_story(
         cleared = list(dict.fromkeys(field for field in fields if field in story))
         for field in cleared:
             del story[field]
+        # A send-back that clears the review drops the approval that was given
+        # on the reviewed head, so it cannot survive the rework. Not a void:
+        # an operator action, so no event is published.
+        if set(cleared) & _APPROVAL_CLEARING_FIELDS:
+            story.pop(merge_approval.FIELD, None)
         declared = story.get("files") or []
         files_added = [path for path in new_paths if path not in declared]
         if files_added:

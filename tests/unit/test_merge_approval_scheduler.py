@@ -14,7 +14,9 @@ The contract these tests pin down:
   story still lands after the gate pushed;
 * a head someone else pushed after the approval is refused by the review
   binding before anything lands, and the approval does not carry over;
-* a failed merge keeps the approval, so the next tick can retry it.
+* a refused merge voids the approval (merge_refused) rather than keeping it for
+  a retry: a later tick must not land the story on an approval that a gate
+  failure has already called into question.
 """
 
 # ruff: noqa: F811
@@ -174,7 +176,7 @@ def test_a_paused_plan_does_not_land_an_approved_story(plan_dir, run):
     assert _load(plan_dir)["status"] == "pr_open"
 
 
-def test_a_failed_merge_keeps_the_approval_for_the_next_tick(plan_dir, run, monkeypatch):
+def test_a_refused_merge_voids_the_approval(plan_dir, run, monkeypatch):
     def _refuse(worktree, story_key):
         raise RuntimeError("gh refused")
 
@@ -183,7 +185,9 @@ def test_a_failed_merge_keeps_the_approval_for_the_next_tick(plan_dir, run, monk
 
     advance_merge._adjudicate_merges(PLAN, _summary())
 
-    assert _load(plan_dir)["merge_approval"]["by"] == "alice"
+    story = _load(plan_dir)
+    assert "merge_approval" not in story
+    assert story["merge_approval_voided"]["reason"] == "merge_refused"
 
 
 def test_land_story_records_the_approver_only_for_a_valid_approval(plan_dir, run):

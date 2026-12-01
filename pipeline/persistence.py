@@ -151,6 +151,7 @@ def _notification_record(
     role=None,
     provider=None,
     model=None,
+    details=None,
 ) -> dict:
     """Build a structured notification record.
 
@@ -158,8 +159,9 @@ def _notification_record(
     function is pure and does not modify any global state.
 
     The optional correlation/context fields (correlation_id, attempt, role,
-    provider, model) are included in the returned record ONLY when not None,
-    so the legacy record shape is unchanged when none are set.
+    provider, model) and the structured ``details`` mapping are included in the
+    returned record ONLY when not None, so the legacy record shape is unchanged
+    when none are set.
     """
     # Validate severity; fall back to "info" if invalid.
     if not isinstance(severity, str) or severity not in NOTIFY_SEVERITIES:
@@ -184,6 +186,7 @@ def _notification_record(
         ("role", role),
         ("provider", provider),
         ("model", model),
+        ("details", details),
     ):
         if value is not None:
             record[name] = value
@@ -379,6 +382,7 @@ def _notify_user(
     role=None,
     provider=None,
     model=None,
+    details=None,
 ) -> None:
     """Durably record a notice for the user with structured JSONL sidecar.
 
@@ -388,9 +392,11 @@ def _notify_user(
 
     The optional correlation/context kwargs are forwarded to the record
     builder and the bus-event payload; when omitted (the default) the record
-    and payload shapes are unchanged.
+    and payload shapes are unchanged. ``details`` is a structured mapping of
+    identifiers and codes for the event; it is forwarded the same way.
     """
     ts = datetime.datetime.now(datetime.UTC).isoformat()
+    detail_kwargs = {"details": details} if details is not None else {}
     record = _notification_record(
         plan_name,
         message,
@@ -404,6 +410,7 @@ def _notify_user(
         role=role,
         provider=provider,
         model=model,
+        **detail_kwargs,
     )
 
     def _write_directly() -> None:
@@ -432,6 +439,7 @@ def _notify_user(
             ("role", role),
             ("provider", provider),
             ("model", model),
+            ("details", details),
         ):
             if value is not None:
                 payload[name] = value

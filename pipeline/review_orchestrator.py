@@ -24,6 +24,7 @@ from typing import Any
 
 from . import (
     git_ops,
+    merge_approval,
     parsers,
     review_approve_path,
     review_high_risk,
@@ -125,6 +126,15 @@ REWORK_MAX_ATTEMPTS = _ServerRef("REWORK_MAX_ATTEMPTS")
 REWORK_MAX_ATTEMPTS_ESCALATED = _ServerRef("REWORK_MAX_ATTEMPTS_ESCALATED")
 REWORK_MAX_ATTEMPTS_ORACLE = _ServerRef("REWORK_MAX_ATTEMPTS_ORACLE")
 _LOCAL_BACKEND_NAMES = _ServerRef("_LOCAL_BACKEND_NAMES")
+
+
+def _bind_review_verdict(
+    plan_name: str, story_key: str, story: dict, verdict: str, reviewed_sha: str | None
+) -> None:
+    """Record the review verdict; a verdict other than APPROVE voids a human approval."""
+    bind_verdict(story, verdict, reviewed_sha, datetime.now(UTC))
+    if verdict != "APPROVE":
+        merge_approval.void(plan_name, story_key, story, "review_changed")
 
 
 def skip_info(story: dict, current_sha: str) -> dict:
@@ -268,7 +278,7 @@ def review_story(plan_name: str, story_key: str) -> dict[str, Any]:
             before_sha,
         )
 
-    bind_verdict(story, verdict, before_sha, datetime.now(UTC))
+    _bind_review_verdict(plan_name, story_key, story, verdict, before_sha)
     story.update(review_deferred_count=0, **({"review_rebind_attempts": 0} if verdict == "APPROVE" else {}))  # a fresh APPROVE restarts the merge gate's stale-approval re-review ladder (b4)
 
     # High-risk stories require an additional security-engineer pass; both

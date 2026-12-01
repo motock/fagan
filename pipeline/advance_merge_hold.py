@@ -9,7 +9,7 @@ time (``_home``); the names bound in ``pipeline.advance`` go through
 from datetime import UTC, datetime
 from typing import Any
 
-from . import access_hooks, external_merge, merge_local_checks
+from . import access_hooks, external_merge, merge_approval, merge_local_checks
 from . import advance_merge as _home
 from .ci_red_after_approval import watch_ci_after_approval
 from .merge_readjudication import readjudication_polls as _readjudication_polls
@@ -161,6 +161,10 @@ def check_review_binding(
     binding = check_with_worktree(story, head, story.get("worktree", ""))
     if binding["ok"]:
         return False
+    # The branch head is one the pipeline did not push: the approval covered a
+    # head that is no longer the one being merged, so it is void whichever
+    # branch below (re-review or deny) handles the story now.
+    merge_approval.void(plan_name, key, story, "head_changed")
     # b4 evidence (2026-11-09/10): the recovery from a stale approval
     # was a MANUAL forced re-review, which APPROVED the new head -
     # `deny`'s premise that a retry cannot re-earn the review is

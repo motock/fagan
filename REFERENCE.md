@@ -1275,6 +1275,20 @@ Each record has the following keys:
   successful‑merge path immediately after the story is marked done, and by
   `mark_story_done` when it closes a story that has a `pr_url` and is not yet
   done - a PR merged outside the pipeline).
+  `merge_approval_voided` is published once each time a merge gate fails after
+  a person approved the story's merge (`merge_approval`). The approval is
+  cleared, the story keeps the status that gate failure gives without an
+  approval, and the event's `details` carry `reason`, `approved_sha`, `pr_url`
+  and `pr_number` (no CI output, log text or approver name). The `reason` is one
+  of: `ci_failed` (CI failed, or was cancelled after its one rerun),
+  `ci_timeout` (the CI wait ran out), `ci_unreadable`, `ci_not_started`,
+  `rebase_conflict`, `rebase_failed`, `push_rejected`, `reverify_failed`,
+  `gate_failed` (any other gate text), `head_changed` (the branch head is not
+  one the pipeline pushed), `review_changed` (a review left the story not
+  APPROVE), and `merge_refused` (the merge call itself failed). The same void
+  is written to the audit log as `story.merge_approval_voided`. Pending CI never
+  voids an approval, and a voided approval does not merge on its own: a new
+  `approve_merge` is needed.
   Three advisory events are attributed to a story but never disqualify its first
   pass: `triage_ruling` (triage's note of the action it ruled, sent alongside
   the `story_parked` notice), `sizing_risk` (ingest's story-sizing warning), and

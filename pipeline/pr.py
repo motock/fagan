@@ -20,7 +20,7 @@ from logging import getLogger
 from typing import Any
 
 from . import forge_auth
-from .branch_names import story_branch
+from .branch_names import recorded_kwargs, story_branch
 from .forge import get_forge
 
 
@@ -259,7 +259,7 @@ def _open_pr(worktree: str, story_key: str, story: dict[str, Any]) -> str:
     External boundary: the forge spawns `git`/`gh`. Tests mock this function
     (or subprocess.run) rather than hitting a real remote.
     """
-    branch = _resolve_story_branch(worktree, story_key)
+    branch = _resolve_story_branch(worktree, story_key, **recorded_kwargs(story))
     title = _branch_commit_subject(worktree, branch) or _pr_title(
         story_key, story["summary"]
     )

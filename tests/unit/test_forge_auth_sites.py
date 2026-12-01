@@ -163,6 +163,7 @@ def _merge_pushes_for(monkeypatch, tmp_path, namespace):
             "status": "parked",
             "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
             "risk": "low", "worktree": str(repo),
+            "branch": "agent/s1",
         }},
     })
     pushes = []

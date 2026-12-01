@@ -70,7 +70,13 @@ def worktree_dir_name(story_key: str, namespace: str | None = None) -> str:
 
 
 def _encoded_namespace(namespace: str) -> str:
-    """``namespace`` as one directory segment; raises on an invalid value.
+    """``namespace`` as one path segment; raises on an invalid value.
+
+    The only character a two-segment namespace needs escaped is ``/``, and it
+    becomes ``@``. That is injective because a valid namespace never contains
+    ``@`` (``validate_namespace`` admits only letters, digits, ``-`` and
+    ``_``, and one ``/``), so ``team/a`` and ``team@a`` cannot encode alike,
+    and ``@`` is a legal git ref character.
 
     Imported lazily: this module imports only ``os`` and ``re`` at load time.
     """
@@ -134,26 +140,47 @@ def worktree_or_refusal(root, story: dict, story_key: str):
         return None, str(exc)
 
 
-def story_branch(story_key: str, recorded: str | None = None) -> str:
+def story_branch(
+    story_key: str, recorded: str | None = None, namespace: str | None = None
+) -> str:
     """Branch for a story: the name recorded at dispatch, else the convention.
 
-    The convention is ``agent/<key>``, or ``agent/<ns>/<key>`` when
-    ``PIPELINE_BRANCH_NAMESPACE`` is set. An invalid namespace, or a key equal
-    to it (git cannot hold both ``agent/x`` and ``agent/x/y``), raises.
+    The convention is ``agent/<key>`` in the default namespace, and
+    ``agent/<encoded-ns>/<key>`` in any other bound namespace (``namespace``,
+    else the bound one). ``PIPELINE_BRANCH_NAMESPACE``, when set, overrides
+    both with ``agent/<ns>/<key>``, as it always has.
+
+    An invalid namespace, or a key equal to the namespace's branch component
+    (git cannot hold both ``agent/x`` and ``agent/x/y``), raises.
     """
     if recorded:
         return recorded
     key = story_key.lower()
-    namespace = os.environ.get(NAMESPACE_ENV, "")
-    if not namespace:
+    env_namespace = os.environ.get(NAMESPACE_ENV, "")
+    if env_namespace:
+        if not _NAMESPACE_RE.fullmatch(env_namespace):
+            raise ValueError(
+                f"{NAMESPACE_ENV} must match {_NAMESPACE_RE.pattern}"
+            )
+        _refuse_key_equal_to(key, env_namespace, story_key, NAMESPACE_ENV)
+        return f"agent/{env_namespace}/{key}"
+    if namespace is None:
+        from pipeline.actor import current_namespace
+
+        namespace = current_namespace()
+    from app.credentials import is_default_namespace
+
+    if is_default_namespace(namespace):
         return f"agent/{key}"
-    if not _NAMESPACE_RE.fullmatch(namespace):
+    encoded = _encoded_namespace(namespace)
+    _refuse_key_equal_to(key, encoded, story_key, "bound namespace")
+    return f"agent/{encoded}/{key}"
+
+
+def _refuse_key_equal_to(key: str, component: str, story_key: str, source: str) -> None:
+    """Raise when ``key`` would make ``agent/<component>`` a directory of its own."""
+    if key == component:
         raise ValueError(
-            f"{NAMESPACE_ENV} must match {_NAMESPACE_RE.pattern}"
-        )
-    if key == namespace:
-        raise ValueError(
-            f"story key {story_key!r} equals {NAMESPACE_ENV} {namespace!r}; "
+            f"story key {story_key!r} equals {source} {component!r}; "
             "git cannot hold both agent/<ns> and agent/<ns>/<key>"
         )
-    return f"agent/{namespace}/{key}"

@@ -22,6 +22,7 @@ from . import (
     merge_local_checks,
     merge_reverify,
 )
+from .branch_names import recorded_kwargs
 from .ci import (
     SettingsContext,
     gate_record,  # noqa: F401 - stays importable from here
@@ -312,7 +313,7 @@ def _adjudicate_merges(plan_name: str, summary: dict[str, Any]) -> None:
         from .pr import _resolve_story_branch
 
         if worktree and Path(worktree).is_dir():
-            branch = _resolve_story_branch(worktree, key)
+            branch = _resolve_story_branch(worktree, key, **recorded_kwargs(story))
         else:
             # No worktree to probe (missing/anomalous): nothing was
             # dispatched, so no alias can exist. Hand the gate NO

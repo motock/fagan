@@ -152,7 +152,7 @@ def _escalate_to_claude(manifest: dict, plan_name: str, story_key: str) -> None:
     story = manifest["stories"][story_key]
     repo_root = _escalation_repo_root(manifest)
     worktree = story.get("worktree", "")
-    branch = story_branch(story_key)
+    branch = story_branch(story_key, story.get("branch"))
     # A rework round can leave the worktree HEAD on an alias branch
     # agent/<key>-<suffix>. Resolve it BEFORE the worktree is removed below
     # (rev-parse needs the worktree) so the teardown deletes the branch the
@@ -227,7 +227,7 @@ def _escalate_to_local_fallback_model(
     story = manifest["stories"][story_key]
     repo_root = _escalation_repo_root(manifest)
     worktree = story.get("worktree", "")
-    branch = story_branch(story_key)
+    branch = story_branch(story_key, story.get("branch"))
     # A rework round can leave the worktree HEAD on an alias branch
     # keep local backend, set fallback model
     story["backend"] = "local"

@@ -16,6 +16,7 @@ from typing import Any
 from . import access_hooks
 from . import config as _config
 from .autonomy_settings import effective_autonomy
+from .branch_names import recorded_kwargs
 from .ci import settings_for_plan
 from .module_ref import _ModuleRef
 
@@ -64,7 +65,7 @@ def gather_current_ci(
 
     worktree = story.get("worktree", "")
     if worktree and Path(worktree).is_dir():
-        branch = _resolve_story_branch(worktree, key)
+        branch = _resolve_story_branch(worktree, key, **recorded_kwargs(story))
     else:
         # No worktree to probe: hand the gather no branch at all, exactly
         # like the merge path - a locally computed convention branch is the

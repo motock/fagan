@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import merge as _home
+from .branch_names import recorded_kwargs
 
 
 @dataclass(frozen=True)
@@ -115,9 +116,10 @@ def _bind_branch(ctx: MergeContext) -> tuple[str, dict[str, Any] | None]:
     # that was never pushed to it. Resolve only when there is a
     # worktree to probe; a missing/anomalous worktree degrades to
     # the convention branch without paying a subprocess.
-    branch = _home.story_branch(ctx.story_key)
+    recorded = ctx.story.get("branch")
+    branch = _home.story_branch(ctx.story_key, recorded)
     if worktree and Path(worktree).is_dir():
-        branch = _resolve_story_branch(worktree, ctx.story_key)
+        branch = _resolve_story_branch(worktree, ctx.story_key, **recorded_kwargs(ctx.story))
     # The approval must cover the commit being merged: probe the
     # remote tip AFTER fetch and BEFORE the merge-time rebase, and
     # refuse here so nothing is rebased or pushed first.
@@ -304,7 +306,7 @@ def record_merged(ctx: MergeContext, outcome: GateOutcome) -> None:
         outcome="allowed",
         target={"plan": plan_name, "story": story_key},
         detail={
-            "branch": _home.story_branch(story_key),
+            "branch": _home.story_branch(story_key, story.get("branch")),
             "gates": _home.gate_record(outcome.settings),
         },
     )

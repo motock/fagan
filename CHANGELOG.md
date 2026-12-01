@@ -112,6 +112,7 @@ in practice.
 
 ### Fixed
 
+- A commit the forge has not indexed yet is pending CI, not unreadable: right after the merge gate pushes a story branch, GitHub can answer a read by sha with `No commit found for SHA ... (HTTP 422)`. That no longer voids a person's merge approval with `ci_unreadable`; the gate waits as it does for running checks, bounded by `merge_ci_timeout_s` (then `ci_timeout`). Any other failure to read CI stays unreadable, and a branch read is unchanged.
 - `get_effective_config` resolves its `settings` rows in the namespace bound for the call, as the merge gate does, instead of always showing the default namespace's layers; a manifest that names a namespace still wins.
 - `AdvanceWorkerPool` no longer leaves a worker child alive when it is spawned while the pool is stopping: registration and the stopping check are one step under the pool lock, and a child refused at registration is closed and terminated at once (counted as a spawn, logged at WARNING).
 - The process-wide metrics scrape and the `/api/health` outbox block count every namespace's plans and notification outbox, not only the default namespace's: `fagan_plans`, `fagan_outbox_records` and `fagan_outbox_oldest_age_seconds` used to read zero plans and an empty outbox on a deployment whose teams keep their plans in their own namespaces. A namespace whose read fails is skipped and logged by error type; the others are still counted.

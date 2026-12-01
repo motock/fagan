@@ -63,6 +63,20 @@ _CHECK_RUN_FAIL_CONCLUSIONS = frozenset(
 )
 _CHECK_RUN_PASS_CONCLUSIONS = frozenset({"success", "neutral", "skipped"})
 
+# The pseudo-check that carries "the forge has not indexed this sha yet".
+_COMMIT_VISIBILITY_CHECK = "commit-visibility"
+
+
+def _commit_not_visible_yet(stderr: str | None) -> bool:
+    """True when ``gh api`` says the sha is unknown to GitHub (a fresh push).
+
+    Matches the stable parts of the answer GitHub gives for a commit it has not
+    indexed yet, ``No commit found for SHA ... (HTTP 422)``. Any other failure
+    text stays unreadable.
+    """
+    text = stderr or ""
+    return "No commit found for SHA" in text and "HTTP 422" in text
+
 
 # ``gh pr view --json mergeable`` values that are a DEFINITIVE refusal: the
 # branch cannot be merged as it stands. Everything not listed here (UNKNOWN,
@@ -425,6 +439,10 @@ class GitHubForge(Forge):
             raise CIStatusUnreadable(f"gh unavailable: {e}") from e
 
         if proc.returncode != 0:
+            if sha and _commit_not_visible_yet(proc.stderr):
+                # A commit pushed a moment ago is not indexed yet: that is
+                # pending CI, never a pass, and the gate's CI budget bounds it.
+                return CISnapshot({_COMMIT_VISIBILITY_CHECK: PENDING})
             raise CIStatusUnreadable((proc.stderr or "").strip()[:200])
 
         if sha:

@@ -14,6 +14,7 @@ import json
 import math
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -677,6 +678,33 @@ class RecordStore(Protocol):
         """
         ...
 
+    def prune_namespace(
+        self, namespace: str, kind: str, older_than: datetime, limit: int = 10000,
+    ) -> int:
+        """Delete up to ``limit`` rows of ``kind`` strictly older than ``older_than``.
+
+        ADR 0009, decision 7. ``kind`` is one of ``notifications``, ``outbox``,
+        ``journal`` or ``usage``; ``audit`` is refused with
+        :class:`pipeline.store_prune.AuditPruneRefusedError` (the application never
+        prunes an audit chain), and any other kind with
+        :class:`pipeline.store_prune.UnknownPruneKindError`. ``older_than`` must be
+        timezone-aware (:class:`pipeline.store_prune.NaiveCutoffError`). A row is
+        aged by its record's ``ts``; a row with no parseable, timezone-aware ``ts``
+        is kept. The store never picks the cutoff: the caller passes it.
+
+        Returns the number of rows deleted. A call deletes at most ``limit`` rows,
+        so the caller repeats the call until it returns ``0``. A repeat is safe.
+        The outbox is never pruned: a queued entry is undelivered, and delivery
+        removes it, so ``outbox`` always returns ``0``.
+
+        A malformed namespace is :class:`InvalidRecordKeyError`, a non-positive
+        ``limit`` is ``ValueError``, and a namespace the store does not serve is
+        :class:`UnknownNamespaceError`; a refused call deletes nothing. A plan
+        another writer holds raises :class:`pipeline.store_purge.NamespaceBusyError`
+        after the plans before it were pruned; a repeat call completes the rest.
+        """
+        ...
+
     def export_namespace(self, namespace: str) -> NamespaceExport:
         """Stream every record ``namespace`` holds, kind by kind (ADR 0009, decision 6).
 
@@ -739,6 +767,7 @@ RECORD_STORE_METHODS = (
     'get_settings', 'put_settings', 'list_settings',
     'purge_namespace',
     'export_namespace',
+    'prune_namespace',
     'transaction',
 )
 

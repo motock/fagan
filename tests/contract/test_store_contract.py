@@ -30,6 +30,7 @@ from pipeline.store_memory import InMemoryRecordStore
 from pipeline.store_plugin import PluginStore
 from pipeline.store_records import DEFAULT_NAMESPACE
 from pipeline.store_sqlite import SqliteStore
+from tests.unit._manifest_revision_helpers import without_revision
 
 PLAN = "contract-plan"
 
@@ -95,8 +96,8 @@ def test_manifest_save_get_round_trip(store_factory):
     store = store_factory()
 
     store.save_manifest(PLAN, M1)
-    first = store.get_manifest(PLAN)
-    second = store.get_manifest(PLAN)
+    first = without_revision(store.get_manifest(PLAN))
+    second = without_revision(store.get_manifest(PLAN))
 
     assert first == M1
     assert second == M1
@@ -111,7 +112,7 @@ def test_manifest_save_replaces_previous(store_factory):
     store.save_manifest(PLAN, M1)
 
     store.save_manifest(PLAN, EMPTY)
-    got = store.get_manifest(PLAN)
+    got = without_revision(store.get_manifest(PLAN))
 
     assert got == EMPTY
     assert "S1" not in got["stories"], "a save replaces the document instead of merging"
@@ -454,7 +455,7 @@ def test_get_manifest_or_none_reads_saved_and_swallows_corrupt(store_factory):
         pytest.skip("corrupt-file handling is a file-store concern; an in-memory plugin has no manifest file")
     store.save_manifest(PLAN, M1)
 
-    assert store.get_manifest_or_none(PLAN) == M1
+    assert without_revision(store.get_manifest_or_none(PLAN)) == M1
 
     (pipeline.server.PLAN_DIR / f"{PLAN}.manifest.json").write_text("{not json")
 

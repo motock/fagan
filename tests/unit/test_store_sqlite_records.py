@@ -31,6 +31,10 @@ from pipeline.store_records import (
     UnknownNamespaceError,
 )
 from pipeline.store_sqlite import SqliteStore
+from tests.unit._manifest_revision_helpers import (
+    WithoutRevisionRecords,
+    without_revision,
+)
 from tests.unit._store_outbox_helpers import SingleNamespaceOutboxBehaviour
 
 PLAN = 'plan-a'
@@ -72,7 +76,7 @@ class TestSqliteRecordsTransaction(TransactionContract):
     def _store(self, db_path, plan_dir):
         """A ``records()`` view on a fresh database, closed after the test."""
         store = SqliteStore(db_path)
-        self._store = store.records()
+        self._store = WithoutRevisionRecords(store.records())
         try:
             yield self._store
         finally:
@@ -93,7 +97,7 @@ class TestSqliteRecords(RecordStoreContract, SingleNamespaceContract):
         store = SqliteStore(db_path)
         self._legacy_store = store
         self._db_path = db_path
-        self._store = store.records()
+        self._store = WithoutRevisionRecords(store.records())
         try:
             yield self._store
         finally:
@@ -121,7 +125,7 @@ class TestSqliteRecords(RecordStoreContract, SingleNamespaceContract):
     def test_manifest_written_through_records_is_read_by_the_legacy_store(self):
         manifest = {'title': PLAN, 'steps': [{'id': 1}]}
         self._store.put_manifest(DEFAULT_NAMESPACE, PLAN, manifest)
-        assert self._legacy_store.get_manifest(PLAN) == manifest
+        assert without_revision(self._legacy_store.get_manifest(PLAN)) == manifest
 
     def test_manifest_written_through_the_legacy_store_is_read_by_records(self):
         manifest = {'title': PLAN, 'steps': [{'id': 2}]}
@@ -134,10 +138,10 @@ class TestSqliteRecords(RecordStoreContract, SingleNamespaceContract):
         with pytest.raises(UnknownNamespaceError):
             self._store.put_manifest('ops', PLAN, {'v': 2})
         assert _row_count(self._db_path) == 1
-        assert self._legacy_store.get_manifest(PLAN) == {'v': 1}
+        assert without_revision(self._legacy_store.get_manifest(PLAN)) == {'v': 1}
         self._store.put_manifest(DEFAULT_NAMESPACE, PLAN, {'v': 3})
         assert _row_count(self._db_path) == 1
-        assert self._legacy_store.get_manifest(PLAN) == {'v': 3}
+        assert without_revision(self._legacy_store.get_manifest(PLAN)) == {'v': 3}
 
 
 class TestSqliteRecordsOutbox(SingleNamespaceOutboxBehaviour):
@@ -161,7 +165,7 @@ class TestSqliteRecordsOutbox(SingleNamespaceOutboxBehaviour):
     def _store(self, db_path, plan_dir):
         """A ``records()`` view on a fresh database, closed after the test."""
         store = SqliteStore(db_path)
-        self._store = store.records()
+        self._store = WithoutRevisionRecords(store.records())
         try:
             yield self._store
         finally:
@@ -187,7 +191,7 @@ class TestSqliteRecordsOutboxAtomic(
     def _store(self, db_path, plan_dir):
         """A ``records()`` view on a fresh database, closed after the test."""
         store = SqliteStore(db_path)
-        self._store = store.records()
+        self._store = WithoutRevisionRecords(store.records())
         try:
             yield self._store
         finally:

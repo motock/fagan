@@ -1,10 +1,16 @@
 """Refuse a manifest save that would overwrite a newer copy.
 
-Every manifest carries an integer ``revision``. A writer's copy keeps the
-revision it loaded; a save writes ``stored + 1`` only while that copy still
-matches the stored revision, and is refused otherwise, so a change another
-writer committed after the load is never silently discarded. A manifest with
-no ``revision`` key is revision 0, so existing data needs no migration.
+Every manifest carries an integer ``revision``. Every load stamps the stored
+revision into the copy it returns (0 when the stored copy has none), so a
+writer that loaded a manifest holds the revision it read. A save of such a copy
+writes ``stored + 1`` only while the stored revision still matches the one the
+writer loaded, and is refused otherwise, so a change another writer committed
+after the load is never silently discarded.
+
+A save of a dict that carries no revision is an unconditional write, as it was
+before revisions existed: creates, ingest overwrites and imports do not hold a
+copy to compare. Such a write still stores ``stored + 1`` so later loaders see a
+newer copy.
 
 The compare and the write belong inside the plan's store transaction; each
 store's ``save_manifest`` takes it. This module holds only the rule.
@@ -57,24 +63,47 @@ def revision_of(manifest: Mapping[str, Any]) -> int:
     return revision
 
 
+def manifest_content(manifest: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the plan content of ``manifest``: everything but the store-owned revision.
+
+    Compare or fingerprint manifests through this, never the raw dict: two copies
+    of the same plan at different revisions are the same content.
+    """
+    return {key: value for key, value in manifest.items() if key != REVISION_FIELD}
+
+
+def with_revision(stored: dict[str, Any]) -> dict[str, Any]:
+    """Return the copy a load hands out, carrying the revision it was stored at."""
+    return {**stored, REVISION_FIELD: revision_of(stored)}
+
+
 def next_document(plan_name: str, stored: Mapping[str, Any] | None, manifest: Mapping[str, Any]) -> dict[str, Any]:
     """Return the copy of ``manifest`` to write, stamped with the next revision.
 
     ``stored`` is the document the store holds now, or ``None`` when the plan
-    has none. Raises :class:`StaleManifestError` when the writer's copy is not
-    at the stored revision; nothing is returned, so nothing can be written.
+    has none. With no stored copy the save is a create and is accepted whatever
+    revision the dict carries. Otherwise a ``manifest`` that carries a revision
+    must still be at the stored revision, or :class:`StaleManifestError` is
+    raised and nothing is returned. A ``manifest`` with no revision key is
+    written unconditionally.
     """
-    stored_revision = 0 if stored is None else revision_of(stored)
-    loaded_revision = revision_of(manifest)
-    if loaded_revision != stored_revision:
-        raise StaleManifestError(plan_name, loaded_revision, stored_revision)
+    if stored is None:
+        return {**manifest, REVISION_FIELD: 1}
+    stored_revision = revision_of(stored)
+    if REVISION_FIELD in manifest:
+        loaded_revision = revision_of(manifest)
+        if loaded_revision != stored_revision:
+            raise StaleManifestError(plan_name, loaded_revision, stored_revision)
     return {**manifest, REVISION_FIELD: stored_revision + 1}
 
 
 def mark_saved(manifest: dict[str, Any], document: Mapping[str, Any]) -> None:
     """Move the writer's own copy to the revision its save wrote.
 
-    Called only after the write succeeded, so a failed write leaves the copy
-    at the revision the store still holds.
+    Only a copy that carries a revision follows its save: a dict with no revision
+    key stays as the caller built it, so reusing it is still an unconditional
+    write. Called only after the write succeeded, so a failed write leaves the
+    copy at the revision the store still holds.
     """
-    manifest[REVISION_FIELD] = document[REVISION_FIELD]
+    if REVISION_FIELD in manifest:
+        manifest[REVISION_FIELD] = document[REVISION_FIELD]

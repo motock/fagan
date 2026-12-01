@@ -54,7 +54,6 @@ from .ingest_manifest import (
     validate_story_descriptions,  # noqa: F401
 )
 from .ingest_plan_fields import _TEAM_RE, _team_error, _test_scope_error  # noqa: F401
-from .manifest_revision import REVISION_FIELD, revision_of
 from .module_ref import _ModuleRef
 from .org_context_hook import merge_org_sources, plugin_org_sources
 from .ownership import resolve_ownership
@@ -689,7 +688,7 @@ def _ingest_plan_impl(
             prior.get("stories", {}), manifest["stories"], _INGEST_AUTHORED_STORY_FIELDS
         )
 
-        final_manifest = {**prior, REVISION_FIELD: revision_of(saved_manifest)}  # overwrite keeps the loaded revision
+        final_manifest = dict(prior)
         final_manifest["epics"] = merged_epics
         final_manifest["stories"] = merged_stories
         final_manifest["repo_root"] = repo_root

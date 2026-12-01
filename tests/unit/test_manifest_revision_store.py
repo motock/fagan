@@ -16,7 +16,7 @@ import pytest
 
 # ``pipeline.server`` must be imported before the store modules: a pre-existing
 # import cycle requires it.
-from pipeline import bound_records, persistence, server
+from pipeline import bound_records, server
 from pipeline.manifest_revision import StaleManifestError
 from pipeline.store import FileStore
 from pipeline.store_memory import InMemoryRecordStore
@@ -32,13 +32,9 @@ def _manifest(retry_count: int = 3) -> dict:
 
 
 @pytest.fixture(params=["file", "sqlite", "plugin"])
-def store(request, tmp_path, monkeypatch):
+def store(request, tmp_path, plan_dir):
     """The legacy ``Store`` surface over each implementation under test."""
     if request.param == "file":
-        directory = tmp_path / "plans"
-        directory.mkdir()
-        monkeypatch.setattr(server, "PLAN_DIR", directory)
-        monkeypatch.setattr(persistence, "PLAN_DIR", directory)
         yield FileStore()
     elif request.param == "sqlite":
         legacy = SqliteStore(str(tmp_path / "s.db"))
@@ -48,8 +44,8 @@ def store(request, tmp_path, monkeypatch):
         yield PluginStore(InMemoryRecordStore())
 
 
-def _write_legacy_manifest_without_revision(store, manifest: dict) -> None:
-    """Store ``manifest`` as data written before the revision field existed."""
+def _write_raw_manifest(store, manifest: dict) -> None:
+    """Store ``manifest`` exactly as given, bypassing the save seam."""
     if isinstance(store, FileStore):
         path = server.PLAN_DIR / f"{PLAN}.manifest.json"
         path.write_text(json.dumps(manifest))
@@ -95,13 +91,25 @@ def test_fresh_save_is_accepted_and_advances_the_revision_by_one(store):
 
 
 def test_manifest_without_a_revision_loads_as_zero_and_saves_as_one(store):
-    _write_legacy_manifest_without_revision(store, _manifest())
+    _write_raw_manifest(store, _manifest())
     loaded = store.get_manifest(PLAN)
-    assert "revision" not in loaded
+    assert loaded["revision"] == 0
 
     store.save_manifest(PLAN, loaded)
 
     assert store.get_manifest(PLAN)["revision"] == 1
+
+
+def test_unrevisioned_replace_of_a_stored_revision_five_stores_six_and_refuses_an_older_copy(store):
+    _write_raw_manifest(store, {**_manifest(), "revision": 5})
+    loaded_before_replace = store.get_manifest(PLAN)
+
+    store.save_manifest(PLAN, {"schema_version": 1, "stories": {}})
+
+    assert store.get_manifest(PLAN)["revision"] == 6
+    with pytest.raises(StaleManifestError):
+        store.save_manifest(PLAN, loaded_before_replace)
+    assert store.get_manifest(PLAN)["stories"] == {}
 
 
 def test_same_dict_saved_twice_in_a_row_succeeds_and_tracks_its_own_revision(store):
@@ -117,12 +125,10 @@ def test_same_dict_saved_twice_in_a_row_succeeds_and_tracks_its_own_revision(sto
     assert store.get_manifest(PLAN)["stories"][STORY]["retry_count"] == 2
 
 
-def test_new_plan_refuses_a_dict_claiming_a_revision_it_never_loaded(store):
-    with pytest.raises(StaleManifestError):
-        store.save_manifest(PLAN, {**_manifest(), "revision": 5})
+def test_new_plan_accepts_a_dict_carrying_a_revision_and_stores_revision_one(store):
+    store.save_manifest(PLAN, {**_manifest(), "revision": 5})
 
-    with pytest.raises(FileNotFoundError):
-        store.get_manifest(PLAN)
+    assert store.get_manifest(PLAN)["revision"] == 1
 
 
 @pytest.fixture()

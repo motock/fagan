@@ -22,6 +22,7 @@ from pipeline.store_memory import InMemoryRecordStore
 from pipeline.store_sqlite import SqliteStore
 from pipeline.testing.store_conformance import *
 from pipeline.testing.store_conformance import KINDS, NAMESPACE_CHECKS
+from tests.unit._manifest_revision_helpers import WithoutRevisionRecords
 
 BACKENDS = ('file', 'sqlite', 'memory')
 #: The record kinds each repo backend serves in a foreign namespace.
@@ -59,11 +60,11 @@ def record_store_factory(backend_kind, tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline.server, 'PLAN_DIR', plan_dir)
     monkeypatch.setattr(pipeline.persistence, 'PLAN_DIR', plan_dir)
     if backend_kind == 'file':
-        yield FileStore().records()
+        yield WithoutRevisionRecords(FileStore().records())
     elif backend_kind == 'sqlite':
         sqlite_store = SqliteStore(str(tmp_path / 'records.db'))
         try:
-            yield sqlite_store.records()
+            yield WithoutRevisionRecords(sqlite_store.records())
         finally:
             sqlite_store.close()
     else:

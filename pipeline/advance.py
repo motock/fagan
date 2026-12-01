@@ -212,18 +212,37 @@ run_triage_sweep = _ServerRef("run_triage_sweep")
 _impl_ref = _ServerRef("_advance_pipeline_locked_impl")
 
 
-def _advance_pipeline_locked(plan_name: str) -> dict[str, Any]:
-    """Run the advisory pre-tick sweeps (triage, wedge, stall), then the tick
-    proper. Rename-and-delegate: the body moved verbatim to
-    _advance_pipeline_locked_impl; every sweep is advisory and fail-open (C2).
+def _abandon_stale_tick(plan_name: str, exc: StaleManifestError) -> None:
+    """Stop a tick whose plan another writer changed; the next tick re-reads.
+
+    The rest of the tick would save copies that are now out of date. No story
+    is marked failed for this.
     """
+    logging.getLogger("pipeline").warning(
+        "plan %s changed during its tick (loaded revision %s, stored revision %s); "
+        "abandoning the rest of the tick",
+        plan_name,
+        exc.loaded_revision,
+        exc.stored_revision,
+    )
+    request_wake(plan_name, "manifest changed during tick")
+
+
+def _fail_open(sweep, plan_name: str, label: str) -> None:
+    """Run one advisory sweep (fail-open, C2); a stale save still stops the tick."""
     try:
-        try:
-            run_triage_sweep(plan_name)
-        except StaleManifestError:
-            raise
-        except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
-            logging.getLogger("pipeline").warning("triage sweep raised; tick continues")
+        sweep(plan_name)
+    except StaleManifestError:
+        raise
+    except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
+        logging.getLogger("pipeline").warning("%s raised; tick continues", label)
+
+
+# Rename-and-delegate: the tick body moved verbatim to _advance_pipeline_locked_impl.
+def _advance_pipeline_locked(plan_name: str) -> dict[str, Any]:
+    """Run the fail-open (C2) pre-tick sweeps, then _advance_pipeline_locked_impl."""
+    try:
+        _fail_open(run_triage_sweep, plan_name, "triage sweep")
         run_park_options_sweep(plan_name)  # never raises (see pipeline/park_options.py)
         try:
             run_wedge_scan(plan_name)
@@ -231,26 +250,10 @@ def _advance_pipeline_locked(plan_name: str) -> dict[str, Any]:
             raise
         except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
             logging.getLogger("pipeline").warning("wedge scan raised; tick continues")
-        try:
-            run_stall_scan(plan_name)
-        except StaleManifestError:
-            raise
-        except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
-            logging.getLogger("pipeline").warning("stall scan raised; tick continues")
+        _fail_open(run_stall_scan, plan_name, "stall scan")
         return _impl_ref(plan_name)
     except StaleManifestError as exc:
-        # Another writer committed a change to this plan after this tick
-        # loaded it. The rest of the tick would save copies that are now out
-        # of date, so it stops here: the next tick re-reads. No story is
-        # marked failed for this.
-        logging.getLogger("pipeline").warning(
-            "plan %s changed during its tick (loaded revision %s, stored revision %s); "
-            "abandoning the rest of the tick",
-            plan_name,
-            exc.loaded_revision,
-            exc.stored_revision,
-        )
-        request_wake(plan_name, "manifest changed during tick")
+        _abandon_stale_tick(plan_name, exc)
         return {"ok": True, "skipped": "plan_changed"}
 
 

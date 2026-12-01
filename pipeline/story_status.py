@@ -69,6 +69,17 @@ from .wedge_io import collect_story_wedge_signals  # noqa: F401
 DETACHED_GRADE_WATCHDOG_SECONDS = DISPATCH_WATCHDOG_SECONDS
 
 
+def _save_story_on_fresh_copy(plan_name, story_key, story, manifest, keys_at_entry):
+    """Save one story's fields onto a fresh read of the plan, not the stale copy.
+
+    An earlier step of this check may already have saved a newer copy (the
+    detached grade does); saving the pre-read manifest would refuse, or drop
+    the fields that copy landed.
+    """
+    bound_records.put_manifest(server_bindings.server()._store, plan_name, merge_into_fresh_manifest(
+        server_bindings.server()._store, plan_name, story_key, story, manifest, keys_at_entry=keys_at_entry))
+
+
 def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
     """
     Check whether a dispatched agent has finished. If complete, runs tests
@@ -201,7 +212,7 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
             "agent likely parked without writing code."
             + auth_failure_hint(story.get("log"))
         )
-        bound_records.put_manifest(server_bindings.server()._store, plan_name, manifest)
+        _save_story_on_fresh_copy(plan_name, story_key, story, manifest, _story_keys)
         return {"status": "failed", "reason": "empty_agent_branch"}
 
     story["status"] = "tests_passed" if passed else "failed"

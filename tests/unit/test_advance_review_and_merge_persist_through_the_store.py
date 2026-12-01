@@ -24,6 +24,7 @@ import pipeline.review_job as review_job_module
 from pipeline import advance_merge, advance_review
 from pipeline import server as p
 from pipeline.store_records import InvalidRecordKeyError
+from tests.unit._manifest_revision_helpers import without_revision
 
 
 class _SpyStore:
@@ -130,7 +131,7 @@ def test_should_persist_the_merge_outcome_through_the_record_store(store, tmp_pa
 
     assert store.writes == [("default", plan_name)]
     stored = p._store.records().get_manifest("default", plan_name)
-    assert stored == manifest
+    assert without_revision(stored) == manifest
     assert stored["merged"] is True
 
 
@@ -166,4 +167,4 @@ def test_should_fail_closed_on_a_plan_name_the_store_rejects(tmp_path, store):
     assert store.writes == []
     assert not path.exists()
     untouched = p._store.records().get_manifest("default", valid)
-    assert untouched == {"plan": valid, "stories": {"s1": {"status": "todo"}}}
+    assert without_revision(untouched) == {"plan": valid, "stories": {"s1": {"status": "todo"}}}

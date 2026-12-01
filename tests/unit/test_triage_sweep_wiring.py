@@ -245,7 +245,11 @@ def test_sweep_is_noop_when_pipeline_auto_triage_unset(plan_dir, monkeypatch):
             "tri-2": {"status": "parked"},
         },
     )
-    files_before = set(plan_dir.iterdir())
+    # The plan's own lock file is created by the manifest save seam (ruling
+    # 2026-12-01, story ama-01); it is not a triage side effect, so it is the
+    # one path excluded from the before/after comparison.
+    plan_lock = plan_dir / "tri.lock"
+    files_before = set(plan_dir.iterdir()) - {plan_lock}
 
     # Use the real impl (not a stub) so we exercise the real wrapper path; but
     # stub the tick boundaries so the body doesn't try to dispatch agents.
@@ -256,7 +260,7 @@ def test_sweep_is_noop_when_pipeline_auto_triage_unset(plan_dir, monkeypatch):
     # The tick completes (no manifest error path here).
     assert isinstance(result, dict)
     # The real sweep, with the flag unset, must not have written anything.
-    files_after = set(plan_dir.iterdir())
+    files_after = set(plan_dir.iterdir()) - {plan_lock}
     assert files_after == files_before, (
         "run_triage_sweep wrote files while PIPELINE_AUTO_TRIAGE was unset; "
         f"new files: {files_after - files_before}"

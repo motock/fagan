@@ -24,6 +24,7 @@ from typing import Any, cast
 
 from pipeline import cross_plan, plan_activity, wake, workspace_reader
 from pipeline import workspace_fs as _workspace_fs
+from pipeline.manifest_revision import StaleManifestError
 from pipeline.plan_approval import PlanApprovalMixin
 from pipeline.role_routing_scope import layer_routing_for_request
 from pipeline.store_records import UnknownNamespaceError
@@ -920,7 +921,7 @@ class PipelineService(PlanApprovalMixin, plan_export.PlanExportMixin):
         prior_status = _prior_dispatch_status(plan_name, story_key)
         try:
             result = _dispatch_story_impl(plan_name, story_key)
-        except ValueError:
+        except (ValueError, StaleManifestError):  # a stale save is not a failed attempt: the tick re-reads
             # _validate_key's rejection of a malformed plan/story key (path
             # traversal, disallowed characters) is a deliberate input-
             # validation signal - see

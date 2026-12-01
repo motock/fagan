@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from pipeline.server import FileStore, PipelineService
+from tests.unit._manifest_revision_helpers import without_revision
 
 
 # Helper to set up plan dir
@@ -112,7 +113,7 @@ def test_get_manifest_or_none_happy(plan_dir):
     data = {"foo": "bar"}
     write_file(manifest_path, json.dumps(data))
     store = FileStore()
-    assert store.get_manifest_or_none(plan) == data
+    assert without_revision(store.get_manifest_or_none(plan)) == data
 
 # Test get_manifest_or_none missing
 def test_get_manifest_or_none_missing(plan_dir):
@@ -139,4 +140,4 @@ def test_pipeline_service_delegators(plan_dir):
     assert svc.get_notifications(plan) == ["a", "b", "c"]
     assert svc.get_notification_records(plan) == [{"ts": "1", "message": "m", "severity": "info", "story_key": "k", "event": "e", "dedup_key": "d"}]
     assert svc.get_decisions(plan) == [{"q": "x"}]
-    assert svc.get_manifest_or_none(plan) == {"x": 1}
+    assert without_revision(svc.get_manifest_or_none(plan)) == {"x": 1}

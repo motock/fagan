@@ -13,6 +13,7 @@ import os
 import pytest
 
 from pipeline import server as p
+from tests.unit._manifest_revision_helpers import without_revision
 from tests.unit._pipeline_mcp_server_test_helpers import _read_manifest
 
 
@@ -94,7 +95,7 @@ def test_patch_plan_empty_fields_is_noop_success(plan_dir):
     result = p.patch_plan("pp4", {})
     assert result["ok"] is True
     assert result["plan_name"] == "pp4"
-    assert _read_manifest(plan_dir, "pp4") == before
+    assert without_revision(_read_manifest(plan_dir, "pp4")) == without_revision(before)
 
 
 def test_patch_plan_rejects_traversal_plan_name(plan_dir):

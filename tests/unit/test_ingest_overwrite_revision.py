@@ -15,7 +15,6 @@ import pytest
 # pipeline.server must load before pipeline.ingest (see test_ingest_keyless_reingest.py).
 import pipeline.server as p
 from pipeline import ingest as ingest_mod
-from pipeline import persistence as ppers
 from pipeline.actor import current_namespace
 
 PLAN = "rev-ingest"
@@ -34,15 +33,12 @@ class _DisabledProvider:
 
 
 @pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    d = tmp_path / "plans"
-    d.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", d)
-    monkeypatch.setattr(ppers, "PLAN_DIR", d)
+def ingest_env(plan_dir, monkeypatch):
+    """The shared plan directory, with the ticket provider and notifier switched off."""
     monkeypatch.setenv("PIPELINE_BACKEND_DISPATCH", "claude")
     monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _DisabledProvider())
     monkeypatch.setattr(ingest_mod, "_notify_user", lambda *a, **k: None)
-    return d
+    return plan_dir
 
 
 def _ingest(repo_root: Path, overwrite: bool) -> dict:
@@ -57,7 +53,7 @@ def _stored_revision(plan_dir: Path) -> int:
     return json.loads((plan_dir / f"{PLAN}.manifest.json").read_text())["revision"]
 
 
-def test_overwrite_reingest_of_an_ingested_plan_succeeds(plan_dir, tmp_path):
+def test_overwrite_reingest_of_an_ingested_plan_succeeds(ingest_env, tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     assert _ingest(repo, overwrite=False).get("ok") is not False
@@ -65,14 +61,14 @@ def test_overwrite_reingest_of_an_ingested_plan_succeeds(plan_dir, tmp_path):
     result = _ingest(repo, overwrite=True)
 
     assert result.get("ok") is not False, result
-    assert _stored_revision(plan_dir) == 2
+    assert _stored_revision(ingest_env) == 2
 
 
-def test_plain_reingest_of_an_ingested_plan_advances_the_revision(plan_dir, tmp_path):
+def test_plain_reingest_of_an_ingested_plan_advances_the_revision(ingest_env, tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     _ingest(repo, overwrite=False)
 
     _ingest(repo, overwrite=False)
 
-    assert _stored_revision(plan_dir) == 2
+    assert _stored_revision(ingest_env) == 2

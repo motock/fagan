@@ -15,7 +15,7 @@ import pytest
 
 # ``pipeline.server`` must be imported before the advance modules: a pre-existing
 # import cycle requires it.
-from pipeline import advance, advance_ready_dispatch, server
+from pipeline import advance, advance_ready_dispatch
 from pipeline.manifest_revision import StaleManifestError
 from pipeline.store_memory import InMemoryRecordStore
 from pipeline.store_plugin import PluginStore
@@ -48,7 +48,7 @@ def _tick_that_saves_a_copy_loaded_before_an_operator_write(monkeypatch, store, 
         store.save_manifest(plan_name, tick_copy)
         return {"ok": True}
 
-    monkeypatch.setattr(server, "_advance_pipeline_locked_impl", impl)
+    monkeypatch.setattr(advance, "_impl_ref", impl)
 
 
 def test_tick_that_saved_a_stale_copy_returns_plan_changed(monkeypatch, store, wakes):

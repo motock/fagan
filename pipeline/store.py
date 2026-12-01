@@ -31,7 +31,12 @@ from typing import Any, Protocol, cast
 from app.plugin_loader import SPEC_RE, load_plugin, plugin_spec
 from pipeline.audit_file import FileAuditLog
 from pipeline.live_ref import LiveRef
-from pipeline.manifest_revision import ManifestWriteBusyError, mark_saved, next_document
+from pipeline.manifest_revision import (
+    ManifestWriteBusyError,
+    mark_saved,
+    next_document,
+    with_revision,
+)
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
@@ -288,7 +293,7 @@ class FileStore:
         WORKTREE_ROOT.mkdir(parents=True, exist_ok=True)
 
     def get_manifest(self, plan_name: str) -> dict[str, Any]:
-        return json.loads((self._plans_dir() / f"{plan_name}.manifest.json").read_text())
+        return with_revision(json.loads((self._plans_dir() / f"{plan_name}.manifest.json").read_text()))
 
     def save_manifest(self, plan_name: str, manifest: dict[str, Any]) -> None:
         """Write the manifest unless the stored copy moved past the one loaded.

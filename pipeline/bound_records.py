@@ -17,17 +17,23 @@ from .store_records import DEFAULT_NAMESPACE
 
 
 def get_manifest(store: Any, plan_name: str) -> dict | None:
-    """Return the plan's manifest in the bound namespace, or None."""
+    """Return the plan's manifest in the bound namespace, or None.
+
+    A plugin store's records are the plugin itself, so its loads go through the
+    store, which stamps the revision a later save is checked against.
+    """
+    from .store_plugin import PluginStore
+
+    if isinstance(store, PluginStore):
+        return store.get_manifest_or_none(plan_name)
     return store.records().get_manifest(current_namespace(), plan_name)
 
 
 def put_manifest(store: Any, plan_name: str, manifest: dict) -> None:
     """Write the plan's manifest in the bound namespace, refusing a stale copy.
 
-    A plugin store's records are the plugin itself, which has no revision
-    check, so its writes go through ``PluginStore.save_manifest``, where the
-    check lives. Every other record store checks inside its own save. Imported
-    here because ``store_plugin`` sits above this module in the import graph.
+    Both paths go through a store's revision check: a plugin store's records
+    are the plugin itself, so its writes go through ``PluginStore``.
     """
     from .store_plugin import PluginStore
 

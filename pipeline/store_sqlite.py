@@ -40,7 +40,12 @@ from pipeline import (
     store_sqlite_usage,
 )
 from pipeline.concurrency import PLAN_LOCK_RETRY_INTERVAL_SECONDS
-from pipeline.manifest_revision import ManifestWriteBusyError, mark_saved, next_document
+from pipeline.manifest_revision import (
+    ManifestWriteBusyError,
+    mark_saved,
+    next_document,
+    with_revision,
+)
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
@@ -183,7 +188,7 @@ class SqliteStore(
             ).fetchone()
             if row is None:
                 return None
-            return json.loads(row[0])
+            return with_revision(json.loads(row[0]))
 
     def _write_row(self, plan_name: str, document: dict[str, Any]) -> None:
         self._conn.execute(

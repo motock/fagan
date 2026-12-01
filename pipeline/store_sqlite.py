@@ -47,7 +47,7 @@ from pipeline.manifest_revision import (
     with_revision,
 )
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
-from pipeline.store_purge import validate_purge_namespace
+from pipeline.store_purge import DefaultNamespacePurgeError, validate_purge_namespace
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
     InvalidRecordKeyError,
@@ -401,7 +401,8 @@ class SqliteRecords(
         A namespace this store does not serve has no records here to delete.
         """
         validate_purge_namespace(namespace)
-        raise UnknownNamespaceError('unknown namespace')
+        self._namespace(namespace)
+        raise DefaultNamespacePurgeError('the default namespace cannot be purged')
 
     def get_manifest(self, namespace: str, plan_name: str) -> dict | None:
         """Return the plan's manifest, or ``None`` when there is none."""

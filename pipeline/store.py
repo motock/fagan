@@ -38,7 +38,7 @@ from pipeline.manifest_revision import (
     with_revision,
 )
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
-from pipeline.store_purge import validate_purge_namespace
+from pipeline.store_purge import DefaultNamespacePurgeError, validate_purge_namespace
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
     InvalidRecordKeyError,
@@ -497,7 +497,8 @@ class FileRecords(
         A namespace this store does not serve has no records here to delete.
         """
         validate_purge_namespace(namespace)
-        raise UnknownNamespaceError('unknown namespace')
+        self._refuse_other_namespace(namespace)
+        raise DefaultNamespacePurgeError('the default namespace cannot be purged')
 
     # -- notification history ------------------------------------------
     def append_notification(

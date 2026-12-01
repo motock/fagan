@@ -9,11 +9,7 @@ for the default namespace, and the two errors that are not validation errors.
 Each backend performs its own deletion.
 """
 
-from pipeline.store_records import (
-    DEFAULT_NAMESPACE,
-    RecordStoreError,
-    validate_namespace,
-)
+from pipeline.store_records import RecordStoreError, validate_namespace
 
 #: The record kinds a purge deletes, named as the purge result reports them.
 #: The first nine are the kinds of ``store_conformance.KINDS`` and keep their
@@ -58,12 +54,10 @@ def empty_purge_result() -> dict:
 
 
 def validate_purge_namespace(namespace: str) -> None:
-    """Refuse a malformed namespace, then the default one, before any storage.
+    """Refuse a malformed namespace before any storage is touched.
 
-    The two refusals are distinct: a malformed key is an
-    :class:`InvalidRecordKeyError`, the default namespace a
+    A malformed key is an :class:`InvalidRecordKeyError`. The default namespace
+    is refused by each backend, which knows which namespaces it serves, with a
     :class:`DefaultNamespacePurgeError`.
     """
     validate_namespace(namespace)
-    if namespace == DEFAULT_NAMESPACE:
-        raise DefaultNamespacePurgeError('the default namespace cannot be purged')

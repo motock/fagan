@@ -49,10 +49,12 @@ class MemoryPurgeMixin:
     _notifications: dict
     _journal_updated_at: dict
     _outboxes: dict
+    _refuse_default_purge: Callable[[str], None]
 
     def purge_namespace(self, namespace: str) -> dict:
         """Delete every record of ``namespace`` and return the counts."""
         validate_purge_namespace(namespace)
+        self._refuse_default_purge(namespace)
         result = empty_purge_result()
         for plan_name in self._purge_plan_names(namespace):
             with self.transaction(namespace, plan_name, _PLAN_LOCK_WAIT_SECONDS) as held:

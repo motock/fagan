@@ -22,6 +22,7 @@ from pipeline.audit_memory import InMemoryAuditLog
 from pipeline.concurrency import PLAN_LOCK_RETRY_INTERVAL_SECONDS
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
 from pipeline.store_memory_purge import MemoryPurgeMixin
+from pipeline.store_purge import DefaultNamespacePurgeError
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
     InvalidRecordKeyError,
@@ -206,7 +207,7 @@ class InMemoryRecordStore(MemoryPurgeMixin, OutboxContract, OutboxSummaryContrac
         """Validate ``namespace`` and refuse anything but ``'default'``.
 
         A plan draft is the staged document ``save_plan`` writes and ingest
-        consumes, and both core paths serve ``DEFAULT_NAMESPACE`` only: this
+        consumes, and both core paths serve the default namespace only: this
         reference store therefore refuses any other namespace for the four
         draft operations, before any state is touched, exactly as the file and
         sqlite record views do.
@@ -214,6 +215,11 @@ class InMemoryRecordStore(MemoryPurgeMixin, OutboxContract, OutboxSummaryContrac
         validate_namespace(namespace)
         if namespace != DEFAULT_NAMESPACE:
             raise UnknownNamespaceError('unknown namespace')
+
+    def _refuse_default_purge(self, namespace: str) -> None:
+        """Refuse to purge the default namespace, which core's own records live in."""
+        if namespace == DEFAULT_NAMESPACE:
+            raise DefaultNamespacePurgeError('the default namespace cannot be purged')
 
     def put_plan_draft(self, namespace: str, plan_name: str, plan: dict) -> None:
         """Store a copy of ``plan`` as ``plan_name``'s draft, wholesale."""

@@ -35,6 +35,7 @@ from pipeline import (
     store_sqlite_export,
     store_sqlite_notifications,
     store_sqlite_outbox,
+    store_sqlite_prune,
     store_sqlite_records,
     store_sqlite_schema,
     store_sqlite_settings,
@@ -48,6 +49,7 @@ from pipeline.manifest_revision import (
     with_revision,
 )
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
+from pipeline.store_prune import DEFAULT_PRUNE_LIMIT, validate_prune
 from pipeline.store_purge import DefaultNamespacePurgeError, validate_purge_namespace
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
@@ -405,6 +407,24 @@ class SqliteRecords(
         validate_purge_namespace(namespace)
         self._namespace(namespace)
         raise DefaultNamespacePurgeError('the default namespace cannot be purged')
+
+    def prune_namespace(
+        self,
+        namespace: str,
+        kind: str,
+        older_than,
+        limit: int = DEFAULT_PRUNE_LIMIT,
+    ) -> int:
+        """Delete up to ``limit`` rows of ``kind`` older than ``older_than``; return the count.
+
+        Serves the default namespace only; any other is refused before storage is read.
+        The outbox is never pruned: a queued row is undelivered.
+        """
+        validate_prune(namespace, kind, older_than, limit)
+        self._namespace(namespace)
+        if kind == 'outbox':
+            return 0
+        return store_sqlite_prune.prune_rows(self._store, namespace, kind, older_than, limit)
 
     def get_manifest(self, namespace: str, plan_name: str) -> dict | None:
         """Return the plan's manifest, or ``None`` when there is none."""

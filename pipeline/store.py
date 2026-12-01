@@ -40,6 +40,8 @@ from pipeline.manifest_revision import (
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
 from pipeline.store_export import NamespaceExport
 from pipeline.store_file_export import export_file_namespace
+from pipeline.store_file_prune import prune_file_namespace
+from pipeline.store_prune import DEFAULT_PRUNE_LIMIT, validate_prune
 from pipeline.store_purge import DefaultNamespacePurgeError, validate_purge_namespace
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
@@ -501,6 +503,24 @@ class FileRecords(
         validate_purge_namespace(namespace)
         self._refuse_other_namespace(namespace)
         raise DefaultNamespacePurgeError('the default namespace cannot be purged')
+
+    def prune_namespace(
+        self,
+        namespace: str,
+        kind: str,
+        older_than,
+        limit: int = DEFAULT_PRUNE_LIMIT,
+    ) -> int:
+        """Delete up to ``limit`` old rows of ``kind``; see :mod:`pipeline.store_file_prune`.
+
+        Refuses any namespace but the default one before a file is read. The outbox
+        is never pruned: a queued entry is undelivered.
+        """
+        validate_prune(namespace, kind, older_than, limit)
+        self._refuse_other_namespace(namespace)
+        if kind == 'outbox':
+            return 0
+        return prune_file_namespace(self, namespace, kind, older_than, limit)
 
     def export_namespace(self, namespace: str) -> NamespaceExport:
         """Stream the records this layout holds; see :mod:`pipeline.store_file_export`.

@@ -19,6 +19,7 @@ from . import (
     access_hooks,  # noqa: F401 - names stay importable from here
     bound_records,
     external_merge,  # noqa: F401
+    merge_approval,
     merge_local_checks,
     merge_reverify,
 )
@@ -345,6 +346,16 @@ def _adjudicate_merges(plan_name: str, summary: dict[str, Any]) -> None:
                 continue
 
         if gate_error:
+            # A failed gate voids a human approval; the gate's own handling
+            # below then decides the status exactly as it does without one.
+            merge_approval.void(
+                plan_name,
+                key,
+                story,
+                merge_approval.reason_for_gate_failure(
+                    gate_error, from_reverify=not gate.gate_error
+                ),
+            )
             handle_gate_failure(
                 plan_name, key, story, gate_error, ci_definitive_fail, settings, summary
             )

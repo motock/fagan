@@ -128,7 +128,7 @@ def _write_notification(event: dict[str, Any], plan: str) -> None:
     # present so legacy payloads keep the exact legacy call shape (the
     # helper is monkeypatched with the legacy signature in existing tests).
     record_kwargs = {}
-    for name in ("correlation_id", "attempt", "role", "provider", "model"):
+    for name in ("correlation_id", "attempt", "role", "provider", "model", "details"):
         value = payload.get(name)
         if value is not None:
             record_kwargs[name] = value

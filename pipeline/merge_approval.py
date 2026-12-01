@@ -19,13 +19,37 @@ warning nor trust it.
 """
 
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
+
+from .ci_red_after_approval import CI_NOT_STARTED_PREFIX
 
 logger = logging.getLogger(__name__)
 
 FIELD = "merge_approval"
 _TEXT_FIELDS = ("by", "head_sha", "review_sha")
+
+#: Set on the story when a gate failure voids the approval; the record is kept
+#: so the operator can see why an approved story is held again.
+VOID_FIELD = "merge_approval_voided"
+VOID_EVENT = "merge_approval_voided"
+VOID_AUDIT_ACTION = "story.merge_approval_voided"
+VOID_REASONS = frozenset(
+    {
+        "ci_failed",
+        "ci_timeout",
+        "ci_unreadable",
+        "ci_not_started",
+        "rebase_conflict",
+        "rebase_failed",
+        "push_rejected",
+        "reverify_failed",
+        "gate_failed",
+        "head_changed",
+        "review_changed",
+        "merge_refused",
+    }
+)
 
 
 def _is_text(value: object) -> bool:
@@ -156,3 +180,97 @@ def record_landing(plan_name: str, key: str, story: dict[str, Any]) -> None:
         principal=approval["by"],
         head_sha=approval["head_sha"],
     )
+
+
+def reason_for_gate_failure(gate_error: str, *, from_reverify: bool) -> str:
+    """The void reason code for a merge gate's failure text.
+
+    ``from_reverify`` says the failure came from the re-verify, whose text is
+    the job's own and names no stage; the CI and rebase stages name theirs.
+    """
+    if from_reverify:
+        return "reverify_failed"
+    if gate_error.startswith("rebase:"):
+        return "rebase_conflict" if "conflict" in gate_error.lower() else "rebase_failed"
+    if gate_error.startswith("push:"):
+        return "push_rejected"
+    if gate_error.startswith("ci fail:"):
+        return "ci_failed"
+    if gate_error.startswith("ci pending:"):
+        return "ci_timeout"
+    if gate_error.startswith("ci unreadable:"):
+        return "ci_unreadable"
+    if gate_error.startswith(f"{CI_NOT_STARTED_PREFIX}:"):
+        return "ci_not_started"
+    return "gate_failed"
+
+
+def void(plan_name: str, key: str, story: dict[str, Any], reason: str) -> bool:
+    """Void the approval on ``story`` because a gate failed; True when voided.
+
+    Clears ``merge_approval``, keeps a ``merge_approval_voided`` record and
+    publishes one story event and one audit record. With no approval it does
+    nothing, so a later tick over the same failure publishes nothing more. A
+    malformed field is removed without a record, as ``record_landing`` does.
+    The story's status is left to the caller's gate handling.
+    """
+    if reason not in VOID_REASONS:
+        raise ValueError(f"unknown merge approval void reason: {reason!r}")
+    if FIELD not in story:
+        return False
+    approval, _reason = validate(story.pop(FIELD))
+    if approval is None:
+        return False
+    record = {
+        "at": datetime.now(UTC).isoformat(),
+        "reason": reason,
+        "approved_by": approval["by"],
+        "approved_sha": approval["head_sha"],
+    }
+    story[VOID_FIELD] = record
+    _audit_void(plan_name, key, record)
+    _publish_void(plan_name, key, story, record)
+    return True
+
+
+def _audit_void(plan_name: str, key: str, record: dict[str, Any]) -> None:
+    from .audit import record_audit
+
+    record_audit(
+        plan_name,
+        action=VOID_AUDIT_ACTION,
+        outcome="voided",
+        target={"plan": plan_name, "story": key},
+        detail=dict(record),
+    )
+
+
+def _publish_void(
+    plan_name: str, key: str, story: dict[str, Any], record: dict[str, Any]
+) -> None:
+    # The message is fixed text: no CI output, log text or names reach it.
+    from .persistence import _notify_user
+
+    pr_url = story.get("pr_url") or None
+    _notify_user(
+        plan_name,
+        f"{key} merge approval voided: {record['reason']}",
+        story_key=key,
+        severity="warning",
+        event=VOID_EVENT,
+        details={
+            "reason": record["reason"],
+            "approved_sha": record["approved_sha"],
+            "pr_url": pr_url,
+            "pr_number": _pr_number(pr_url),
+        },
+        **({"correlation_id": story["correlation_id"]} if story.get("correlation_id") else {}),
+    )
+
+
+def _pr_number(pr_url: str | None) -> int | None:
+    """The pull or merge request number at the end of a forge URL, if it has one."""
+    if not pr_url:
+        return None
+    tail = pr_url.rstrip("/").rsplit("/", 1)[-1]
+    return int(tail) if tail.isdigit() else None

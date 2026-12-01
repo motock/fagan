@@ -250,7 +250,7 @@ they run on that local model instead.
 6. **Watch it merge** — with `PIPELINE_AUTONOMY=gated` (the default), a
    risk-`low` story that passes review merges unattended. Start with
    `PIPELINE_AUTONOMY=dry-run` first, per the quickstart advice above.
-   Set `PIPELINE_AUTO_MERGE=0` to keep everything automatic except merging; merges then happen only via `approve_merge` or by hand.
+   Set `PIPELINE_AUTO_MERGE=0` to keep everything automatic except merging; merges then happen only via `approve_merge` or by hand. `approve_merge` records your approval and returns; the scheduler lands the story.
 7. **Prefer the scripted path?** — `.venv/bin/python scripts/smoke_getting_started.py`
    runs the same flow end-to-end without the dashboard, in a scratch
    `PLAN_DIR` that never touches your real plans. The smoke is
@@ -430,7 +430,8 @@ in [docs/DEMO.md](docs/DEMO.md#screenshots).
   [Cross-plan coordination](REFERENCE.md#cross-plan-coordination).
 - **Human-gated merges.** `PIPELINE_AUTO_MERGE=0` keeps dispatch and review
   automatic but parks every reviewed PR for you to merge, with
-  `approve_merge` or by hand.
+  `approve_merge` (it records your approval and returns; the scheduler lands
+  the story on a later tick) or by hand.
 - **Where agents run.** Opt-in [Docker sandboxing](docs/specs/DOCKER_SANDBOX.md),
   [remote dispatch or review over SSH](docs/specs/REMOTE_EXECUTION.md), and
   [LiteLLM routing](docs/specs/LITELLM_PROVIDER.md) to hosted vendors, and the

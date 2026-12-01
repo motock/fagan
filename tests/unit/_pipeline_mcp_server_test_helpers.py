@@ -189,6 +189,35 @@ def _read_manifest(plan_dir, plan_name):
     return json.loads((plan_dir / f"{plan_name}.manifest.json").read_text())
 
 
+def run_scheduler_merge_pass(plan_name):
+    """One scheduler merge pass for the plan, as a tick runs it; lands an approved story.
+
+    The tick runs the pass inside the plan's scoped repo root, so this does too.
+    """
+    from pipeline import advance_merge
+    from pipeline.server import _scoped_repo_root
+
+    with _scoped_repo_root(plan_name):
+        advance_merge._adjudicate_merges(
+            plan_name, {"parked": [], "notify": [], "failed": [], "merged": [], "ci_pending": []}
+        )
+
+
+@pytest.fixture
+def fake_clock(monkeypatch):
+    """Fake time for ``approve_merge(wait=True)``: each sleep runs ``on_sleep`` and advances the clock."""
+    state = {"now": 1000.0, "on_sleep": None}
+
+    def _sleep(seconds):
+        state["now"] += seconds
+        if state["on_sleep"] is not None:
+            state["on_sleep"]()
+
+    monkeypatch.setattr("time.monotonic", lambda: state["now"])
+    monkeypatch.setattr("time.sleep", _sleep)
+    return state
+
+
 # ---------- CROSS-GROUP: used from more than one split file ----------
 
 

@@ -8,9 +8,12 @@ import json
 
 import pytest
 
+from pipeline import advance_merge
 from pipeline import persistence as ppers
 from pipeline import pr as _pr_owner
 from pipeline import server as p
+
+_SUMMARY = {"parked": [], "notify": [], "failed": [], "merged": [], "ci_pending": []}
 
 
 @pytest.fixture(autouse=True)
@@ -46,6 +49,16 @@ def _write_manifest(plan_dir, plan_name):
     )
 
 
+def _approve_and_land(plan_dir, plan_name):
+    """Approve (answers merging at once), then run the scheduler pass that lands it."""
+    result = p.approve_merge(plan_name, "P1")
+    assert result["ok"] is True, result
+    assert result["status"] == "merging", result
+    advance_merge._adjudicate_merges(plan_name, dict(_SUMMARY))
+    stories = json.loads((plan_dir / f"{plan_name}.manifest.json").read_text())["stories"]
+    assert stories["P1"]["status"] == "done", stories["P1"]
+
+
 def _run(plan_dir, monkeypatch, touched, plan_name):
     notes = []
     _write_manifest(plan_dir, plan_name)
@@ -56,9 +69,7 @@ def _run(plan_dir, monkeypatch, touched, plan_name):
     )
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda worktree, base_ref: list(touched)
     )
-    result = p.approve_merge(plan_name, "P1")
-    assert result["ok"] is True, result
-    assert result["status"] == "done"
+    _approve_and_land(plan_dir, plan_name)
     return notes
 
 
@@ -115,7 +126,6 @@ def test_detection_runs_before_merge_pr_destroys_the_worktree(plan_dir, monkeypa
 
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", _detect)
 
-    result = p.approve_merge("amorder", "P1")
+    _approve_and_land(plan_dir, "amorder")
 
-    assert result["ok"] is True, result
     assert order == ["detect", "merge"], order

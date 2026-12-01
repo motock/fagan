@@ -15,7 +15,9 @@ from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _read_manifest,
     _story,
     _write_manifest,
+    fake_clock,
     plan_dir,
+    run_scheduler_merge_pass,
 )
 from tests.unit.test_plan_completion_wiring import _stub_approve_merge_boundaries
 from pipeline import pr as _pr_owner
@@ -57,6 +59,7 @@ def test_should_emit_story_merged_when_approve_merge_succeeds(
     _write_manifest(plan_dir, "fcf02-ok", {"S1": _parked()})
 
     result = p.approve_merge("fcf02-ok", "S1")
+    run_scheduler_merge_pass("fcf02-ok")
 
     assert result.get("ok") is True, result
     merged = _merged(notices)
@@ -76,6 +79,7 @@ def test_should_carry_the_correlation_id_on_story_merged_when_the_story_has_one(
     )
 
     result = p.approve_merge("fcf02-corr", "S1")
+    run_scheduler_merge_pass("fcf02-corr")
 
     assert result.get("ok") is True, result
     merged = _merged(notices)
@@ -97,13 +101,14 @@ def test_should_emit_story_merged_before_the_plan_completion_check(
     _write_manifest(plan_dir, "fcf02-order", {"S1": _parked()})
 
     result = p.approve_merge("fcf02-order", "S1")
+    run_scheduler_merge_pass("fcf02-order")
 
     assert result.get("ok") is True, result
     assert seen_at_completion == [1]
 
 
 def test_should_not_emit_story_merged_when_the_merge_fails(
-    plan_dir, monkeypatch, notices  # noqa: F811
+    plan_dir, monkeypatch, notices, fake_clock  # noqa: F811
 ):
     _stub_approve_merge_boundaries(monkeypatch)
 
@@ -112,15 +117,31 @@ def test_should_not_emit_story_merged_when_the_merge_fails(
 
     monkeypatch.setattr(_pr_owner, "_merge_pr", _boom)
     _write_manifest(plan_dir, "fcf02-fail", {"S1": _parked()})
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("fcf02-fail")
 
-    result = p.approve_merge("fcf02-fail", "S1")
+    result = p.approve_merge("fcf02-fail", "S1", wait=True)
 
     assert result.get("ok") is False
     assert _merged(notices) == []
-    assert _read_manifest(plan_dir, "fcf02-fail")["stories"]["S1"]["status"] == "parked"
+    # The approval is voided and the story stays retryable (pr_open), not done.
+    story = _read_manifest(plan_dir, "fcf02-fail")["stories"]["S1"]
+    assert story["status"] == "pr_open"
+    assert "merge_approval" not in story
 
 
-@pytest.mark.parametrize("status", ["todo", "in_progress", "done"])
+def test_should_not_emit_story_merged_for_a_done_story(
+    plan_dir, monkeypatch, notices  # noqa: F811
+):
+    _stub_approve_merge_boundaries(monkeypatch)
+    _write_manifest(plan_dir, "fcf02-done", {"S1": _story(status="done", worktree=_WORKTREE)})
+
+    result = p.approve_merge("fcf02-done", "S1")
+
+    assert result == {"ok": True, "status": "done", "story_key": "S1"}
+    assert _merged(notices) == []
+
+
+@pytest.mark.parametrize("status", ["todo", "in_progress"])
 def test_should_not_emit_story_merged_for_a_story_that_is_not_parked_or_pr_open(
     plan_dir, monkeypatch, notices, status  # noqa: F811
 ):

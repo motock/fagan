@@ -17,6 +17,7 @@ import json
 import pytest
 
 import pipeline.ci as _pipeline_ci
+from pipeline import advance_merge
 from pipeline import persistence as ppers
 from pipeline import pr as _pr_owner
 from pipeline import self_modification as sm
@@ -30,6 +31,28 @@ def _repo_without_ci_workflows(monkeypatch):
     import pipeline.ci as _pci
 
     monkeypatch.setattr(_pci, "_repo_has_ci_configured", lambda: False)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Fake time: ``sleep`` runs ``on_sleep`` (one scheduler pass) and advances the clock."""
+    state = {"now": 1000.0, "on_sleep": None}
+
+    def _sleep(seconds):
+        state["now"] += seconds
+        if state["on_sleep"] is not None:
+            state["on_sleep"]()
+
+    monkeypatch.setattr("time.monotonic", lambda: state["now"])
+    monkeypatch.setattr("time.sleep", _sleep)
+    return state
+
+
+def _land(plan_name):
+    """One scheduler merge pass, as a tick runs it: this is what lands an approved story."""
+    advance_merge._adjudicate_merges(
+        plan_name, {"parked": [], "notify": [], "failed": [], "merged": [], "ci_pending": []}
+    )
 
 
 @pytest.fixture
@@ -101,6 +124,7 @@ def test_detection_is_called_with_worktree_and_default_branch_base_ref(
     monkeypatch.setattr(ppers, "_notify_user", lambda plan, msg, **kwargs: None)
 
     result = p.approve_merge("amargs", "P1")
+    _land("amargs")
 
     assert result["ok"] is True, result
     assert calls == [("/x", "origin/main")], calls
@@ -132,7 +156,7 @@ def test_detection_not_invoked_when_review_verdict_is_not_approve(
     assert merge_calls == []
 
 
-@pytest.mark.parametrize("status", ["todo", "in_progress", "done", "failed"])
+@pytest.mark.parametrize("status", ["todo", "in_progress", "failed"])
 def test_detection_not_invoked_when_story_status_not_mergeable(
     plan_dir, monkeypatch, status
 ):
@@ -150,18 +174,34 @@ def test_detection_not_invoked_when_story_status_not_mergeable(
     assert calls == []
 
 
-def test_detection_not_invoked_when_ci_check_fails(plan_dir, monkeypatch):
+def test_detection_not_invoked_for_a_done_story(plan_dir, monkeypatch):
+    story = _approved_parked_story()
+    story["status"] = "done"
+    _write_manifest(plan_dir, "amdone", story)
+    calls = []
+    monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
+    )
+
+    result = p.approve_merge("amdone", "P1")
+
+    assert result == {"ok": True, "status": "done", "story_key": "P1"}, result
+    assert calls == []
+
+
+def test_detection_not_invoked_when_ci_check_fails(plan_dir, monkeypatch, clock):
     _write_manifest(plan_dir, "amci", _approved_parked_story())
     calls = []
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
     )
     monkeypatch.setattr(
-        _pipeline_ci, "_ci_status", lambda branch, sha="", settings=None: {"state": "fail", "error": "red"}
+        _pipeline_ci, "_ci_status_once", lambda branch, sha="", settings=None: {"state": "fail", "error": "red"}
     )
     merge_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merge_calls.append(key))
 
-    result = p.approve_merge("amci", "P1")
+    clock["on_sleep"] = lambda: _land("amci")
+
+    result = p.approve_merge("amci", "P1", wait=True)
 
     assert result["ok"] is False, result
     assert "CI failing" in result["error"]
@@ -169,13 +209,13 @@ def test_detection_not_invoked_when_ci_check_fails(plan_dir, monkeypatch):
     assert merge_calls == []
 
 
-def test_detection_not_invoked_when_acceptance_reverify_fails(plan_dir, monkeypatch):
+def test_detection_not_invoked_when_acceptance_reverify_fails(plan_dir, monkeypatch, clock):
     _write_manifest(plan_dir, "amacc", _approved_parked_story())
     calls = []
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
     )
     monkeypatch.setattr(
-        _pipeline_ci, "_ci_status", lambda branch, sha="", settings=None: {"state": "pass", "error": ""}
+        _pipeline_ci, "_ci_status_once", lambda branch, sha="", settings=None: {"state": "pass", "error": ""}
     )
     monkeypatch.setattr(
         _pipeline_ci,
@@ -185,7 +225,9 @@ def test_detection_not_invoked_when_acceptance_reverify_fails(plan_dir, monkeypa
     merge_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merge_calls.append(key))
 
-    result = p.approve_merge("amacc", "P1")
+    clock["on_sleep"] = lambda: _land("amacc")
+
+    result = p.approve_merge("amacc", "P1", wait=True)
 
     assert result["ok"] is False, result
     assert "acceptance reverify fail" in result["error"]
@@ -193,13 +235,13 @@ def test_detection_not_invoked_when_acceptance_reverify_fails(plan_dir, monkeypa
     assert merge_calls == []
 
 
-def test_detection_not_invoked_when_build_reverify_fails(plan_dir, monkeypatch):
+def test_detection_not_invoked_when_build_reverify_fails(plan_dir, monkeypatch, clock):
     _write_manifest(plan_dir, "ambuild", _approved_parked_story())
     calls = []
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda wt, br: calls.append((wt, br)) or []
     )
     monkeypatch.setattr(
-        _pipeline_ci, "_ci_status", lambda branch, sha="", settings=None: {"state": "pass", "error": ""}
+        _pipeline_ci, "_ci_status_once", lambda branch, sha="", settings=None: {"state": "pass", "error": ""}
     )
     monkeypatch.setattr(
         _pipeline_ci,
@@ -212,7 +254,9 @@ def test_detection_not_invoked_when_build_reverify_fails(plan_dir, monkeypatch):
     merge_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merge_calls.append(key))
 
-    result = p.approve_merge("ambuild", "P1")
+    clock["on_sleep"] = lambda: _land("ambuild")
+
+    result = p.approve_merge("ambuild", "P1", wait=True)
 
     assert result["ok"] is False, result
     assert "build reverify fail" in result["error"]
@@ -239,6 +283,7 @@ def test_no_reconnect_notice_when_worktree_missing_uses_real_detection(
     )
 
     result = p.approve_merge("amreal", "P1")
+    _land("amreal")
 
     assert result["ok"] is True, result
     assert [n for n in notes if "/mcp reconnect" in n] == []
@@ -265,6 +310,7 @@ def test_notify_user_called_after_mark_plane_done(plan_dir, monkeypatch):
     )
 
     result = p.approve_merge("amorder2", "P1")
+    _land("amorder2")
 
     assert result["ok"] is True, result
     assert order == ["mark_done", "notify"], order
@@ -282,6 +328,7 @@ def test_reconnect_notice_text_matches_helper_output(plan_dir, monkeypatch):
     )
 
     result = p.approve_merge("amtext", "P1")
+    _land("amtext")
 
     assert result["ok"] is True, result
     hits = [n for n in notes if "/mcp reconnect" in n]

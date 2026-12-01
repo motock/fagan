@@ -13,7 +13,7 @@ import importlib
 import logging
 from typing import Any
 
-from fastapi import Header, HTTPException
+from fastapi import Header, HTTPException, Response
 from fastapi.responses import JSONResponse
 
 from app.auth import refuse_chat_origin
@@ -136,14 +136,18 @@ def review_story_route(plan_name: str, story_key: str) -> dict[str, Any]:
 def approve_merge_route(
     plan_name: str,
     story_key: str,
+    response: Response,
     x_pipeline_origin: str | None = Header(default=None, alias="X-Pipeline-Origin"),
 ) -> dict[str, Any]:
     """Delegates to _service.approve_merge(plan_name, story_key).
 
-    A retriable refusal (the plan stayed busy past the lock wait) is a
-    conflict with the current state, not a missing story, so it answers 409.
-    The chat model may propose a merge approval but never send one: the chat
-    origin is refused here, so only the person's own Run click gets through.
+    The approval is recorded and the answer returns at once: 202 with
+    ``status: merging`` while the scheduler lands the story. A story already
+    done answers 200 with ``status: done``. A retriable refusal (the plan
+    stayed busy past the lock wait) is a conflict with the current state, not
+    a missing story, so it answers 409. The chat model may propose a merge
+    approval but never send one: the chat origin is refused here, so only the
+    person's own Run click gets through.
     """
     refuse_chat_origin(x_pipeline_origin)
     try:
@@ -172,6 +176,8 @@ def approve_merge_route(
             },
         )
         raise HTTPException(status_code=409, detail={"reason": reason, "message": message})
+    if result.get("status") == "merging":
+        response.status_code = 202
     return result
 
 

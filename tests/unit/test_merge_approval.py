@@ -1,8 +1,8 @@
 """A human merge approval lets the scheduler land a story it would hold.
 
 ``story["merge_approval"]`` is written only by ``pipeline.merge_approval``. It
-is honoured by ``merge._merge_decision`` after the "not approved" and dry-run
-checks, overriding the high-risk hold, the risk-threshold hold and
+is honoured by ``merge._merge_decision`` after the "not approved" check, ahead
+of dry-run, overriding dry-run, the high-risk hold, the risk-threshold hold and
 "auto-merge disabled". It is valid only while its ``head_sha`` is the head the
 pipeline holds for the story (``review_verdict_sha``). A malformed or stale
 approval is treated as absent and logged once at WARNING.
@@ -248,10 +248,31 @@ def test_approval_does_not_override_not_approved():
     assert merge_mod._merge_decision(story, PLAN) == {"action": "park", "reason": "not approved"}
 
 
-def test_approval_does_not_override_dry_run(monkeypatch):
+def test_approval_overrides_dry_run(monkeypatch):
+    # Changed on purpose (operator note 3): dry-run restricts unattended merges,
+    # not a named human's approval, so a valid approval lands in dry-run too.
     monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
 
-    assert merge_mod._merge_decision(_approved(), PLAN) == {"action": "park", "reason": "dry-run"}
+    assert merge_mod._merge_decision(_approved(), PLAN)["action"] == "merge"
+
+
+def test_dry_run_parks_a_story_nobody_approved(monkeypatch):
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
+
+    assert merge_mod._merge_decision(_story(), PLAN) == {"action": "park", "reason": "dry-run"}
+
+
+def test_dry_run_parks_a_story_whose_approval_was_voided(monkeypatch):
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "dry-run")
+    story = _story()
+    story[approval_mod.VOID_FIELD] = {
+        "at": AT.isoformat(),
+        "reason": "ci_failed",
+        "approved_by": "alice",
+        "approved_sha": "head-1",
+    }
+
+    assert merge_mod._merge_decision(story, PLAN) == {"action": "park", "reason": "dry-run"}
 
 
 def test_approval_overrides_auto_merge_disabled(monkeypatch):

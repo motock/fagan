@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STANDARDS = ROOT / "global-rules" / "standards.md"
 WORKFLOW = ROOT / "global-rules" / "pipeline-workflow.md"
 STANDARDS_SHA256 = "f9880ec9d311b266f9b7918daddd5240fef4d05bb453edecd32072e591b94c18"
-WORKFLOW_SHA256 = "46c62ada19244b40304a882b996f339a579f8ab1ff48669f23c4e884afc67da1"
+WORKFLOW_SHA256 = "ab38d626f6418c53019eff6154cdc88cc6a88aed9dbedda4fdd562b766d68f0c"
 
 
 def _sha256(path: Path) -> str:

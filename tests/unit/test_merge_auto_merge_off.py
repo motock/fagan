@@ -42,6 +42,12 @@ from pipeline import plan_completion as plan_completion_mod
 from pipeline import pr as _pr_owner
 from pipeline import pr as pr_mod
 from pipeline import server as server_mod
+from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
+    _read_manifest,
+    _write_manifest,
+    plan_dir,
+    run_scheduler_merge_pass,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -172,36 +178,6 @@ def test_flag_explicit_one_merges(monkeypatch, flag_value):
 # --------------------------------------------------------------------------
 # 6. Flag off does not affect the human approve path.
 # --------------------------------------------------------------------------
-class _FakeStore:
-    """Minimal ``pipeline.server._store`` stand-in for the approve path."""
-
-    def __init__(self, manifest):
-        self._manifest = manifest
-
-    def audit_log(self):
-        """The file audit log, which is what the real store serves under file."""
-        from pipeline.audit_file import FileAuditLog
-
-        return FileAuditLog()
-
-    def manifest_path(self, plan_name):
-        return f"/nonexistent/{plan_name}/manifest.json"
-
-    @contextlib.contextmanager
-    def transaction(self, plan_name):
-        yield True
-
-    def get_manifest(self, plan_name):
-        return self._manifest
-
-    def records(self):
-        """The record view the migrated write goes through (ADR 0012)."""
-        return self
-
-    def put_manifest(self, namespace, plan_name, manifest):
-        self._manifest = manifest
-
-
 class _FakeSubprocess:
     """Stands in for the ``subprocess`` module inside ``pipeline.merge``.
 
@@ -223,7 +199,7 @@ class _FakeSubprocess:
         return _Done()
 
 
-def test_flag_off_does_not_block_human_approve_merge(monkeypatch, tmp_path):
+def test_flag_off_does_not_block_human_approve_merge(monkeypatch, plan_dir):  # noqa: F811
     _set_flag(monkeypatch, OFF)
 
     # The human path must never consult the unattended gate.
@@ -232,10 +208,12 @@ def test_flag_off_does_not_block_human_approve_merge(monkeypatch, tmp_path):
 
     monkeypatch.setattr(merge_mod, "_merge_decision", explode)
 
-    worktree = tmp_path / "wt"
+    worktree = plan_dir.parent / "wt"
     worktree.mkdir()
-    manifest = {
-        "stories": {
+    _write_manifest(
+        plan_dir,
+        "plan-a",
+        {
             "AM2-1": {
                 "key": "AM2-1",
                 "status": "pr_open",
@@ -243,16 +221,18 @@ def test_flag_off_does_not_block_human_approve_merge(monkeypatch, tmp_path):
                 "risk": "high",
                 "worktree": str(worktree),
             }
-        }
-    }
+        },
+    )
     merged = []
     fake_subprocess = _FakeSubprocess()
 
     monkeypatch.setattr(merge_mod, "subprocess", fake_subprocess)
     monkeypatch.setattr(
+        "pipeline.advance._rebase_and_push_for_merge", lambda *a, **k: ("", "stub-head")
+    )
+    monkeypatch.setattr(
         pr_mod, "_resolve_story_branch", lambda wt, key: f"agent/{key.lower()}"
     )
-    monkeypatch.setattr(server_mod, "_store", _FakeStore(manifest))
     monkeypatch.setattr(server_mod, "_validate_key", lambda key: None)
     monkeypatch.setattr(
         server_mod, "_scoped_repo_root", lambda plan_name: contextlib.nullcontext()
@@ -260,7 +240,7 @@ def test_flag_off_does_not_block_human_approve_merge(monkeypatch, tmp_path):
     monkeypatch.setattr(server_mod, "_default_branch", lambda: "master")
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br: {"ok": True})
     monkeypatch.setattr(
-        _pipeline_ci, "_ci_status", lambda branch, sha="", settings=None: {"state": "pass", "error": ""}
+        _pipeline_ci, "_ci_status_once", lambda branch, sha="", settings=None: {"state": "pass", "error": ""}
     )
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(
@@ -272,7 +252,6 @@ def test_flag_off_does_not_block_human_approve_merge(monkeypatch, tmp_path):
     monkeypatch.setattr(
         _pr_owner, "_merge_pr", lambda wt, key: merged.append((wt, key))
     )
-    monkeypatch.setattr(server_mod, "_atomic_write_json", lambda path, data: None)
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan: None)
     monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
     monkeypatch.setattr("pipeline.self_modification._mcp_restart_notice", lambda touched: "")
@@ -283,9 +262,13 @@ def test_flag_off_does_not_block_human_approve_merge(monkeypatch, tmp_path):
 
     result = merge_mod._approve_merge_impl("plan-a", "AM2-1")
 
-    assert result == {"ok": True, "story_key": "AM2-1", "status": "done"}
+    assert result["ok"] is True
+    assert result["status"] == "merging"
+    assert merged == []
+    run_scheduler_merge_pass("plan-a")
+
     assert merged == [(str(worktree), "AM2-1")]
-    assert manifest["stories"]["AM2-1"]["status"] == "done"
+    assert _read_manifest(plan_dir, "plan-a")["stories"]["AM2-1"]["status"] == "done"
 
 
 @pytest.fixture(autouse=True)

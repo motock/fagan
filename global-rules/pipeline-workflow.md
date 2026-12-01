@@ -34,8 +34,11 @@ Never spawn a separate implementation agent for a pipeline story:
 
 ## 2. Finish through the review gate
 1. Full test suite green, then `review_story`. Do not commit on a blocking verdict.
-2. Clean verdict: `advance_pipeline`. Merge via `approve_merge`, never a manual
-   `gh pr merge` (it skips the rebase, CI poll, and acceptance re-run). If a manual
+2. Clean verdict: `advance_pipeline`. Approve the merge via `approve_merge`; it records
+   the approval and returns, and the scheduler lands the story (rebase, CI poll,
+   acceptance re-run, merge) on a later tick. Check the outcome with the story's
+   status or `get_story_events`; a `merge_approval_voided` event means a gate failed.
+   Never a manual `gh pr merge` (it skips the rebase, CI poll, and acceptance re-run). If a manual
    merge is unavoidable, confirm `gh pr checks <branch>` is all-green first.
 3. Show the user the branch, files changed, and the proposed commit message,
    and ask before committing or opening a PR.

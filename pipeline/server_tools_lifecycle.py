@@ -206,38 +206,38 @@ def advance_pipeline(plan_name: str) -> dict[str, Any]:
     return _service.advance_pipeline(plan_name)
 
 
-def approve_merge(plan_name: str, story_key: str) -> dict[str, Any]:
+def approve_merge(plan_name: str, story_key: str, wait: bool = False) -> dict[str, Any]:
     """
-    Merge a reviewed story's PR into the default branch, right now, on the
-    caller's explicit approval — this is the human/overlord merge decision
-    itself, not a status check.
+    Approve a reviewed story's merge and return. This records the human's
+    approval; the scheduler then lands the story (rebase, push, CI, re-verify,
+    merge) on a later tick. The call does not wait for the merge.
 
     plan_name: the plan's name, as returned by list_plans or passed to
         save_plan/ingest_plan.
     story_key: the story's key within that plan's manifest. Must currently
-        be "parked" or "pr_open" with review_verdict == "APPROVE" — any
-        other state (not yet reviewed, still in progress, already merged)
-        returns {"ok": False, "error": ...} without changing anything.
+        be "parked" or "pr_open" with review_verdict == "APPROVE". Any other
+        state answers {"ok": False, "error": ...} and stamps nothing. A story
+        already done answers {"ok": True, "status": "done"}.
+    wait: default False. With True the call polls, with no lock held, until
+        the story lands, the approval is voided, or the CI budget runs out.
+        Landed: {"ok": True, "story_key", "status": "done"}. Voided:
+        {"ok": False, "error", "reason"}. Timed out: {"ok": True,
+        "status": "merging", "timed_out": True}.
 
-    On success this: rebases the story's branch onto the current default
-    branch, force-pushes it (--force-with-lease) to origin, polls real CI
-    (gh pr checks) — auto-retrying once on a cancelled run, and failing
-    closed on a fail/cancelled/still-pending result — re-runs the story's
-    acceptance fixtures and a build check against the rebased code, then
-    merges the PR, deletes the branch/worktree, marks the story "done" in
-    the manifest and its ticket, and notifies the user to restart the MCP
-    server if the story touched the pipeline's own source. Any failure at
-    any of those steps aborts the merge and returns the specific reason
-    instead of partially completing it.
+    Success without wait: {"ok": True, "status": "merging", "story_key",
+    "approved_sha"}. A paused plan also answers "paused": True, and nothing
+    lands until the plan is resumed.
 
-    This does more than a plain `gh pr merge` (which skips the rebase,
-    force-push, and re-verification) — prefer this tool over a manual
-    merge for exactly that reason. It force-pushes and merges regardless
-    of any local test run you've done yourself, so only call it once you
-    actually want this specific story merged now; there is no separate
-    confirmation step after this call.
+    To see the outcome, read the story's status, call get_story_events for the
+    story, or watch for a merge_approval_voided event. A voided approval means
+    a gate failed (CI, rebase, push, re-verify or the merge itself); the story
+    keeps the status that gate left it with, and a new approve_merge call
+    stamps a fresh approval.
+
+    The approval covers the head the review graded. A commit pushed to the
+    branch after the approval voids it.
     """
-    return _service.approve_merge(plan_name, story_key)
+    return _service.approve_merge(plan_name, story_key, wait=wait)
 
 
 

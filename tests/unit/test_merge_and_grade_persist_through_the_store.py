@@ -31,10 +31,11 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
-from pipeline import detached_grade, merge
+from pipeline import detached_grade, merge, merge_approve
 from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline.store_records import InvalidRecordKeyError, validate_plan_name
+from tests.unit._pipeline_mcp_server_test_helpers import run_scheduler_merge_pass
 
 
 @contextmanager
@@ -67,6 +68,10 @@ class _FakeStore:
 
     def records(self):
         return self
+
+    def get_settings(self, namespace, scope, scope_id, repo):
+        """Nothing stored: every settings layer reads as absent, so config decides."""
+        return
 
     def get_manifest(self, namespace, plan_name=None):
         # ``records().get_manifest(ns, plan)`` is the migrated form; a bare
@@ -149,6 +154,7 @@ def _merge_seams(monkeypatch, ci_state="pass"):
     import pipeline.review_merge_binding as binding
 
     monkeypatch.setattr(auth, "authorize", lambda *a, **k: None)
+    monkeypatch.setattr("pipeline.audit.record_audit", lambda *a, **k: None)
     monkeypatch.setattr(binding, "branch_head_sha", lambda branch: "head-sha")
     monkeypatch.setattr(binding, "check", lambda story, head: {"ok": True})
     monkeypatch.setattr(
@@ -156,7 +162,7 @@ def _merge_seams(monkeypatch, ci_state="pass"):
     )
     monkeypatch.setattr(
         _pipeline_ci,
-        "_ci_status",
+        "_ci_status_once",
         lambda *a, **k: {"state": ci_state, "error": ""},
     )
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
@@ -220,6 +226,7 @@ def test_should_persist_the_merge_result_through_the_record_store(
     _merge_seams(monkeypatch)
 
     result = merge._approve_merge_impl(plan_name, story_key)
+    run_scheduler_merge_pass(plan_name)
 
     assert result["ok"] is True, result
     assert fake_store.writes, "the merge must persist through the record store"
@@ -244,7 +251,7 @@ def test_should_not_write_when_the_merge_transaction_is_busy(
     fake_store.seed(plan_name, _parked_manifest(plan_name, story_key))
     _merge_seams(monkeypatch)
     monkeypatch.setattr(
-        merge, "_plan_lock", lambda *a, **k: _flag_flock(fake_store)
+        merge_approve, "_plan_lock", lambda *a, **k: _flag_flock(fake_store)
     )
     fake_store.acquired = False
 
@@ -261,6 +268,7 @@ def test_should_not_write_when_the_merge_transaction_is_busy(
     # Once the lock frees up the very same call merges the still-untouched copy.
     fake_store.acquired = True
     done = merge._approve_merge_impl(plan_name, story_key)
+    run_scheduler_merge_pass(plan_name)
     assert done["ok"] is True
     assert fake_store.stored(plan_name)["stories"][story_key]["status"] == "done"
 

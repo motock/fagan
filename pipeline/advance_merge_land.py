@@ -152,6 +152,9 @@ def _record_merged(
     summary: dict[str, Any],
 ) -> None:
     story["status"] = "done"
+    # Only a merge that succeeded consumes the human approval. It is audited
+    # once the story is done, so an audit row never names a story still open.
+    merge_approval.record_landing(plan_name, key, story)
     story["merge_gates"] = gate_record(settings)
     story.pop("merge_attempts", None)
     story.pop("parked_reason", None)
@@ -207,9 +210,7 @@ def land_story(
     except Exception as e:  # noqa: BLE001 - recorded by _record_merge_failure (gh/git transient failure, see MERGE_MAX_ATTEMPTS)
         # A refused merge is a gate failure: it voids the human approval, so a
         # later tick cannot land the story on that approval alone.
-        merge_approval.void(plan_name, key, story, "merge_refused")
+        merge_approval.void(plan_name, key, story, "merge_refused", detail=str(e))
         _record_merge_failure(plan_name, key, story, e, summary)
         return
-    # Only a merge that succeeded consumes the human approval.
-    merge_approval.record_landing(plan_name, key, story)
     _record_merged(plan_name, key, story, manifest, mcp_touched, settings, summary)

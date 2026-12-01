@@ -15,11 +15,14 @@ import pipeline.ci as _pipeline_ci
 import pipeline.ci as pci
 import pipeline.server as p
 from pipeline import config as _owner_config
-from pipeline import merge
 from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline.ci import context_from_manifest as _context
 from pipeline.server import _advance_pipeline_locked
+from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
+    fake_clock,
+    run_scheduler_merge_pass,
+)
 
 
 class _Completed:
@@ -159,14 +162,15 @@ def gate_boundaries(monkeypatch):
 
 
 def test_should_refuse_manual_merge_when_ci_unreadable(
-    plan_dir, gate_boundaries, monkeypatch
+    plan_dir, gate_boundaries, monkeypatch, fake_clock  # noqa: F811
 ):
     monkeypatch.setattr(
-        _pipeline_ci, "_ci_status", lambda *a, **k: {"state": "unreadable", "error": "boom"}
+        _pipeline_ci, "_ci_status_once", lambda *a, **k: {"state": "unreadable", "error": "boom"}
     )
     _manifest(plan_dir, {"P1": _story(status="parked")})
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("go")
 
-    result = merge._approve_merge_impl("go", "P1")
+    result = p.approve_merge("go", "P1", wait=True)
 
     assert result["ok"] is False
     assert result["error"].startswith("ci unreadable:")
@@ -175,10 +179,11 @@ def test_should_refuse_manual_merge_when_ci_unreadable(
 
 
 def test_should_merge_manually_when_ci_none(plan_dir, gate_boundaries, monkeypatch):
-    monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda *a, **k: {"state": "none", "error": ""})
+    monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda *a, **k: {"state": "none", "error": ""})
     _manifest(plan_dir, {"P1": _story(status="parked")})
 
-    result = merge._approve_merge_impl("go", "P1")
+    result = p.approve_merge("go", "P1")
+    run_scheduler_merge_pass("go")
 
     assert result.get("ok") is True
     assert gate_boundaries == ["P1"]

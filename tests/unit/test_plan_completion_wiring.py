@@ -34,8 +34,6 @@ import pipeline.advance as adv
 import pipeline.advance_merge as adv_merge
 import pipeline.advance_merge_land as adv_merge_land
 import pipeline.ci as pci
-import pipeline.merge as pmerge
-import pipeline.merge_approve as pmerge_approve
 import pipeline.plan_completion as ppc
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _hermetic_ollama_seams,
@@ -44,7 +42,9 @@ from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _read_manifest,
     _story,
     _write_manifest,
+    fake_clock,
     plan_dir,
+    run_scheduler_merge_pass,
 )
 import pipeline.ci as _pipeline_ci
 from pipeline import pr as _pr_owner
@@ -57,14 +57,11 @@ from pipeline import persistence as _persistence_owner
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize(
     "module",
-    [pci, adv, pmerge],
-    ids=["pipeline.ci", "pipeline.advance", "pipeline.merge"],
+    [pci, adv, adv_merge_land],
+    ids=["pipeline.ci", "pipeline.advance", "pipeline.advance_merge_land"],
 )
 def test_notify_if_plan_completed_referenced_in_module_source(module):
     src = inspect.getsource(module)
-    if module is pmerge:
-        # The approve_merge phases live in pipeline/merge_approve.py.
-        src += "\n" + inspect.getsource(pmerge_approve)
     if module is adv:
         # The mark-done notify call for the advance path lives in
         # advance_merge.py; scan both so this guard keeps covering it.
@@ -267,8 +264,9 @@ def _stub_approve_merge_boundaries(monkeypatch):
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda *a, **k: {"ok": True, "auto_resolved": False},
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
+    # The scheduler's merge gate polls the single non-blocking CI read.
     monkeypatch.setattr(
-        _pipeline_ci, "_ci_status", lambda *a, **k: {"state": "success", "error": ""},
+        _pipeline_ci, "_ci_status_once", lambda *a, **k: {"state": "success", "error": ""},
     )
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_acceptance", lambda *a, **k: {"state": "pass"},
@@ -295,6 +293,7 @@ def test_approve_merge_calls_notify_if_plan_completed(
     })
 
     result = p.approve_merge("notify-approve", "S1")
+    run_scheduler_merge_pass("notify-approve")
 
     assert result.get("ok") is True, result
     assert len(calls) == 1
@@ -317,6 +316,7 @@ def test_approve_merge_survives_notify_raising(
     })
 
     result = p.approve_merge("notify-approve-raises", "S1")
+    run_scheduler_merge_pass("notify-approve-raises")
 
     assert result.get("ok") is True, result
     manifest = _read_manifest(plan_dir, "notify-approve-raises")

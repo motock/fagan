@@ -355,6 +355,7 @@ def _adjudicate_merges(plan_name: str, summary: dict[str, Any]) -> None:
                 merge_approval.reason_for_gate_failure(
                     gate_error, from_reverify=not gate.gate_error
                 ),
+                detail=merge_approval.gate_detail(gate_error),
             )
             handle_gate_failure(
                 plan_name, key, story, gate_error, ci_definitive_fail, settings, summary

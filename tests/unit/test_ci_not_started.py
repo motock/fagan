@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import json
 import subprocess
-from typing import ClassVar
 
 import pytest
 
@@ -13,6 +12,7 @@ import pipeline.server  # noqa: F401
 from pipeline import advance_merge_gate_failure as gate_failure
 from pipeline import ci as ci_mod
 from pipeline import ci_red_after_approval as cra
+from pipeline import pr as pr_owner
 from pipeline.advance_merge_ci_gate import _poll_ci
 from pipeline.forge import CI_STATES, NOT_STARTED, CISnapshot
 from pipeline.forge_github import GitHubForge
@@ -20,6 +20,12 @@ from pipeline.triage_park_classes import (
     ALLOWED_ACTIONS,
     check_ruling_allowed,
     classify_park,
+)
+from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
+    _write_manifest,
+    fake_clock,
+    plan_dir,
+    run_scheduler_merge_pass,
 )
 
 HOLD = "high risk held for human review"
@@ -234,22 +240,28 @@ def test_gate_failure_parks_once_without_rework_or_ci_failed_reason(monkeypatch,
     assert len(notes) == 1 and summary["parked"] == ["S1"]
 
 
-def test_merge_approve_refuses_not_started(monkeypatch):
-    from pipeline import merge_approve
+def test_merge_approve_refuses_not_started(plan_dir, monkeypatch, fake_clock):  # noqa: F811
+    from pipeline import server as p
 
-    refusals = []
-    monkeypatch.setattr(ci_mod, "_ci_status", lambda *a, **k: dict(NOT_STARTED_RESULT))
-    monkeypatch.setattr(merge_approve, "_gate_refusal", lambda ctx, msg: refusals.append(msg) or msg)
+    monkeypatch.setattr(ci_mod, "_ci_status_once", lambda *a, **k: dict(NOT_STARTED_RESULT))
+    merged = []
+    monkeypatch.setattr(pr_owner, "_merge_pr", lambda wt, key, **kw: merged.append(key) or "merged")
+    _write_manifest(
+        plan_dir,
+        "ns-go",
+        {"S1": _story(status="pr_open", review_verdict_sha="stub-head", worktree="/nonexistent-ns-worktree")},
+    )
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("ns-go")
 
-    class Ctx:
-        story = _story()
-        plan_name = "P"
-        manifest: ClassVar[dict] = {}
+    result = p.approve_merge("ns-go", "S1", wait=True)
 
-    monkeypatch.setattr(merge_approve._home.bound_records, "put_manifest", lambda *a: None)
-    monkeypatch.setattr(merge_approve._home, "context_from_manifest", lambda m: _Settings())
-    _settings, refusal = merge_approve._ci_gate(Ctx, "agent/s1", "abc")
-    assert refusals == [f"CI did not start: {BILLING}"] and refusal
+    assert result == {
+        "ok": False,
+        "error": f"CI did not start: {BILLING}",
+        "reason": "ci_not_started",
+        "story_key": "S1",
+    }
+    assert merged == []
 
 
 class Watch:

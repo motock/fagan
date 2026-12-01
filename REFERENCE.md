@@ -357,8 +357,9 @@ caller bound to another namespace sees its ingested manifests and no drafts.
 
 The same `human resolution` is recorded automatically, beside the story's
 latest overlord ruling, whenever a person acts on a story whose ruling is
-still unanswered (`pipeline.triage_outcomes.record_resolution_if_ruled`): on a
-successful `approve_merge`, and on a `mark_story_done` that closes a PR merged
+still unanswered (`pipeline.triage_outcomes.record_resolution_if_ruled`): when
+the scheduler lands a story that `approve_merge` approved, and on a
+`mark_story_done` that closes a PR merged
 outside the pipeline, with `human_action` `merge_held` and the new status
 `done`; and on a `set_story_status` that moves a story off `parked` or
 `pr_open`, with `human_action` `park` when the new status is `failed`,
@@ -377,7 +378,7 @@ when no ruling is on record:
 | `patch_story` with a changed `agent_instructions` | `rebrief` (with `brief_changed: true`) | the story is `parked` and the text differs from the stored brief |
 | `dispatch_story` that launches | `retry` | the story was `parked`, the launch returned `ok` and was not `skipped` (`new_status` is the status after the launch) |
 | `interrupt_story` that stops a running agent | `other` | the story was `parked` (`new_status` `interrupted`) |
-| `approve_merge` that merges the story | `merge_held` | the merge succeeded; any `parked` or `pr_open` origin counts, including a park that did not come from the merge gate (`new_status` `done`). A refused merge records nothing |
+| the scheduler lands a story that `approve_merge` approved | `merge_held` | the merge succeeded; any `parked` or `pr_open` origin counts, including a park that did not come from the merge gate (`new_status` `done`). A refused approval records nothing, and `approve_merge` itself records no resolution |
 | `record_decision` with `plan_name` and `story_key` | the decision class mapped to an action, otherwise `other` (see below) | the story has a ruling and the record was written |
 
 `unpark` and `unblock_story` record through the unblock itself, as described
@@ -391,9 +392,27 @@ has no reason field, so a rebrief resolution has no `rationale`. An `unblock_sto
 `note` is not carried as `rationale`: the existing contract keeps the note's text
 out of the decisions stream (`tests/unit/test_triage_outcomes_brief_changed.py`).
 
-**`POST /api/plans/{plan_name}/stories/{story_key}/approve_merge` answers.** A
-merge the pipeline refuses answers `409` with a fixed body, never the raw
-service error (which can carry paths, branch names or command output):
+**`POST /api/plans/{plan_name}/stories/{story_key}/approve_merge` answers.**
+The call records the person's approval and returns; it does not wait for the
+merge. The approval is stamped on the head the review graded, the park fields
+are cleared, and the scheduler is woken. The answer is:
+
+- `202` with `{"ok": true, "status": "merging", "story_key": ..., "approved_sha": ...}`
+  when the approval is recorded. A paused plan also carries `"paused": true`:
+  the approval is kept, and nothing lands until the plan is resumed.
+- `200` with `{"ok": true, "status": "done", "story_key": ...}` when the story is already done.
+- `409` for a refusal, as below. A refusal stamps nothing.
+
+The outcome comes later, from the scheduler. Read the story's status, call
+`get_story_events`, or watch for the `merge_approval_voided` event. The
+MCP tool takes `wait=true`, which polls until the story lands, the approval is
+voided, or the CI budget runs out. The dashboard route does not wait.
+A human approval lands in every autonomy mode, dry-run included: dry-run
+restricts unattended merges only. A story nobody approved still parks with
+reason `dry-run`.
+
+A merge refused at the approval step answers `409` with a fixed body, never the
+raw service error (which can carry paths, branch names or command output):
 
 ```json
 {"detail": {"reason": "ci_failing", "message": "CI is failing on the pull request."}}
@@ -409,6 +428,12 @@ service error (which can carry paths, branch names or command output):
 | `acceptance_failed` | `The acceptance checks failed after the rebase.` | The acceptance re-verification failed. |
 | `busy` | `The plan is busy; try again in a moment.` | The plan lock was held past `PIPELINE_COMMAND_LOCK_WAIT_SECONDS`. Retriable. |
 | `not_mergeable` | `The story cannot be merged in its current state.` | Any other refusal, including a story not in `parked` or `pr_open`. |
+
+The `rebase_failed`, `ci_*` and `acceptance_failed` codes are kept so existing
+clients keep parsing them, but this route no longer produces them: the gates run
+in the scheduler after the approval is recorded. A gate failure reaches the
+person as the `merge_approval_voided` event and, under `wait=true`, as that
+reason code.
 
 The raw error is logged server-side at `WARNING` with the plan, story, reason
 and correlation id. A missing story answers `404` with the service's
@@ -555,9 +580,10 @@ string, a non-string value, an unavailable branch head or any mismatch is
 refused.
 
 `approve_merge` and the scheduler's merge adjudication both probe the remote
-branch tip (`git rev-parse` after fetch, before the merge-time rebase) and call
-`check` before rebasing or pushing, so a commit pushed after the review - agent
-rework or a human push - can no longer merge on the earlier approval. Both also
+branch tip (`git rev-parse` after fetch) and call `check`: `approve_merge`
+before it stamps the approval, and the scheduler before it rebases or pushes, so
+a commit pushed after the review - agent rework or a human push - can no longer
+merge on the earlier approval. Both also
 require the story worktree's local HEAD to equal the reviewed sha and the
 worktree to have no uncommitted tracked changes (`agent.log` ignored), so a
 local-only commit (such as a wall-clock-timeout WIP commit) or an uncommitted
@@ -1283,7 +1309,8 @@ Each record has the following keys:
   of: `ci_failed` (CI failed, or was cancelled after its one rerun),
   `ci_timeout` (the CI wait ran out), `ci_unreadable`, `ci_not_started`,
   `rebase_conflict`, `rebase_failed`, `push_rejected`, `reverify_failed`,
-  `gate_failed` (any other gate text), `head_changed` (the branch head is not
+  `build_reverify_failed` (the build re-verify failed), `gate_failed` (any other
+  gate text), `head_changed` (the branch head is not
   one the pipeline pushed), `review_changed` (a review left the story not
   APPROVE), and `merge_refused` (the merge call itself failed). The same void
   is written to the audit log as `story.merge_approval_voided`. Pending CI never

@@ -36,7 +36,6 @@ from .ci import (
     gate_record,  # noqa: F401
     settings_for_plan,
 )
-from .concurrency import _plan_lock, command_lock_wait_seconds
 from .merge_adjudication_evidence import (
     ci_defers_ruling,
     ci_evidence_note,
@@ -678,13 +677,15 @@ def _merge_decision(
     plan's decisions log.
 
     Honors PIPELINE_AUTO_MERGE, PIPELINE_AUTONOMY and PIPELINE_RISK_THRESHOLD.
-    The checks run in this order: "not approved", dry-run, a valid human merge
+    The checks run in this order: "not approved", a valid human merge
     approval (``merge_approval``: it lands the story with no ruling and
-    overrides the holds below), then PIPELINE_AUTO_MERGE, then risk/threshold
-    handling. Because the PIPELINE_AUTO_MERGE gate sits after
-    "not approved"/dry-run but before any risk handling, an unapproved story
-    still parks with reason "not approved"
-    when the flag is off, while every other unattended merge parks with reason
+    overrides the holds below), then dry-run, then PIPELINE_AUTO_MERGE, then
+    risk/threshold handling. The approval is checked before dry-run: dry-run
+    restricts unattended merges, not a named human's approval. An unapproved
+    story still parks with reason "dry-run" in dry-run. The PIPELINE_AUTO_MERGE
+    gate sits after dry-run but before any risk handling, so an unapproved
+    story still parks with reason "not approved" when the flag is off, while
+    every other unattended merge parks with reason
     "auto-merge disabled (PIPELINE_AUTO_MERGE=0)" - including a high-risk
     story in full autonomy, which therefore never reaches the overlord
     adjudication. With the flag on, dry-run and gated always park a high-risk
@@ -714,12 +715,12 @@ def _merge_decision(
 
     if story.get("review_verdict") != "APPROVE":
         return {"action": "park", "reason": "not approved"}
-    if autonomy == "dry-run":
-        return {"action": "park", "reason": "dry-run"}
-    # A named human asked for this merge: the approval overrides the holds
-    # below, exactly as approve_merge does. It never reaches an overlord ruling.
+    # A named human asked for this merge: the approval overrides dry-run and the
+    # holds below, exactly as approve_merge does. It never reaches an overlord ruling.
     if merge_approval.current(plan_name, story) is not None:
         return {"action": "merge", "reason": "approved by a named human"}
+    if autonomy == "dry-run":
+        return {"action": "park", "reason": "dry-run"}
     if not auto_merge:
         reason = (
             "auto-merge disabled (PIPELINE_AUTO_MERGE=0)"
@@ -792,31 +793,35 @@ def _merge_decision(
     }
 
 
-def _approve_merge_impl(plan_name: str, story_key: str) -> dict[str, Any]:
+def _approve_merge_impl(plan_name: str, story_key: str, wait: bool = False) -> dict[str, Any]:
+    """Record a human's merge approval; the scheduler lands the story.
+
+    Returns once the approval is stamped (``status: merging``). With ``wait``
+    it then polls until the story is done, the approval is voided, or the CI
+    budget runs out. See ``pipeline.merge_approve``.
+    """
     from .merge_approve import (
-        finish_merge,
-        load_context,
-        plan_busy_refusal,
         preflight_refusal,
-        record_merged,
-        run_merge_gate,
+        request_landing,
+        wait_budget_s,
+        wait_for_landing,
     )
 
     refusal = preflight_refusal(plan_name, story_key)
     if refusal is not None:
         return refusal
 
-    with _plan_lock(plan_name, wait_seconds=command_lock_wait_seconds()) as acquired:
-        if not acquired:
-            return plan_busy_refusal()
-        ctx, refusal = load_context(plan_name, story_key)
-        if ctx is None:
-            return cast(dict[str, Any], refusal)
-        outcome, refusal = run_merge_gate(ctx)
-        if outcome is None:
-            return cast(dict[str, Any], refusal)
-        record_merged(ctx, outcome)
-    return finish_merge(ctx, outcome)
+    answer, approved_at = request_landing(plan_name, story_key)
+    # A paused plan lands nothing until it resumes, so waiting would only time out.
+    if not wait or answer.get("status") != "merging" or answer.get("paused"):
+        return answer
+    return wait_for_landing(
+        plan_name,
+        story_key,
+        cast(str, answer["approved_sha"]),
+        approved_at,
+        wait_budget_s(plan_name),
+    )
 
 
 def _maybe_record_retro(plan_name: str, manifest: dict) -> None:

@@ -28,6 +28,7 @@ from pipeline.access_hooks import (
 )
 from pipeline.actor import bind_namespace
 from tests.unit._line_limit_policy import assert_within_line_limit
+from tests.unit._pipeline_mcp_server_test_helpers import run_scheduler_merge_pass
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLAN = "plan-x"
@@ -554,8 +555,12 @@ class TestManualMergeRefusal:
 
         recorded = _capture_audit(monkeypatch)
         _write_parked_story(plan_dir, PLAN)
+        monkeypatch.setattr(
+            "pipeline.ci._ci_status_once", lambda *a, **k: {"state": "pass", "error": ""}
+        )
 
         result = merge._approve_merge_impl(PLAN, STORY)
+        run_scheduler_merge_pass(PLAN)
 
         assert result["ok"] is True
         assert manual_merge_spies["merge_pr"] == [STORY]

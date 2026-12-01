@@ -22,6 +22,7 @@ from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _write_manifest,
     agents_dir,
     plan_dir,
+    run_scheduler_merge_pass,
 )
 
 
@@ -577,6 +578,7 @@ def test_approve_merge_rereads_manifest_inside_lock(plan_dir, monkeypatch):
     })
 
     result = p.approve_merge("amfresh", "P1")
+    run_scheduler_merge_pass("amfresh")
 
     assert result["ok"] is True
     assert seen_worktrees == ["/fresh/wt"]
@@ -604,7 +606,7 @@ def test_approve_merge_revalidates_status_inside_lock(plan_dir, monkeypatch):
 
     result = p.approve_merge("amstale", "P1")
 
-    assert result["ok"] is False
+    assert result == {"ok": True, "status": "done", "story_key": "P1"}
     assert merged == []
 
 
@@ -662,6 +664,7 @@ def test_approve_merge_clears_parked_reason_on_done(plan_dir, monkeypatch):
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.approve_merge("amclear", "P1")
+    run_scheduler_merge_pass("amclear")
 
     assert result["ok"] is True
     story = _read_manifest(plan_dir, "amclear")["stories"]["P1"]

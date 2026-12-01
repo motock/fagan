@@ -28,6 +28,7 @@ from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _read_manifest,
     _write_manifest,
     plan_dir,
+    run_scheduler_merge_pass,
     usage_state_path,
 )
 
@@ -167,9 +168,10 @@ def test_approve_merge_merges_a_parked_approved_story(plan_dir, monkeypatch):
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: plane_calls.append(key))
 
     result = p.approve_merge("am", "P1")
+    run_scheduler_merge_pass("am")
 
     assert result["ok"] is True
-    assert result["status"] == "done"
+    assert result["status"] == "merging"
     assert merged == ["P1"]
     assert plane_calls == ["P1"]
     assert _read_manifest(plan_dir, "am")["stories"]["P1"]["status"] == "done"
@@ -186,6 +188,7 @@ def test_approve_merge_merges_a_pr_open_approved_story(plan_dir, monkeypatch):
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.approve_merge("am2", "P1")
+    run_scheduler_merge_pass("am2")
 
     assert result["ok"] is True
     assert _read_manifest(plan_dir, "am2")["stories"]["P1"]["status"] == "done"
@@ -206,7 +209,21 @@ def test_approve_merge_rejects_story_without_approve_verdict(plan_dir, monkeypat
     assert _read_manifest(plan_dir, "am3")["stories"]["P1"]["status"] == "parked"
 
 
-@pytest.mark.parametrize("status", ["todo", "in_progress", "done", "failed", "interrupted"])
+def test_approve_merge_answers_done_for_a_done_story(plan_dir, monkeypatch):
+    _write_manifest(plan_dir, "am4done", {
+        "P1": {"summary": "already merged", "status": "done",
+               "review_verdict": "APPROVE", "review_verdict_sha": "stub-head", "risk": "low", "worktree": "/x"},
+    })
+    merge_calls = []
+    monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merge_calls.append(key))
+
+    result = p.approve_merge("am4done", "P1")
+
+    assert result == {"ok": True, "status": "done", "story_key": "P1"}
+    assert merge_calls == []
+
+
+@pytest.mark.parametrize("status", ["todo", "in_progress", "failed", "interrupted"])
 def test_approve_merge_rejects_story_in_non_mergeable_status(plan_dir, monkeypatch, status):
     _write_manifest(plan_dir, "am4", {
         "P1": {"summary": "not ready", "status": status,
@@ -249,6 +266,7 @@ def test_approve_merge_uses_plan_repo_root(plan_dir, monkeypatch, tmp_path):
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     p.approve_merge("am6", "P1")
+    run_scheduler_merge_pass("am6")
 
     assert seen_repo_roots == [real_repo]
     assert p.REPO_ROOT == p.Path("/wrong/default/repo")

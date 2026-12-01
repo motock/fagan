@@ -38,6 +38,7 @@ from pipeline import persistence as ppers
 from pipeline import pr as _pr_owner
 from pipeline import review_merge_binding
 from pipeline import triage_outcomes as to
+from tests.unit._pipeline_mcp_server_test_helpers import run_scheduler_merge_pass
 
 PLAN = "triagehooks"
 STORY = "s1"
@@ -541,7 +542,7 @@ def merge_boundary(monkeypatch):
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, branch: {"ok": True})
     monkeypatch.setattr(p, "_default_branch", lambda: "master")
     monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: None)
-    monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda *a, **k: {"state": "success", "error": ""})
+    monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda *a, **k: {"state": "success", "error": ""})
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_acceptance", lambda story, wt, key, settings=None: {"state": "pass"}
@@ -561,8 +562,9 @@ def test_a_successful_approve_merge_records_a_merge_held(plan_dir, merge_boundar
     _write_manifest({STORY: _mergeable_story()})
 
     result = p.approve_merge(PLAN, STORY)
+    run_scheduler_merge_pass(PLAN)
 
-    assert result.get("ok") is True, f"the merge must succeed: {result!r}"
+    assert result.get("ok") is True, f"the approval must be recorded: {result!r}"
     assert _read_story()["status"] == "done"
     written = _resolutions()
     assert len(written) == 1, f"expected one resolution, got {written!r}"

@@ -22,6 +22,7 @@ from pipeline import pr as _pr_owner
 from pipeline.actor import bind_namespace, current_namespace
 from pipeline.store_memory import InMemoryRecordStore
 from pipeline.store_records import DEFAULT_NAMESPACE
+from tests.unit._pipeline_mcp_server_test_helpers import run_scheduler_merge_pass
 
 TEAM = "acme/web"
 TEAM_TOKEN = "team-token-for-tests"
@@ -147,6 +148,13 @@ def _always_acquired_lock(plan_name: str, wait_seconds: float = 0.0):
     yield True
 
 
+class _ReadyForge:
+    """The host has finished computing mergeability: the forge's readiness answer."""
+
+    def merge_readiness(self, worktree, branch, *, ci_gate_on=True):
+        return "ready"
+
+
 def _merge_pushes_for(monkeypatch, tmp_path, namespace):
     """Run the manual merge path in ``namespace``; return the push kwargs seen.
 
@@ -176,17 +184,23 @@ def _merge_pushes_for(monkeypatch, tmp_path, namespace):
 
     monkeypatch.setattr(merge.subprocess, "run", _spy)
     monkeypatch.setattr(authorization, "authorize", lambda *args, **kwargs: None)
-    monkeypatch.setattr(merge, "record_audit", lambda *args, **kwargs: None)
+    monkeypatch.setattr("pipeline.audit.record_audit", lambda *args, **kwargs: None)
     monkeypatch.setattr(concurrency, "_plan_lock", _always_acquired_lock)
     monkeypatch.setattr(server, "_store", _RecordsFacade(records))
     monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
+    # The scheduler's merge pass lands an approved story only outside dry-run.
+    monkeypatch.setattr(_owner_config, "PIPELINE_AUTONOMY", "full")
+    # The reference store refuses settings reads outside the default namespace;
+    # nothing is stored here, so every settings layer reads as absent.
+    monkeypatch.setattr(InMemoryRecordStore, "get_settings", lambda *a, **k: None)
     monkeypatch.setattr(server, "REPO_ROOT", tmp_path / "decoy")
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
     monkeypatch.setattr(server, "_default_branch", lambda: "master")
     monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
-    monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda branch, *, sha, settings=None: {
+    monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda branch, *, sha, settings=None: {
         "state": "success", "error": "",
     })
+    monkeypatch.setattr("pipeline.advance_merge._merge_readiness_forge", lambda: _ReadyForge())
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
     monkeypatch.setattr(_pipeline_ci, "_reverify_acceptance",
                         lambda story, wt, key, settings=None: {"state": "pass"})
@@ -197,6 +211,7 @@ def _merge_pushes_for(monkeypatch, tmp_path, namespace):
 
     with bind_namespace(namespace):
         result = merge._approve_merge_impl("go", "S1")
+        run_scheduler_merge_pass("go")
     assert result.get("ok") is True, f"manual merge failed: {result!r}"
     assert pushes, "the manual merge path must push the rebased branch"
     return pushes

@@ -86,17 +86,28 @@ def test_the_human_resolution_omits_an_unknown_head(plan_dir):
 
 
 def test_finish_merge_passes_the_pre_rebase_head_to_the_resolution(monkeypatch):
-    from pipeline import merge_approve
+    """The landing answers the human resolution with the head that was reviewed.
+
+    The rebase and push moved the approval's head to the pushed commit; the
+    reviewed (pre-rebase) head is kept as ``review_sha`` and is the head the
+    ruling was made on, so the resolution carries that one.
+    """
+    from pipeline import audit, merge_approval, ticketing, triage_outcomes
 
     seen = {}
-    monkeypatch.setattr(
-        merge_approve._home, "record_resolution_if_ruled", lambda *a, **k: seen.update(k)
-    )
-    monkeypatch.setattr(merge_approve._home, "actor_id", lambda: "me")
-    from pipeline import ticketing
-
+    monkeypatch.setattr(triage_outcomes, "record_resolution_if_ruled", lambda *a, **k: seen.update(k))
+    monkeypatch.setattr(audit, "record_audit", lambda *a, **k: None)
     monkeypatch.setattr(ticketing, "_mark_plane_done", lambda *a, **k: None)
-    ctx = merge_approve.MergeContext(PLAN, "S-1", {}, {})
-    merge_approve.finish_merge(ctx, merge_approve.GateOutcome(None, None, "abc123"))
+    story = {
+        "review_verdict": "APPROVE",
+        "review_verdict_sha": "pushed-sha",
+        "merge_approval": {
+            "by": "me",
+            "at": "2026-12-01T09:00:00+00:00",
+            "head_sha": "pushed-sha",
+            "review_sha": "abc123",
+        },
+    }
+    merge_approval.record_landing(PLAN, "S-1", story)
 
     assert seen["head_sha"] == "abc123"

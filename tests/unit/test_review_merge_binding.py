@@ -26,6 +26,7 @@ from pipeline import config as _owner_config
 from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline.review_merge_binding import check
+from tests.unit._pipeline_mcp_server_test_helpers import run_scheduler_merge_pass
 
 PLAN = "go"
 KEY = "P1"
@@ -217,7 +218,7 @@ def _install_approve_merge_seams(monkeypatch, head):
         "run",
         lambda cmd, *a, **k: _fail_subprocess(cmd, k.get("cwd")),
     )
-    monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda *a, **k: {"state": "pass", "error": ""})
+    monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda *a, **k: {"state": "pass", "error": ""})
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_acceptance", lambda *a, **k: {"state": "pass", "error": ""}
     )
@@ -272,6 +273,7 @@ def test_approve_merge_allows_an_approval_that_covers_the_head(plan_dir, monkeyp
     seams = _install_approve_merge_seams(monkeypatch, REVIEWED)
 
     result = merge._approve_merge_impl(PLAN, KEY)
+    run_scheduler_merge_pass(PLAN)
 
     assert seams["rebase"].count == 1
     assert seams["merge_pr"].count == 1, result
@@ -432,6 +434,7 @@ def test_approve_merge_rebinds_after_its_own_rebase_and_push(plan_dir, monkeypat
     monkeypatch.setattr(merge.subprocess, "run", _fake_run)
 
     result = merge._approve_merge_impl(PLAN, KEY)
+    run_scheduler_merge_pass(PLAN)
 
     assert result["ok"] is True
     story = _read_story(plan_dir)

@@ -32,6 +32,7 @@ _TEXT_FIELDS = ("by", "head_sha", "review_sha")
 #: Set on the story when a gate failure voids the approval; the record is kept
 #: so the operator can see why an approved story is held again.
 VOID_FIELD = "merge_approval_voided"
+VOID_DETAIL_FIELD = "merge_approval_void_detail"
 VOID_EVENT = "merge_approval_voided"
 VOID_AUDIT_ACTION = "story.merge_approval_voided"
 VOID_REASONS = frozenset(
@@ -44,6 +45,7 @@ VOID_REASONS = frozenset(
         "rebase_failed",
         "push_rejected",
         "reverify_failed",
+        "build_reverify_failed",
         "gate_failed",
         "head_changed",
         "review_changed",
@@ -172,13 +174,15 @@ def record_landing(plan_name: str, key: str, story: dict[str, Any]) -> None:
         target={"plan": plan_name, "story": key},
         detail={"approved_by": approval["by"], "head_sha": approval["head_sha"]},
     )
+    # The ruling was made on the reviewed head; the rebase moved head_sha to the
+    # pushed commit, so the resolution names review_sha.
     record_resolution_if_ruled(
         plan_name,
         key,
         human_action="merge_held",
         new_status="done",
         principal=approval["by"],
-        head_sha=approval["head_sha"],
+        head_sha=approval["review_sha"],
     )
 
 
@@ -188,6 +192,8 @@ def reason_for_gate_failure(gate_error: str, *, from_reverify: bool) -> str:
     ``from_reverify`` says the failure came from the re-verify, whose text is
     the job's own and names no stage; the CI and rebase stages name theirs.
     """
+    if gate_error.startswith("build reverify fail"):
+        return "build_reverify_failed"
     if from_reverify:
         return "reverify_failed"
     if gate_error.startswith("rebase:"):
@@ -205,7 +211,15 @@ def reason_for_gate_failure(gate_error: str, *, from_reverify: bool) -> str:
     return "gate_failed"
 
 
-def void(plan_name: str, key: str, story: dict[str, Any], reason: str) -> bool:
+def gate_detail(gate_error: str) -> str:
+    """The gate's own detail after its stage prefix (``ci fail: red`` -> ``red``)."""
+    _prefix, sep, detail = gate_error.partition(": ")
+    return detail if sep else gate_error
+
+
+def void(
+    plan_name: str, key: str, story: dict[str, Any], reason: str, detail: str = ""
+) -> bool:
     """Void the approval on ``story`` because a gate failed; True when voided.
 
     Clears ``merge_approval``, keeps a ``merge_approval_voided`` record and
@@ -228,6 +242,9 @@ def void(plan_name: str, key: str, story: dict[str, Any], reason: str) -> bool:
         "approved_sha": approval["head_sha"],
     }
     story[VOID_FIELD] = record
+    # The gate's own text is kept beside the record, never in it: the record is
+    # audited and published, and CI output must not reach either.
+    story[VOID_DETAIL_FIELD] = detail
     _audit_void(plan_name, key, record)
     _publish_void(plan_name, key, story, record)
     return True

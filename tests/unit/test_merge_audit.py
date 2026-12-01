@@ -66,10 +66,10 @@ def plans(tmp_path, monkeypatch):
 
 
 def test_approve_merge_records_audit_after_status_done():
-    from pipeline import merge_approve
+    from pipeline import advance_merge_land
 
-    src = inspect.getsource(merge_approve.record_merged)
-    assert src.index("record_audit(") > src.index('story["status"] = "done"')
+    src = inspect.getsource(advance_merge_land._record_merged)
+    assert src.index("merge_approval.record_landing(") > src.index('story["status"] = "done"')
 
 
 def test_set_plan_paused_records_paused(plans):

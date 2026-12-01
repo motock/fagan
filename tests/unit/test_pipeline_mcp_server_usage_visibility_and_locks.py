@@ -22,7 +22,9 @@ from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _plane_configured,
     _read_manifest,
     _write_manifest,
+    fake_clock,
     plan_dir,
+    run_scheduler_merge_pass,
     usage_state_path,
 )
 
@@ -157,7 +159,7 @@ def test_advance_pipeline_build_reverify_pass_merges(plan_dir, monkeypatch):
     assert result["merged"] == ["P1"]
 
 
-def test_approve_merge_build_reverify_fail_returns_error(plan_dir, monkeypatch):
+def test_approve_merge_build_reverify_fail_returns_error(plan_dir, monkeypatch, fake_clock):
     # The manual override must also refuse to land a branch whose build,
     # re-run independently right before merge, fails.
     _write_manifest(plan_dir, "ambuild", {
@@ -173,7 +175,8 @@ def test_approve_merge_build_reverify_fail_returns_error(plan_dir, monkeypatch):
     merged_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged_calls.append(key))
 
-    result = p.approve_merge("ambuild", "P1")
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("ambuild")
+    result = p.approve_merge("ambuild", "P1", wait=True)
 
     assert result["ok"] is False
     assert "build reverify fail" in result["error"]
@@ -262,7 +265,7 @@ def test_advance_pipeline_acceptance_reverify_pass_merges(plan_dir, monkeypatch)
     assert result["merged"] == ["P1"]
 
 
-def test_approve_merge_acceptance_reverify_fail_returns_error(plan_dir, monkeypatch):
+def test_approve_merge_acceptance_reverify_fail_returns_error(plan_dir, monkeypatch, fake_clock):
     # The manual override must also refuse to land a branch whose acceptance
     # oracle fails on reverification, even with a prior reviewer APPROVE.
     _write_manifest(plan_dir, "amacc", {
@@ -277,14 +280,15 @@ def test_approve_merge_acceptance_reverify_fail_returns_error(plan_dir, monkeypa
     merged_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged_calls.append(key))
 
-    result = p.approve_merge("amacc", "P1")
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("amacc")
+    result = p.approve_merge("amacc", "P1", wait=True)
 
     assert result["ok"] is False
     assert "acceptance reverify fail" in result["error"]
     assert merged_calls == []
 
 
-def test_approve_merge_rebase_conflict_returns_error(plan_dir, monkeypatch):
+def test_approve_merge_rebase_conflict_returns_error(plan_dir, monkeypatch, fake_clock):
     # The manual override must also refuse to land a conflicting branch; it
     # surfaces the rebase failure rather than calling _merge_pr.
     _write_manifest(plan_dir, "amrb", {
@@ -295,33 +299,35 @@ def test_approve_merge_rebase_conflict_returns_error(plan_dir, monkeypatch):
     merged_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged_calls.append(key))
 
-    result = p.approve_merge("amrb", "P1")
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("amrb")
+    result = p.approve_merge("amrb", "P1", wait=True)
 
     assert result["ok"] is False
     assert "rebase failed" in result["error"]
     assert merged_calls == []
 
 
-def test_approve_merge_ci_fail_returns_error(plan_dir, monkeypatch):
+def test_approve_merge_ci_fail_returns_error(plan_dir, monkeypatch, fake_clock):
     # The manual override must also refuse to land a CI-red PR.
     _write_manifest(plan_dir, "amci", {
         "P1": {"summary": "approved", "status": "parked", "review_verdict": "APPROVE", "review_verdict_sha": "stub-head",
                "risk": "medium", "worktree": "/x"},
     })
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
-    monkeypatch.setattr(_pipeline_ci, "_ci_status",
+    monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "fail", "error": "ruff"})
     merged_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged_calls.append(key))
 
-    result = p.approve_merge("amci", "P1")
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("amci")
+    result = p.approve_merge("amci", "P1", wait=True)
 
     assert result["ok"] is False
     assert "CI failing" in result["error"]
     assert merged_calls == []
 
 
-def test_approve_merge_on_ci_failed_after_approval_story_still_fails_closed(plan_dir, monkeypatch):
+def test_approve_merge_on_ci_failed_after_approval_story_still_fails_closed(plan_dir, monkeypatch, fake_clock):
     # A story flipped to the CI-failed park keeps APPROVE; the manual override
     # must still refuse to land it while CI is red.
     _write_manifest(plan_dir, "amcira", {
@@ -332,19 +338,20 @@ def test_approve_merge_on_ci_failed_after_approval_story_still_fails_closed(plan
                "merge_park_evidence": {"pr_checks": {"state": "fail"}}},
     })
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
-    monkeypatch.setattr(_pipeline_ci, "_ci_status",
+    monkeypatch.setattr(_pipeline_ci, "_ci_status_once",
                         lambda br, **_: {"state": "fail", "error": "ruff"})
     merged_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: merged_calls.append(key))
 
-    result = p.approve_merge("amcira", "P1")
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("amcira")
+    result = p.approve_merge("amcira", "P1", wait=True)
 
     assert result["ok"] is False
     assert "CI failing" in result["error"]
     assert merged_calls == []
 
 
-def test_approve_merge_returns_error_on_merge_failure(plan_dir, monkeypatch):
+def test_approve_merge_returns_error_on_merge_failure(plan_dir, monkeypatch, fake_clock):
     # The manual override surfaces a merge failure as a structured error to the
     # human invoking it rather than raising an unhandled exception.
     _write_manifest(plan_dir, "ammergefail", {
@@ -354,11 +361,14 @@ def test_approve_merge_returns_error_on_merge_failure(plan_dir, monkeypatch):
     monkeypatch.setattr(_pr_owner, "_merge_pr",
                         lambda wt, key: (_ for _ in ()).throw(RuntimeError("gh down")))
 
-    result = p.approve_merge("ammergefail", "P1")
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("ammergefail")
+    result = p.approve_merge("ammergefail", "P1", wait=True)
 
     assert result["ok"] is False
     assert "gh down" in result["error"]
-    assert _read_manifest(plan_dir, "ammergefail")["stories"]["P1"]["status"] == "parked"
+    story = _read_manifest(plan_dir, "ammergefail")["stories"]["P1"]
+    assert story["status"] == "pr_open"
+    assert "merge_approval" not in story
 
 
 def test_advance_pipeline_redispatches_changes_requested(plan_dir, monkeypatch):

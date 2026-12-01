@@ -21,6 +21,7 @@ from pipeline import unpark as unpark_mod
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _write_manifest,
     plan_dir,
+    run_scheduler_merge_pass,
 )
 
 PLAN = "hr-paths"
@@ -267,7 +268,7 @@ def test_dispatch_of_an_unknown_plan_keeps_its_refusal(plan_dir, monkeypatch) ->
 
 def _approve_mocks(monkeypatch) -> None:
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br, **k: {"ok": True, "conflict": False, "error": ""})
-    monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda br, **_: {"state": "pass", "error": ""})
+    monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda br, **_: {"state": "pass", "error": ""})
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
@@ -282,6 +283,7 @@ def test_approve_merge_of_parked_story_records_one_merge_held(plan_dir, monkeypa
     _approve_mocks(monkeypatch)
 
     result = p.approve_merge(PLAN, KEY)
+    run_scheduler_merge_pass(PLAN)
 
     assert result["ok"] is True
     resolutions = _resolutions()

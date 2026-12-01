@@ -62,6 +62,7 @@ from pipeline import config as _owner_config
 from pipeline import persistence as ppers
 from pipeline import pr as _pr_owner
 from pipeline.server import _advance_pipeline_locked
+from tests.unit._pipeline_mcp_server_test_helpers import run_scheduler_merge_pass
 
 PLAN = "correlplan"
 KEY = "S1"
@@ -181,7 +182,7 @@ def _patch_merge_boundaries(monkeypatch):
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(
-        _pipeline_ci, "_ci_status", lambda *a, **k: {"state": "success", "error": ""}
+        _pipeline_ci, "_ci_status_once", lambda *a, **k: {"state": "success", "error": ""}
     )
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_acceptance", lambda *a, **k: {"state": "pass"}
@@ -374,9 +375,11 @@ def test_merge_path_event_carries_correlation_id(plan_dir, monkeypatch):
     _patch_merge_boundaries(monkeypatch)
 
     result = p.approve_merge(PLAN, KEY)
+    run_scheduler_merge_pass(PLAN)
 
     assert result["ok"] is True, result
-    assert result["status"] == "done"
+    assert result["status"] == "merging"
+    assert _read_story(plan_dir)["status"] == "done"
     merge_events = [
         r
         for r in _story_records(plan_dir)

@@ -34,12 +34,19 @@ must actually take effect for the push to land in the right place.
 import json
 import subprocess
 
+import pytest
+
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
 from pipeline import config as _owner_config
-from pipeline import merge
+from pipeline import merge, review_merge_binding
 from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
+from tests.unit._pipeline_mcp_server_test_helpers import run_scheduler_merge_pass
+
+# The unit conftest stubs the binding probe per test; keep the real one for the
+# probe-cwd regression below.
+_REAL_BRANCH_HEAD_SHA = review_merge_binding.branch_head_sha
 
 
 def _git(*args, cwd, check=True):
@@ -115,16 +122,22 @@ def _story(**overrides):
     return base
 
 
+@pytest.fixture
+def decoy_repo_root(tmp_path, monkeypatch):
+    """Stand-in for the pipeline server's OWN repo: a directory that is NOT the
+    plan's repo, matching the live incident where REPO_ROOT defaulted to the
+    pipeline's own checkout. The default global REPO_ROOT is the decoy."""
+    decoy = tmp_path / "pipeline-servers-own-repo"
+    decoy.mkdir()
+    monkeypatch.setattr(p, "REPO_ROOT", decoy)
+    return decoy
+
+
 class TestApproveMergePushesToScopedRepoNotDefaultRepoRoot:
     def test_manual_path_pushes_from_plan_repo_not_pipelines_own_repo_root(
-        self, plan_dir, tmp_path, monkeypatch,
+        self, plan_dir, tmp_path, monkeypatch, decoy_repo_root,
     ):
         repo = _init_plan_repo(tmp_path)
-        # Stand-in for the pipeline server's OWN repo: a directory that is
-        # NOT the plan's repo at all, matching the live incident where
-        # REPO_ROOT defaulted to the pipeline's own checkout.
-        decoy_repo_root = tmp_path / "pipeline-servers-own-repo"
-        decoy_repo_root.mkdir()
 
         recorded = _spy_on_git_cwd(monkeypatch)
         ci_calls = []
@@ -134,16 +147,12 @@ class TestApproveMergePushesToScopedRepoNotDefaultRepoRoot:
             return {"state": "success", "error": ""}
 
         monkeypatch.setattr(_owner_config, "PIPELINE_RISK_THRESHOLD", "low")
-        # The DEFAULT global REPO_ROOT is the decoy - exactly like the
-        # pipeline server's own REPO_ROOT env var pointing at its own repo
-        # while this plan's manifest names a different repo_root.
-        monkeypatch.setattr(p, "REPO_ROOT", decoy_repo_root)
         monkeypatch.setattr("pipeline.rebase._rebase_onto_master", _fake_rebase_onto_master)
         monkeypatch.setattr(p, "_default_branch", lambda: "master")
         monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
         # _scoped_repo_root runs FOR REAL here (not stubbed to a no-op) so
         # the reassignment timing bug is actually exercised.
-        monkeypatch.setattr(_pipeline_ci, "_ci_status", ci_status)
+        monkeypatch.setattr(_pipeline_ci, "_ci_status_once", ci_status)
         monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
         monkeypatch.setattr(
             _pipeline_ci, "_reverify_acceptance",
@@ -163,6 +172,7 @@ class TestApproveMergePushesToScopedRepoNotDefaultRepoRoot:
         )
 
         result = merge._approve_merge_impl("go", "S1")
+        run_scheduler_merge_pass("go")
 
         assert result.get("ok") is True, (
             f"manual merge failed: {result!r} - push_calls seen so far: "
@@ -187,3 +197,29 @@ class TestApproveMergePushesToScopedRepoNotDefaultRepoRoot:
         )
 
         assert ci_calls, "the manual merge path must CI-check the pushed branch"
+
+
+def test_approve_time_binding_probe_fetches_the_plan_repo_not_the_pipeline_repo(
+    plan_dir, tmp_path, monkeypatch, decoy_repo_root,
+):
+    """The approval's review-binding probe reads the plan's repo, not REPO_ROOT.
+
+    approve_merge runs the binding probe at request time, before any scheduler
+    tick. A probe that fetched from the pipeline's own checkout would refuse
+    every approval of a plan in another repository.
+    """
+    repo = _init_plan_repo(tmp_path)
+    recorded = _spy_on_git_cwd(monkeypatch)
+    monkeypatch.setattr(review_merge_binding, "branch_head_sha", _REAL_BRANCH_HEAD_SHA)
+    _write_manifest(
+        plan_dir, "go", {"S1": _story(worktree=str(repo))}, repo_root=repo,
+    )
+
+    merge._approve_merge_impl("go", "S1")
+
+    fetch_cwds = [cwd for cmd, cwd in recorded if cmd[:2] == ["git", "fetch"]]
+    assert fetch_cwds, "the binding probe must fetch origin before it stamps an approval"
+    assert all(str(cwd) == str(repo) for cwd in fetch_cwds), (
+        f"the approve-time probe fetched from {fetch_cwds!r}; it must fetch from "
+        f"the plan's scoped repo {repo!r}, not the pipeline's REPO_ROOT {decoy_repo_root!r}"
+    )

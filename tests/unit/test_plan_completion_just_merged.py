@@ -19,6 +19,7 @@ from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _story,
     _write_manifest,
     plan_dir,
+    run_scheduler_merge_pass,
 )
 from tests.unit.test_plan_completion_wiring import (
     _pr_open_story,
@@ -159,6 +160,7 @@ def test_should_pass_just_merged_from_approve_merge(plan_dir, monkeypatch):  # n
     })
 
     assert p.approve_merge("jm-approve", "S1").get("ok") is True
+    run_scheduler_merge_pass("jm-approve")
 
     assert calls == [{"just_merged": "S1"}]
 

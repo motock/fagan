@@ -44,9 +44,10 @@ import pytest
 
 import pipeline.ci as _pipeline_ci
 import pipeline.server as p
-from pipeline import merge, merge_approve
+from pipeline import advance_merge_land, merge
 from pipeline import persistence as ppers
 from pipeline import pr as _pr_owner
+from tests.unit._pipeline_mcp_server_test_helpers import run_scheduler_merge_pass
 
 PLAN = "mergeeventplan"
 KEY = "S1"
@@ -66,9 +67,7 @@ _EXPECTED_MESSAGE = (
 )
 # The unrelated third _notify_user call in _approve_merge_impl must not be
 # touched (story brief: "Do not touch any other call site ... in this file").
-_MCP_CALL = (
-    "_notify_user(ctx.plan_name, _self_mod._mcp_restart_notice(outcome.mcp_touched))"
-)
+_MCP_CALL = "_notify_user(plan_name, _mcp_restart_notice(mcp_touched))"
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +164,7 @@ def _patch_merge_boundaries(monkeypatch):
     )
     monkeypatch.setattr(p, "_default_branch", lambda: "main")
     monkeypatch.setattr(
-        _pipeline_ci, "_ci_status", lambda *a, **k: {"state": "success", "error": ""}
+        _pipeline_ci, "_ci_status_once", lambda *a, **k: {"state": "success", "error": ""}
     )
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_acceptance", lambda *a, **k: {"state": "pass"}
@@ -210,24 +209,26 @@ def test_helper_source_stamps_rebase_auto_resolved_event():
 
 
 def test_approve_merge_impl_source_stamps_rebase_auto_resolved_event():
-    """``_approve_merge_impl``'s inline auto-resolved ``_notify_user`` call
-    must carry event="rebase_auto_resolved" (membership, not file totals),
-    and the unrelated ``_mcp_restart_notice`` call site in the same
-    function must remain byte-identical (no event= there)."""
-    # The emit points moved into the phase functions _approve_merge_impl calls.
-    src = inspect.getsource(merge_approve._rebase) + inspect.getsource(
-        merge_approve.finish_merge
-    )
+    """The merge path's auto-resolved ``_notify_user`` call must carry
+    event="rebase_auto_resolved" (membership, not file totals), and the
+    unrelated ``_mcp_restart_notice`` call site in the scheduler's land step
+    must remain byte-identical (no event= there).
+
+    The rebase now runs in the shared helper the scheduler's merge pass calls,
+    and the restart notice is sent by the land step that merges the story.
+    """
+    src = inspect.getsource(merge._rebase_and_push_for_merge)
     assert _STAMP in src, (
-        f"the inline merge-path emit must stamp {_STAMP}; source:\n{src}"
+        f"the merge-path emit must stamp {_STAMP}; source:\n{src}"
     )
     assert src.count(_STAMP) == 1, (
-        f"expected exactly one event= stamp in _approve_merge_impl (the "
+        f"expected exactly one event= stamp in the merge path (the "
         f"auto-resolved call only); source:\n{src}"
     )
-    assert _MCP_CALL in src, (
+    land = inspect.getsource(advance_merge_land._record_merged)
+    assert _MCP_CALL in land, (
         f"the unrelated _mcp_restart_notice call site must remain "
-        f"byte-for-byte unchanged (no event= stamp); source:\n{src}"
+        f"byte-for-byte unchanged (no event= stamp); source:\n{land}"
     )
     assert _CONDITIONAL_CID in src, (
         f"the correlation_id conditional dict must stay byte-for-byte "
@@ -242,16 +243,20 @@ def test_no_other_merge_notification_gained_event_kwarg():
     fine, but no differently-named event may appear), and at least the two
     known call sites must be stamped. The allowed set is
     {"rebase_auto_resolved", "story_merged"}."""
-    src = Path(merge.__file__).read_text() + Path(merge_approve.__file__).read_text()
-    matches = re.findall(r"\bevent\s*=\s*([\'\"])(.*?)\1", src)
-    names = {name for _, name in matches}
-    assert names == {EVENT_NAME, "story_merged"}, (
+    # The rebase emit lives in pipeline/merge.py; the story_merged emit moved to
+    # the land step. Each module is scanned for its own event names only.
+    merge_matches = re.findall(r"\bevent\s*=\s*([\'\"])(.*?)\1", Path(merge.__file__).read_text())
+    merge_names = {name for _, name in merge_matches}
+    assert merge_names == {EVENT_NAME}, (
         f"every event= kwarg in pipeline/merge.py must be "
-        f"{EVENT_NAME!r}; found {sorted(names)!r}"
+        f"{EVENT_NAME!r}; found {sorted(merge_names)!r}"
     )
-    assert len(matches) >= 2, (
-        f"expected both rebase auto-resolved call sites to be stamped; "
-        f"found {len(matches)} event= occurrence(s) in pipeline/merge.py"
+    assert len(merge_matches) == 1, (
+        f"expected the one rebase auto-resolved call site to be stamped; "
+        f"found {len(merge_matches)} event= occurrence(s) in pipeline/merge.py"
+    )
+    assert 'event="story_merged"' in Path(advance_merge_land.__file__).read_text(), (
+        "the story_merged emit must stay in the land step"
     )
 
 
@@ -307,6 +312,7 @@ def test_merge_path_auto_resolved_record_carries_event_and_correlation_id(
     _patch_merge_boundaries(monkeypatch)
 
     result = p.approve_merge(PLAN, KEY)
+    run_scheduler_merge_pass(PLAN)
 
     assert result.get("ok") is True, result
     records = _auto_resolved_records(plan_dir)

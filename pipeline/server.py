@@ -856,7 +856,7 @@ def mark_story_done(plan_name: str, story_key: str) -> dict[str, Any]:
         list_ready_stories, check_story_status, or dispatch_story.
 
     Call this only after the story's PR has actually been reviewed and merged —
-    approve_merge already calls this internally as its last step, so you normally
+    the scheduler marks a story it lands done as its last step, so you normally
     only need to call mark_story_done directly for a merge that happened outside
     the pipeline (e.g. a manual `gh pr merge` you've already confirmed passed CI).
     It does not merge or verify anything; after recording the work as done it

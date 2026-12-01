@@ -32,6 +32,7 @@ from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline import review_merge_binding
 from pipeline.review_merge_binding import check
+from tests.unit._pipeline_mcp_server_test_helpers import run_scheduler_merge_pass
 
 # The real probe, captured at import time: the suite-wide fixture stubs the
 # module attribute with a no-op, and these tests need the genuine git calls.
@@ -436,6 +437,13 @@ class _Recorder:
         return len(self.calls)
 
 
+class _ReadyForge:
+    """The host has finished computing mergeability: the forge's readiness answer."""
+
+    def merge_readiness(self, worktree, branch, *, ci_gate_on=True):
+        return "ready"
+
+
 def _install_approve_merge_seams(monkeypatch, head, pushed="deadbeefcafe99"):
     import contextlib
 
@@ -457,7 +465,7 @@ def _install_approve_merge_seams(monkeypatch, head, pushed="deadbeefcafe99"):
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda *a, **k: None)
     monkeypatch.setattr("pipeline.self_modification._mcp_self_source_touched", lambda *a, **k: [])
     monkeypatch.setattr(merge, "_maybe_record_retro", lambda *a, **k: None)
-    monkeypatch.setattr(_pipeline_ci, "_ci_status", lambda *a, **k: {"state": "pass", "error": ""})
+    monkeypatch.setattr(_pipeline_ci, "_ci_status_once", lambda *a, **k: {"state": "pass", "error": ""})
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_acceptance", lambda *a, **k: {"state": "pass", "error": ""}
     )
@@ -467,6 +475,9 @@ def _install_approve_merge_seams(monkeypatch, head, pushed="deadbeefcafe99"):
     monkeypatch.setattr(
         review_merge_binding, "branch_head_sha", lambda branch, **kw: head
     )
+    # The host's mergeability read is a gh call; the scheduler's readiness poll
+    # would otherwise sleep in real time while it waits for an answer.
+    monkeypatch.setattr("pipeline.advance_merge._merge_readiness_forge", lambda: _ReadyForge())
     # The merge gate's own push/rev-parse are faked; every other git call
     # (the local worktree probe, the branch resolver) runs for real.
     real_run = subprocess.run
@@ -575,6 +586,7 @@ def test_approve_merge_allows_a_clean_worktree_at_the_reviewed_sha(
     seams = _install_approve_merge_seams(monkeypatch, reviewed)
 
     result = merge._approve_merge_impl(PLAN, KEY)
+    run_scheduler_merge_pass(PLAN)
 
     assert result["ok"] is True
     assert seams["rebase"].count == 1

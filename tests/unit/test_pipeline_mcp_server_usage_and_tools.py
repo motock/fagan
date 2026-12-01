@@ -20,7 +20,9 @@ from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _plane_configured,
     _read_manifest,
     _write_manifest,
+    fake_clock,
     plan_dir,
+    run_scheduler_merge_pass,
 )
 
 
@@ -79,7 +81,7 @@ def test_advance_pipeline_push_failure_blocks_merge(plan_dir, monkeypatch, tmp_p
     assert "P1" in result["notify"]
 
 
-def test_approve_merge_push_failure_returns_error(plan_dir, monkeypatch, tmp_path):
+def test_approve_merge_push_failure_returns_error(plan_dir, monkeypatch, tmp_path, fake_clock):
     # The manual override must also surface a failed force-push rather than
     # proceeding to merge stale remote code.
     wt = tmp_path / "wt"
@@ -101,7 +103,8 @@ def test_approve_merge_push_failure_returns_error(plan_dir, monkeypatch, tmp_pat
     merged_calls = []
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt_, key: merged_calls.append(key))
 
-    result = p.approve_merge("ampush", "P1")
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("ampush")
+    result = p.approve_merge("ampush", "P1", wait=True)
 
     assert result["ok"] is False
     assert "push failed" in result["error"]
@@ -655,12 +658,13 @@ def test_approve_merge_cancelled_ci_triggers_one_rerun_then_merges(plan_dir, mon
         return {"state": "pass", "error": ""}
 
     rerun_calls = []
-    monkeypatch.setattr(_pipeline_ci, "_ci_status", _fake_ci_status)
+    monkeypatch.setattr(_pipeline_ci, "_ci_status_once", _fake_ci_status)
     monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda br, **kw: rerun_calls.append(br) or True)
     monkeypatch.setattr(_pr_owner, "_merge_pr", lambda wt, key: "merged")
     monkeypatch.setattr("pipeline.ticketing._mark_plane_done", lambda key, plan=None: None)
 
     result = p.approve_merge("amcancel", "P1")
+    run_scheduler_merge_pass("amcancel")
 
     assert result["ok"] is True
     assert len(rerun_calls) == 1

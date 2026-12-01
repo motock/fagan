@@ -46,10 +46,11 @@ _VOID_MESSAGES = {
     "rebase_failed": "rebase failed",
     "push_rejected": "push failed",
     "reverify_failed": "acceptance reverify fail",
+    "build_reverify_failed": "build reverify fail",
     "gate_failed": "merge gate failed",
     "head_changed": "branch head changed since the approval",
     "review_changed": "review changed since the approval",
-    "merge_refused": "merge refused",
+    "merge_refused": "",
 }
 
 
@@ -63,15 +64,22 @@ class MergeContext:
     story: dict[str, Any]
 
 
+def _store_now() -> Any:
+    """The record store, read at call time so a patch on ``pipeline.server`` lands."""
+    from .server import _store
+
+    return _store
+
+
 def preflight_refusal(plan_name: str, story_key: str) -> dict[str, Any] | None:
     """Refuse a bound namespace, bad keys or an unauthorized caller."""
     from .authorization import authorize
-    from .server import _store, _validate_key
+    from .server import _validate_key
 
     # The file layout holds only the default partition end to end, so a bound
     # request is refused up front; a record store proceeds in the bound
     # namespace through bound_records.
-    if _home.bound_records.refuses_bound_namespace(_store):
+    if _home.bound_records.refuses_bound_namespace(_store_now()):
         return {"ok": False, "error": "unknown namespace"}
 
     # Validate the caller-supplied keys BEFORE anything reads or writes a path
@@ -97,12 +105,11 @@ def load_context(
 ) -> tuple[MergeContext | None, dict[str, Any] | None]:
     """Re-read the manifest inside the lock and check the story may be approved."""
     from . import access_hooks
-    from .server import _store
 
     # Re-read the manifest from disk INSIDE the lock so we check the freshest
     # on-disk state, not a pre-lock stale copy. A scheduler tick may have changed
     # the story's status or verdict while we waited to acquire the lock.
-    manifest = _store.get_manifest(plan_name)
+    manifest = _store_now().get_manifest(plan_name)
     story = manifest["stories"].get(story_key)
     if not story:
         return None, {"ok": False, "error": f"No such story {story_key}"}
@@ -140,8 +147,13 @@ def _bind_branch(ctx: MergeContext) -> tuple[str, dict[str, Any] | None]:
     # The approval must cover the commit that will be merged: probe the remote
     # tip AFTER fetch and refuse here, so an approval never stamps a head the
     # pipeline did not push.
-    head = branch_head_sha(branch)
-    binding = check_with_worktree(ctx.story, head, worktree)
+    # The probe reads REPO_ROOT, so it runs in this plan's repo, as the tick's
+    # merge pass does.
+    from .server import _scoped_repo_root
+
+    with _scoped_repo_root(ctx.plan_name):
+        head = branch_head_sha(branch)
+        binding = check_with_worktree(ctx.story, head, worktree)
     if not binding["ok"]:
         return branch, refuse(ctx.plan_name, ctx.story_key, ctx.story, head, binding)
     return branch, None
@@ -175,8 +187,6 @@ def _stamp(ctx: MergeContext) -> tuple[dict[str, Any], datetime | None]:
     Returns the answer and the approval's time. A valid approval on a story the
     loop can already land is left untouched, so a repeat call writes nothing.
     """
-    from .server import _store
-
     story = ctx.story
     paused = bool(ctx.manifest.get("paused"))
     existing = merge_approval.valid_approval(story)
@@ -200,7 +210,7 @@ def _stamp(ctx: MergeContext) -> tuple[dict[str, Any], datetime | None]:
     else:
         approved_at = datetime.fromisoformat(existing["at"])
     _reopen(story)
-    _home.bound_records.put_manifest(_store, ctx.plan_name, ctx.manifest)
+    _home.bound_records.put_manifest(_store_now(), ctx.plan_name, ctx.manifest)
     _wake.request_wake(ctx.plan_name, "approve_merge")
     approved_sha = story["merge_approval"]["head_sha"]
     return _merging(ctx.story_key, approved_sha, paused), approved_at
@@ -215,12 +225,10 @@ def request_landing(
     ``None`` when there is none (a refusal, or a done story). The lock covers
     only these reads and writes: no rebase, push, CI or merge runs here.
     """
-    from .server import _store
-
     with _plan_lock(plan_name, wait_seconds=command_lock_wait_seconds()) as acquired:
         if not acquired:
             return plan_busy_refusal(), None
-        story = _store.get_manifest(plan_name)["stories"].get(story_key)
+        story = _store_now().get_manifest(plan_name)["stories"].get(story_key)
         if story is not None and story.get("status") == "done":
             return {"ok": True, "status": "done", "story_key": story_key}, None
         ctx, refusal = load_context(plan_name, story_key)
@@ -255,6 +263,12 @@ def _void_since(
     return record if voided_at >= approved_at else None
 
 
+def _void_message(reason: str, detail: str) -> str:
+    """Today's refusal text for a voided gate: its prefix, then the gate's detail."""
+    prefix = _VOID_MESSAGES.get(reason, "merge gate failed")
+    return ": ".join(part for part in (prefix, detail) if part)
+
+
 def wait_for_landing(
     plan_name: str,
     story_key: str,
@@ -269,11 +283,9 @@ def wait_for_landing(
     refusal text for that gate plus the void reason code; a timeout answers
     ``merging`` with ``timed_out``.
     """
-    from .server import _store
-
     deadline = time.monotonic() + budget_s
     while True:
-        story = _store.get_manifest(plan_name)["stories"].get(story_key)
+        story = _store_now().get_manifest(plan_name)["stories"].get(story_key)
         if story is None:
             return {"ok": False, "error": f"No such story {story_key}"}
         if story.get("status") == "done":
@@ -283,7 +295,7 @@ def wait_for_landing(
             reason = str(record["reason"])
             return {
                 "ok": False,
-                "error": _VOID_MESSAGES.get(reason, "merge gate failed"),
+                "error": _void_message(reason, str(story.get(merge_approval.VOID_DETAIL_FIELD) or "")),
                 "reason": reason,
                 "story_key": story_key,
             }

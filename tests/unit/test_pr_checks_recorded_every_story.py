@@ -17,6 +17,10 @@ from pipeline import merge
 from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline.server import _advance_pipeline_locked
+from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
+    fake_clock,
+    run_scheduler_merge_pass,
+)
 
 
 def _write_manifest(plan_dir, stories):
@@ -87,6 +91,7 @@ def test_should_record_pass_pr_checks_for_low_risk_manual_merge(
     _write_manifest(plan_dir, {"P1": _story(status="parked")})
 
     result = merge._approve_merge_impl("go", "P1")
+    run_scheduler_merge_pass("go")
 
     story = _read_story(plan_dir)
     assert result["ok"] is True
@@ -109,12 +114,13 @@ def test_should_record_fail_pr_checks_and_block_scheduler_merge(
 
 
 def test_should_record_fail_pr_checks_and_block_manual_merge(
-    plan_dir, boundaries, monkeypatch
+    plan_dir, boundaries, monkeypatch, fake_clock  # noqa: F811
 ):
     _stub_ci(monkeypatch, "fail", "tests red")
     _write_manifest(plan_dir, {"P1": _story(status="parked")})
 
-    result = merge._approve_merge_impl("go", "P1")
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("go")
+    result = p.approve_merge("go", "P1", wait=True)
 
     story = _read_story(plan_dir)
     assert result["ok"] is False
@@ -136,17 +142,20 @@ def test_should_record_pending_pr_checks_and_block_scheduler_merge(
     assert story["pr_checks"]["state"] == "pending"
 
 
-def test_should_record_pending_pr_checks_and_block_manual_merge(
+def test_should_record_pending_pr_checks_and_hold_manual_merge_until_ci_settles(
     plan_dir, boundaries, monkeypatch
 ):
     _stub_ci(monkeypatch, "pending", "running")
     _write_manifest(plan_dir, {"P1": _story(status="parked")})
 
     result = merge._approve_merge_impl("go", "P1")
+    run_scheduler_merge_pass("go")
 
     story = _read_story(plan_dir)
-    assert result["ok"] is False
+    # Pending CI is not a refusal: the approval stays and the tick waits for CI.
+    assert result == {"ok": True, "status": "merging", "story_key": "P1", "approved_sha": "stub-head"}
     assert boundaries == []
+    assert story["status"] == "pr_open"
     assert story["pr_checks"]["state"] == "pending"
 
 
@@ -164,14 +173,15 @@ def test_should_not_overwrite_existing_pr_checks_in_high_risk_populate(monkeypat
 
 
 def test_should_not_fabricate_pr_checks_when_gate_fails_before_ci(
-    plan_dir, boundaries, monkeypatch
+    plan_dir, boundaries, monkeypatch, fake_clock  # noqa: F811
 ):
     _stub_ci(monkeypatch, "pass")
     monkeypatch.setattr("pipeline.rebase._rebase_onto_master", lambda wt, br: {"ok": False, "error": "conflict"}
     )
     _write_manifest(plan_dir, {"P1": _story(status="parked")})
 
-    result = merge._approve_merge_impl("go", "P1")
+    fake_clock["on_sleep"] = lambda: run_scheduler_merge_pass("go")
+    result = p.approve_merge("go", "P1", wait=True)
 
     story = _read_story(plan_dir)
     assert result["ok"] is False

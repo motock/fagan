@@ -49,6 +49,7 @@ from pipeline import merge
 from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
 from pipeline.server import _advance_pipeline_locked
+from tests.unit._pipeline_mcp_server_test_helpers import run_scheduler_merge_pass
 
 
 # ---------------------------------------------------------------------------
@@ -417,7 +418,7 @@ class TestApproveMergeManualPathResolvedAliasBranch:
             p, "_scoped_repo_root",
             lambda plan_name: contextlib.nullcontext(),
         )
-        monkeypatch.setattr(_pipeline_ci, "_ci_status", ci_status)
+        monkeypatch.setattr(_pipeline_ci, "_ci_status_once", ci_status)
         monkeypatch.setattr(_pipeline_ci, "_ci_rerun", lambda sha: None)
         monkeypatch.setattr(
             _pipeline_ci, "_reverify_acceptance",
@@ -436,6 +437,7 @@ class TestApproveMergeManualPathResolvedAliasBranch:
         )
 
         result = merge._approve_merge_impl("go", "S10")
+        run_scheduler_merge_pass("go")
 
         assert result.get("ok") is True, (
             f"manual merge failed through the gate: {result!r}"

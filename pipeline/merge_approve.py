@@ -1,18 +1,56 @@
 """Phase functions behind ``pipeline.merge._approve_merge_impl``.
 
+An approval is recorded and the call returns. ``request_landing`` runs the
+cheap preflight under the plan lock (authorization, story state, the review
+verdict, the access hook, the review binding), stamps ``merge_approval`` for
+the held head, clears the merge-hold park fields and wakes the scheduler. The
+scheduler's merge loop (``pipeline.advance_merge``) lands the story: it does the
+rebase, push, CI poll, re-verify and merge, and voids the approval if a gate
+fails. Nothing here rebases, pushes, polls CI or merges.
+
+``wait_for_landing`` is the opt-in ``wait=True`` read: it polls the manifest
+with no lock held until the story is done, the approval is voided, or the
+budget runs out.
+
 Moved out of ``pipeline/merge.py`` to keep that file under its line cap. Tests
 patch names on ``pipeline.merge`` and on ``pipeline.server``; every such name
 is looked up at call time through ``_home`` (``pipeline.merge``) or a
 function-level ``from .server import`` so those patches keep taking effect.
 """
 
-import logging
+import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from . import merge as _home
+from . import merge_approval
+from . import wake as _wake
 from .branch_names import recorded_kwargs
+from .concurrency import _plan_lock, command_lock_wait_seconds
+
+#: How often ``wait=True`` re-reads the story. The read holds no lock.
+WAIT_POLL_SECONDS = 2.0
+#: Slack added to ``merge_ci_timeout_s`` before ``wait=True`` gives up.
+WAIT_MARGIN_SECONDS = 60.0
+
+#: The message a voided approval answers with under ``wait=True``. Each one is
+#: the prefix today's in-call gate used for the same failure.
+_VOID_MESSAGES = {
+    "ci_failed": "CI failing",
+    "ci_timeout": "CI still pending",
+    "ci_unreadable": "ci unreadable",
+    "ci_not_started": "CI did not start",
+    "rebase_conflict": "rebase failed",
+    "rebase_failed": "rebase failed",
+    "push_rejected": "push failed",
+    "reverify_failed": "acceptance reverify fail",
+    "gate_failed": "merge gate failed",
+    "head_changed": "branch head changed since the approval",
+    "review_changed": "review changed since the approval",
+    "merge_refused": "merge refused",
+}
 
 
 @dataclass(frozen=True)
@@ -23,15 +61,6 @@ class MergeContext:
     story_key: str
     manifest: dict[str, Any]
     story: dict[str, Any]
-
-
-@dataclass(frozen=True)
-class GateOutcome:
-    """What the merge gate hands to the post-merge steps."""
-
-    settings: Any
-    mcp_touched: Any
-    head_sha: str = ""
 
 
 def preflight_refusal(plan_name: str, story_key: str) -> dict[str, Any] | None:
@@ -66,14 +95,13 @@ def plan_busy_refusal() -> dict[str, Any]:
 def load_context(
     plan_name: str, story_key: str
 ) -> tuple[MergeContext | None, dict[str, Any] | None]:
-    """Re-read the manifest inside the lock and check the story may merge."""
+    """Re-read the manifest inside the lock and check the story may be approved."""
     from . import access_hooks
     from .server import _store
 
-    # Re-read the manifest from disk INSIDE the lock so we merge against
-    # the freshest on-disk state, not a pre-lock stale copy. A scheduler
-    # tick may have changed the story's status or verdict while we waited
-    # to acquire the lock.
+    # Re-read the manifest from disk INSIDE the lock so we check the freshest
+    # on-disk state, not a pre-lock stale copy. A scheduler tick may have changed
+    # the story's status or verdict while we waited to acquire the lock.
     manifest = _store.get_manifest(plan_name)
     story = manifest["stories"].get(story_key)
     if not story:
@@ -86,15 +114,12 @@ def load_context(
     if story.get("review_verdict") != "APPROVE":
         return None, {"ok": False, "error": "Story was never reviewer-approved"}
 
-    # The repo access hook is consulted before any rebase, push or merge.
+    # The repo access hook is consulted before the approval is recorded, so a
+    # refused merge leaves the story exactly as it was.
     refusal = access_hooks.merge_refusal(plan_name, story)
     if refusal is not None:
         return None, refusal
     return MergeContext(plan_name, story_key, manifest, story), None
-
-
-def _gate_refusal(ctx: MergeContext, error: str) -> dict[str, Any]:
-    return {"ok": False, "error": error, "story_key": ctx.story_key}
 
 
 def _bind_branch(ctx: MergeContext) -> tuple[str, dict[str, Any] | None]:
@@ -102,27 +127,19 @@ def _bind_branch(ctx: MergeContext) -> tuple[str, dict[str, Any] | None]:
     from .pr import _resolve_story_branch
     from .review_merge_binding import branch_head_sha, check_with_worktree, refuse
 
-    # Mode 9 gate applies here too: even an explicit human merge must
-    # not land a conflicting or CI-red PR. The merge_ci_gate setting
-    # (resolved per namespace, team and repo) turns it off, and only
-    # if you intentionally accept that.
+    # Resolve the worktree's ACTUAL HEAD branch (a rework round can leave it on
+    # an alias agent/<key>-<suffix>) so the scheduler's rebase, push, CI poll and
+    # merge all operate on the one branch it merges. Resolve only when there is
+    # a worktree to probe; a missing/anomalous worktree degrades to the
+    # convention branch without paying a subprocess.
     worktree = ctx.story.get("worktree", "")
-    # Resolve the worktree's ACTUAL HEAD branch (a rework round can
-    # leave it on an alias agent/<key>-<suffix>) so rebase -> push
-    # -> CI -> _merge_pr all operate on the one branch _merge_pr
-    # merges. The hardcoded convention name previously pushed a
-    # branch a prior _merge_pr had already deleted ("src refspec
-    # does not match any") or a stale twin, and CI-polled a SHA
-    # that was never pushed to it. Resolve only when there is a
-    # worktree to probe; a missing/anomalous worktree degrades to
-    # the convention branch without paying a subprocess.
     recorded = ctx.story.get("branch")
     branch = _home.story_branch(ctx.story_key, recorded)
     if worktree and Path(worktree).is_dir():
         branch = _resolve_story_branch(worktree, ctx.story_key, **recorded_kwargs(ctx.story))
-    # The approval must cover the commit being merged: probe the
-    # remote tip AFTER fetch and BEFORE the merge-time rebase, and
-    # refuse here so nothing is rebased or pushed first.
+    # The approval must cover the commit that will be merged: probe the remote
+    # tip AFTER fetch and refuse here, so an approval never stamps a head the
+    # pipeline did not push.
     head = branch_head_sha(branch)
     binding = check_with_worktree(ctx.story, head, worktree)
     if not binding["ok"]:
@@ -130,223 +147,154 @@ def _bind_branch(ctx: MergeContext) -> tuple[str, dict[str, Any] | None]:
     return branch, None
 
 
-def _rebase(ctx: MergeContext, branch: str) -> dict[str, Any] | None:
-    from . import rebase as _rebase
-    from .persistence import _notify_user
-    from .server import _default_branch
-
-    rb = _rebase._rebase_onto_master(ctx.story.get("worktree", ""), branch)
-    if rb.get("auto_resolved"):
-        # W4L-04: stamp the story's persisted correlation_id
-        # (omitted entirely for older manifests - absent, not
-        # null).
-        _cid = ctx.story.get("correlation_id")
-        _notify_user(
-            ctx.plan_name,
-            f"{ctx.story_key} rebase auto-resolved an "
-            f"additive-import conflict against "
-            f"origin/{_default_branch()}.",
-            **({"correlation_id": _cid} if _cid else {}),
-            event="rebase_auto_resolved",
-        )
-    if not rb["ok"]:
-        return _gate_refusal(ctx, f"rebase failed: {rb['error']}")
-    return None
+def _merging(story_key: str, approved_sha: str, paused: bool) -> dict[str, Any]:
+    answer: dict[str, Any] = {
+        "ok": True,
+        "status": "merging",
+        "story_key": story_key,
+        "approved_sha": approved_sha,
+    }
+    if paused:
+        # A paused plan's tick skips every merge until it is resumed, so the
+        # answer says the approval is recorded but nothing lands yet.
+        answer["paused"] = True
+    return answer
 
 
-def _force_push(ctx: MergeContext, branch: str) -> tuple[str, dict[str, Any] | None]:
-    """Force-push the rebased branch; return the pushed sha or a refusal."""
-    from .review_merge_binding import rebind_after_pipeline_push
-
-    worktree = ctx.story.get("worktree", "")
-    if not Path(worktree).is_dir():
-        return "", None
-    push = _home.subprocess.run(
-        ["git", "push", "--force-with-lease", "origin", branch],
-        check=False,
-        cwd=worktree,
-        capture_output=True,
-        text=True,
-        **_home.forge_auth.env_kw(),
-    )
-    if push.returncode != 0:
-        return "", _gate_refusal(
-            ctx, f"push failed: {(push.stderr or push.stdout).strip()[:200]}"
-        )
-    # Mode 26: pin to the exact commit that was just pushed,
-    # not the branch name - see the matching comment in
-    # advance_pipeline's own merge adjudication above.
-    rev = _home.subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        check=False,
-        cwd=worktree,
-        capture_output=True,
-        text=True,
-    )
-    pushed_sha = rev.stdout.strip()
-    # The checkpoint/rebase/force-push above move the head after
-    # the review by design: re-bind at the pipeline's own commit
-    # point so a later retry does not deny known-good work.
-    rebind_after_pipeline_push(ctx.story, pushed_sha)
-    return pushed_sha, None
+def _reopen(story: dict[str, Any]) -> None:
+    """Make the story eligible for the merge loop: pr_open, no merge-hold park."""
+    story["status"] = "pr_open"
+    story.pop("parked_reason", None)
+    story.pop("merge_parked_at", None)
+    story.pop("merge_park_evidence", None)
 
 
-def _ci_gate(
-    ctx: MergeContext, branch: str, pushed_sha: str
-) -> tuple[Any, dict[str, Any] | None]:
-    """Poll CI (with the one-shot cancelled rerun) and persist the result."""
-    from . import ci as _ci
+def _stamp(ctx: MergeContext) -> tuple[dict[str, Any], datetime | None]:
+    """Record the approval for the held head and wake the scheduler.
+
+    Returns the answer and the approval's time. A valid approval on a story the
+    loop can already land is left untouched, so a repeat call writes nothing.
+    """
     from .server import _store
 
     story = ctx.story
-    settings = _home.context_from_manifest(ctx.manifest)
-    ci = _ci._ci_status(branch, sha=pushed_sha, settings=settings)
-    if ci["state"] == "cancelled" and not story.get("ci_rerun_attempted"):
-        # Same one-shot auto-rerun as the scheduler's merge gate:
-        # a queue-delay cancellation carries no code-quality
-        # signal, so give it one automatic retry before failing.
-        story["ci_rerun_attempted"] = True
-        _ci._ci_rerun(pushed_sha)
-        ci = _ci._ci_status(branch, sha=pushed_sha, settings=settings)
-    # Record the gate's final result for every risk level; persisted
-    # now because the blocking returns below skip the final write.
-    story["pr_checks"] = ci
-    story.pop("pr_checks_error", None)
+    paused = bool(ctx.manifest.get("paused"))
+    existing = merge_approval.valid_approval(story)
+    if existing is not None and story["status"] == "pr_open":
+        return (
+            _merging(ctx.story_key, existing["head_sha"], paused),
+            datetime.fromisoformat(existing["at"]),
+        )
+    if existing is None:
+        now = datetime.now(UTC)
+        try:
+            merge_approval.stamp(
+                story,
+                by=_home.actor_id(),
+                at=now,
+                head_sha=str(story.get("review_verdict_sha") or ""),
+            )
+        except ValueError as exc:
+            return {"ok": False, "error": f"merge approval refused: {exc}"}, None
+        approved_at: datetime | None = now
+    else:
+        approved_at = datetime.fromisoformat(existing["at"])
+    _reopen(story)
     _home.bound_records.put_manifest(_store, ctx.plan_name, ctx.manifest)
-    if ci["state"] in ("fail", "cancelled"):
-        return settings, _gate_refusal(ctx, f"CI failing: {ci['error']}")
-    if ci["state"] == "not_started":
-        return settings, _gate_refusal(ctx, f"CI did not start: {ci['error']}")
-    if ci["state"] == "pending":
-        return settings, _gate_refusal(ctx, f"CI still pending: {ci['error']}")
-    if ci["state"] == "unreadable":
-        return settings, _gate_refusal(ctx, f"ci unreadable: {ci['error']}")
-    return settings, None
+    _wake.request_wake(ctx.plan_name, "approve_merge")
+    approved_sha = story["merge_approval"]["head_sha"]
+    return _merging(ctx.story_key, approved_sha, paused), approved_at
 
 
-def _reverify(ctx: MergeContext, settings: Any) -> dict[str, Any] | None:
-    from . import ci as _ci
+def request_landing(
+    plan_name: str, story_key: str
+) -> tuple[dict[str, Any], datetime | None]:
+    """Check and stamp the approval under the plan lock; return the answer.
 
-    worktree = ctx.story.get("worktree", "")
-    acc = _ci._reverify_acceptance(ctx.story, worktree, ctx.story_key, settings=settings)
-    if acc["state"] == "fail":
-        return _gate_refusal(ctx, f"acceptance reverify fail: {acc['error']}")
-    build = _ci._reverify_build(worktree, settings=settings)
-    if build["state"] == "fail":
-        return _gate_refusal(ctx, f"build reverify fail: {build['error']}")
-    return None
-
-
-def _merge_pr_step(ctx: MergeContext) -> Any:
-    from . import pr as _pr
-    from . import self_modification as _self_mod
-    from .server import _default_branch
-
-    worktree = ctx.story.get("worktree", "")
-    # _merge_pr removes the worktree and deletes the branch, so the
-    # self-source diff must be taken BEFORE the merge, not after.
-    mcp_touched = _self_mod._mcp_self_source_touched(worktree, f"origin/{_default_branch()}")
-    _pr._merge_pr(ctx.story.get("worktree", ""), ctx.story_key, **recorded_kwargs(ctx.story))
-    return mcp_touched
-
-
-def _gate_steps(ctx: MergeContext) -> tuple[GateOutcome | None, dict[str, Any] | None]:
-    branch, refusal = _bind_branch(ctx)
-    if refusal is not None:
-        return None, refusal
-    # The head the approval covers, read BEFORE the rebase and push rewrite it
-    # (the push re-binds review_verdict_sha to the rebased head). _bind_branch
-    # has just checked this sha against the remote tip.
-    merged_head = ctx.story.get("review_verdict_sha")
-    merged_head = merged_head if isinstance(merged_head, str) else ""
-    refusal = _rebase(ctx, branch)
-    if refusal is not None:
-        return None, refusal
-    pushed_sha, refusal = _force_push(ctx, branch)
-    if refusal is not None:
-        return None, refusal
-    settings, refusal = _ci_gate(ctx, branch, pushed_sha)
-    if refusal is not None:
-        return None, refusal
-    refusal = _reverify(ctx, settings)
-    if refusal is not None:
-        return None, refusal
-    return GateOutcome(settings, _merge_pr_step(ctx), merged_head), None
-
-
-def run_merge_gate(
-    ctx: MergeContext,
-) -> tuple[GateOutcome | None, dict[str, Any] | None]:
-    """Rebase, push, CI, reverify and merge; any failure becomes a refusal."""
-    from .server import _scoped_repo_root
-
-    try:
-        with _scoped_repo_root(ctx.plan_name):
-            return _gate_steps(ctx)
-    except Exception as e:  # noqa: BLE001 - surface the gh/git failure to the human, don't raise
-        return None, {"ok": False, "error": str(e), "story_key": ctx.story_key}
-
-
-def record_merged(ctx: MergeContext, outcome: GateOutcome) -> None:
-    """Final write and notifications, run INSIDE the plan lock."""
-    from .persistence import _notify_user
-    from .plan_completion import notify_if_plan_completed
+    The second element is the time of the approval the answer refers to, or
+    ``None`` when there is none (a refusal, or a done story). The lock covers
+    only these reads and writes: no rebase, push, CI or merge runs here.
+    """
     from .server import _store
 
-    plan_name, story_key, story = ctx.plan_name, ctx.story_key, ctx.story
-    # Final write INSIDE the lock, using the manifest re-read inside the
-    # lock (not a pre-lock copy). Clear parked_reason on leaving 'parked'.
-    story["status"] = "done"
-    story.pop("parked_reason", None)
-    story.pop("ci_rerun_attempted", None)
-    _home.bound_records.put_manifest(_store, plan_name, ctx.manifest)
-    _home.record_audit(
-        plan_name,
-        action="story.merge",
-        outcome="allowed",
-        target={"plan": plan_name, "story": story_key},
-        detail={
-            "branch": _home.story_branch(story_key, story.get("branch")),
-            "gates": _home.gate_record(outcome.settings),
-        },
-    )
+    with _plan_lock(plan_name, wait_seconds=command_lock_wait_seconds()) as acquired:
+        if not acquired:
+            return plan_busy_refusal(), None
+        story = _store.get_manifest(plan_name)["stories"].get(story_key)
+        if story is not None and story.get("status") == "done":
+            return {"ok": True, "status": "done", "story_key": story_key}, None
+        ctx, refusal = load_context(plan_name, story_key)
+        if ctx is None:
+            return refusal or {}, None
+        _branch, refusal = _bind_branch(ctx)
+        if refusal is not None:
+            return refusal, None
+        return _stamp(ctx)
 
-    _notify_user(
-        plan_name,
-        f"{story_key} merged",
-        story_key=story_key,
-        event="story_merged",
-        **(
-            {"correlation_id": story["correlation_id"]}
-            if story.get("correlation_id")
-            else {}
-        ),
-    )
 
+def wait_budget_s(plan_name: str) -> float:
+    """How long ``wait=True`` may poll: the plan's CI budget plus a margin."""
+    from .ci import settings_for_plan
+
+    return float(settings_for_plan(plan_name).value("merge_ci_timeout_s")) + WAIT_MARGIN_SECONDS
+
+
+def _void_since(
+    story: dict[str, Any], approved_sha: str, approved_at: datetime | None
+) -> dict[str, Any] | None:
+    """The void record for this approval, or None; an earlier approval's void does not count."""
+    record = story.get(merge_approval.VOID_FIELD)
+    if not isinstance(record, dict) or approved_at is None:
+        return None
+    if record.get("approved_sha") != approved_sha:
+        return None
     try:
-        notify_if_plan_completed(plan_name, ctx.manifest, just_merged=story_key)
-    except Exception:
-        logging.getLogger("pipeline.merge").exception(
-            "notify_if_plan_completed failed for %s", plan_name
-        )
-    _home._maybe_record_retro(plan_name, ctx.manifest)
+        voided_at = datetime.fromisoformat(str(record.get("at")))
+    except ValueError:
+        return None
+    return record if voided_at >= approved_at else None
 
 
-def finish_merge(ctx: MergeContext, outcome: GateOutcome) -> dict[str, Any]:
-    """Post-lock steps: triage resolution, Plane close, MCP restart notice."""
-    from . import self_modification as _self_mod
-    from . import ticketing as _ticketing
-    from .persistence import _notify_user
+def wait_for_landing(
+    plan_name: str,
+    story_key: str,
+    approved_sha: str,
+    approved_at: datetime | None,
+    budget_s: float,
+) -> dict[str, Any]:
+    """Poll the story until it lands, is voided, or the budget runs out.
 
-    _home.record_resolution_if_ruled(
-        ctx.plan_name,
-        ctx.story_key,
-        human_action="merge_held",
-        new_status="done",
-        principal=_home.actor_id(),
-        head_sha=outcome.head_sha,
-    )
-    _ticketing._mark_plane_done(ctx.story_key, ctx.plan_name)
-    if outcome.mcp_touched:
-        _notify_user(ctx.plan_name, _self_mod._mcp_restart_notice(outcome.mcp_touched))
-    return {"ok": True, "story_key": ctx.story_key, "status": "done"}
+    Reads the manifest with no lock held, so the scheduler's ticks run while
+    this waits. Done answers today's success shape; a void answers today's
+    refusal text for that gate plus the void reason code; a timeout answers
+    ``merging`` with ``timed_out``.
+    """
+    from .server import _store
+
+    deadline = time.monotonic() + budget_s
+    while True:
+        story = _store.get_manifest(plan_name)["stories"].get(story_key)
+        if story is None:
+            return {"ok": False, "error": f"No such story {story_key}"}
+        if story.get("status") == "done":
+            return {"ok": True, "story_key": story_key, "status": "done"}
+        record = _void_since(story, approved_sha, approved_at)
+        if record is not None:
+            reason = str(record["reason"])
+            return {
+                "ok": False,
+                "error": _VOID_MESSAGES.get(reason, "merge gate failed"),
+                "reason": reason,
+                "story_key": story_key,
+            }
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return {
+                "ok": True,
+                "status": "merging",
+                "story_key": story_key,
+                "approved_sha": approved_sha,
+                "timed_out": True,
+            }
+        time.sleep(min(WAIT_POLL_SECONDS, remaining))
+

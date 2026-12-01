@@ -548,8 +548,8 @@ class PipelineService(PlanApprovalMixin, plan_export.PlanExportMixin):
         """Set the active workspace; None clears it."""
         _host_state.set_active_workspace(path)
 
-    def approve_merge(self, plan_name: str, story_key: str) -> dict[str, Any]:
-        return _approve_merge_impl(plan_name, story_key)
+    def approve_merge(self, plan_name: str, story_key: str, wait: bool = False) -> dict[str, Any]:
+        return _approve_merge_impl(plan_name, story_key, wait=wait)
 
     def ingest_plan(self, plan_name: str, only_epics: list[str] | None = None, overwrite: bool = False) -> dict[str, Any]:
         # Validate before authorizing: authorize() reads the manifest by name and

@@ -36,7 +36,6 @@ from .ci import (
     gate_record,  # noqa: F401
     settings_for_plan,
 )
-from .concurrency import _plan_lock, command_lock_wait_seconds
 from .merge_adjudication_evidence import (
     ci_defers_ruling,
     ci_evidence_note,
@@ -792,31 +791,34 @@ def _merge_decision(
     }
 
 
-def _approve_merge_impl(plan_name: str, story_key: str) -> dict[str, Any]:
+def _approve_merge_impl(plan_name: str, story_key: str, wait: bool = False) -> dict[str, Any]:
+    """Record a human's merge approval; the scheduler lands the story.
+
+    Returns once the approval is stamped (``status: merging``). With ``wait``
+    it then polls until the story is done, the approval is voided, or the CI
+    budget runs out. See ``pipeline.merge_approve``.
+    """
     from .merge_approve import (
-        finish_merge,
-        load_context,
-        plan_busy_refusal,
         preflight_refusal,
-        record_merged,
-        run_merge_gate,
+        request_landing,
+        wait_budget_s,
+        wait_for_landing,
     )
 
     refusal = preflight_refusal(plan_name, story_key)
     if refusal is not None:
         return refusal
 
-    with _plan_lock(plan_name, wait_seconds=command_lock_wait_seconds()) as acquired:
-        if not acquired:
-            return plan_busy_refusal()
-        ctx, refusal = load_context(plan_name, story_key)
-        if ctx is None:
-            return cast(dict[str, Any], refusal)
-        outcome, refusal = run_merge_gate(ctx)
-        if outcome is None:
-            return cast(dict[str, Any], refusal)
-        record_merged(ctx, outcome)
-    return finish_merge(ctx, outcome)
+    answer, approved_at = request_landing(plan_name, story_key)
+    if not wait or answer.get("status") != "merging":
+        return answer
+    return wait_for_landing(
+        plan_name,
+        story_key,
+        cast(str, answer["approved_sha"]),
+        approved_at,
+        wait_budget_s(plan_name),
+    )
 
 
 def _maybe_record_retro(plan_name: str, manifest: dict) -> None:

@@ -9,6 +9,10 @@ in practice.
 
 ## [Unreleased]
 
+### Changed
+
+- **Behaviour change:** `approve_merge` (the MCP tool and `POST /api/plans/{plan_name}/stories/{story_key}/approve_merge`) no longer blocks until the story is merged. It records the approval and returns at once: `{"ok": true, "status": "merging", ...}`, and the dashboard answers 202. The scheduler then lands the story on a later tick, through the same rebase, push, CI, re-verify and merge gates as before. The call no longer blocks the plan's tick while it runs. Pass `wait=true` to get the old behaviour: the call polls until the story is done, the approval is voided (with the reason code), or the CI budget runs out. A paused plan records the approval and answers `paused: true`; nothing lands until the plan is resumed.
+
 ### Added
 
 - A merge gate that fails after a person approved a story's merge now voids that approval: the approval is cleared, a `merge_approval_voided` record is kept on the story, and one story event and one audit record say why (the reason codes are listed in REFERENCE.md). The story keeps the status the same failure gives without an approval, a voided approval does not merge later on its own, and pending CI leaves it approved. An operator send-back that clears a review field also drops a stale approval.

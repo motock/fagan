@@ -162,7 +162,7 @@ def backend(request, record_store_factory):
 
 Kind = namedtuple('Kind', 'name write read empty first second')
 
-KINDS = (
+KINDS: tuple[Kind, ...] = (
     Kind(
         'manifest',
         lambda s, ns, v: s.put_manifest(ns, PLAN, v),
@@ -218,7 +218,7 @@ KINDS = (
         None, CONTENT, OTHER_CONTENT,
     ),
 )
-KIND_IDS = [kind.name for kind in KINDS]
+KIND_IDS: list[str] = [kind.name for kind in KINDS]
 
 
 # -- namespace checks (shared with the pytester run below) ----------------------
@@ -863,7 +863,9 @@ NAMESPACE_CHECKS = (
 )
 
 
-# The settings cases (ADR 0015) live in their own module, which imports this
-# one, so it is loaded last. Keeping them there holds this file under the
-# 1000-line gate; the star import re-exports them to every consumer.
+# The settings cases (ADR 0015) and the purge cases (ADR 0009) live in their own
+# modules, which import this one, so they are loaded last. Keeping them there
+# holds this file under the 1000-line gate; the star imports re-export them to
+# every consumer.
+from pipeline.testing.store_conformance_purge import *
 from pipeline.testing.store_conformance_settings import *

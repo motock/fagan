@@ -11,6 +11,7 @@ in practice.
 
 ### Added
 
+- `purge_namespace(namespace)` on the record store contract (ADR 0009): deletes every record of one namespace and returns per-kind counts, keeping and counting the audit records. The default namespace is refused with `DefaultNamespacePurgeError`, a malformed one with `InvalidRecordKeyError`. The in-memory store implements it per plan inside each plan's transaction; the file and sqlite stores serve only the default namespace and refuse it. It is part of `RECORD_STORE_METHODS`, so a store plugin must implement it, and the shared conformance suite grades it.
 - Four known-answer overlord scenarios (`merge-green-in-scope`, `merge-behaviour-preserving-move`, `merge-renamed-test-not-deleted`, `triage-agent-stopped-with-correct-diagnosis`) now carry evidence that supports their expected answer; ids, expected and forbidden are unchanged.
 - The overlord policy states that on a `no_commit_first_attempt` park, a fix needing a kind of change the story forbids is `park_for_human` (widening the kind of change is the owner's decision), `amend_scope` only adds a path of an allowed kind, and a different cause within the allowed kind is a `rebrief`.
 - Four more known-answer overlord scenarios from the 2026-11-29 rulings: a green merge that cannot handle the incident it names (park), a renamed test that is not a deletion (proceed), an agent that stopped with the correct diagnosis (rebrief) and one that stopped on a production defect (park for human).

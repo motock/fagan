@@ -324,6 +324,10 @@ caller bound to another namespace sees its ingested manifests and no drafts.
   `merge_ci_gate` is off. A story with no pull request is `{"available": false,
   "reason": "no_pull_request"}`; CI that cannot be read is `{"available": false,
   "reason": "ci_unreadable", "correlation_id"}`.
+  A commit the forge has not indexed yet (a read by sha answered `No commit found for
+  SHA ... (HTTP 422)`, as right after the merge gate's push) is `pending`, never a pass:
+  the merge gate waits for it within the CI budget (`merge_ci_timeout_s`), then takes
+  the `ci_timeout` path. Any other failure to read CI, and a read by branch, stays `unreadable`.
   `not_started` means every failing check's job never started (no steps and an
   empty runner name, as when Actions billing is blocked). It is never a pass: the
   merge gate does not merge, nothing goes to CI rework, and the story is parked once
@@ -1307,7 +1311,10 @@ Each record has the following keys:
   approval, and the event's `details` carry `reason`, `approved_sha`, `pr_url`
   and `pr_number` (no CI output, log text or approver name). The `reason` is one
   of: `ci_failed` (CI failed, or was cancelled after its one rerun),
-  `ci_timeout` (the CI wait ran out), `ci_unreadable`, `ci_not_started`,
+  `ci_timeout` (the CI wait ran out, including a commit the forge has not indexed yet
+  within that wait), `ci_unreadable` (CI could not be read: auth, rate limit, unparseable
+  output or any other read failure; never a commit the forge has not indexed yet),
+  `ci_not_started`,
   `rebase_conflict`, `rebase_failed`, `push_rejected`, `reverify_failed`,
   `build_reverify_failed` (the build re-verify failed), `gate_failed` (any other
   gate text), `head_changed` (the branch head is not

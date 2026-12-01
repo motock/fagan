@@ -1,3 +1,4 @@
+# ruff: noqa: F811  (imported pytest fixtures are used only as parameters)
 """Call sites that rebuild a story's branch read the namespaced name.
 
 The CI read, the PR lookup and the worktree cleanup each resolve the branch of a
@@ -8,10 +9,10 @@ store are stubbed (see ``test_story_ci_read``); git runs for real.
 import subprocess
 
 import pytest
-from test_story_ci_read import KEY, PLAN, PR_URL, FakeForge, FakeStore
+from test_story_ci_read import KEY, PLAN, PR_URL, FakeForge, store  # noqa: F401
 
 from pipeline import pr as ppr
-from pipeline import server, story_ci_read, worktree_cleanup
+from pipeline import story_ci_read, worktree_cleanup
 from pipeline.actor import bind_namespace
 from pipeline.branch_names import NAMESPACE_ENV
 from pipeline.forge import PASS
@@ -23,12 +24,13 @@ def _clear_env_namespace(monkeypatch):
 
 
 @pytest.fixture
-def team_store(monkeypatch):
-    fake = FakeStore()
-    fake.add(PLAN, {KEY: {"summary": "a story", "status": "done", "pr_url": PR_URL}},
-             namespace="team-a")
-    monkeypatch.setattr(server, "_store", fake)
-    return fake
+def team_store(store):
+    store.add(
+        PLAN,
+        {KEY: {"summary": "a story", "status": "done", "pr_url": PR_URL}},
+        namespace="team-a",
+    )
+    return store
 
 
 @pytest.fixture
@@ -39,8 +41,11 @@ def team_forge(team_store, monkeypatch):
 
 
 def _git(repo, *args):
-    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@e", *args],
-                   check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@e", *args],
+        check=True,
+        capture_output=True,
+    )
 
 
 def _repo_on_branch(path, branch):
@@ -49,13 +54,17 @@ def _repo_on_branch(path, branch):
     return path
 
 
-def test_should_ask_forge_for_namespaced_branch_when_story_has_no_recorded_branch(team_forge):
+def test_should_ask_forge_for_namespaced_branch_when_story_has_no_recorded_branch(
+    team_forge,
+):
     with bind_namespace("team-a"):
         story_ci_read.get_story_ci(PLAN, KEY)
     assert team_forge.snapshot_calls[0][0] == "agent/team-a/s-1"
 
 
-def test_should_ask_forge_for_recorded_branch_over_bound_namespace(team_store, team_forge):
+def test_should_ask_forge_for_recorded_branch_over_bound_namespace(
+    team_store, team_forge
+):
     team_store.manifests[("team-a", PLAN)]["stories"][KEY]["branch"] = "agent/s-1"
     with bind_namespace("team-a"):
         story_ci_read.get_story_ci(PLAN, KEY)
@@ -82,4 +91,7 @@ def test_should_resolve_cleanup_branch_to_namespaced_worktree_branch(tmp_path):
 
 def test_should_resolve_pr_branch_to_recorded_branch_without_bound_namespace(tmp_path):
     worktree = _repo_on_branch(tmp_path / "wt", "agent/team-a/s1")
-    assert ppr._resolve_story_branch(str(worktree), "S1", recorded="agent/team-a/s1") == "agent/team-a/s1"
+    assert (
+        ppr._resolve_story_branch(str(worktree), "S1", recorded="agent/team-a/s1")
+        == "agent/team-a/s1"
+    )

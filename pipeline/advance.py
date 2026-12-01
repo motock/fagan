@@ -41,6 +41,7 @@ from .dispatch import _resolve_dispatch_target
 from .dispatch_fence import blocks_reclaim  # noqa: F401  (re-exported for existing readers)
 from .dispatch_hold import dispatch_held, filter_ready, pause_reason
 from .dispatch_lease import claim_dispatch_lease  # noqa: F401  (re-exported for existing readers)
+from .manifest_revision import StaleManifestError
 from .module_ref import _ModuleRef
 from .park_options import run_park_options_sweep
 from .rebrief import (
@@ -53,6 +54,7 @@ from .review_gate_notice import clear_review_gate_notice, should_notify_review_g
 from .role_routing_scope import layer_routing_for_manifest, layer_routing_kwargs
 from .stall_scan import run_stall_scan
 from .store_records import validate_plan_name
+from .wake import request_wake
 from .wedge_io import run_wedge_scan
 
 # MERGEATTR-1: ``_merge_mod``'s story-key adjudication context is bound around
@@ -216,19 +218,40 @@ def _advance_pipeline_locked(plan_name: str) -> dict[str, Any]:
     _advance_pipeline_locked_impl; every sweep is advisory and fail-open (C2).
     """
     try:
-        run_triage_sweep(plan_name)
-    except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
-        logging.getLogger("pipeline").warning("triage sweep raised; tick continues")
-    run_park_options_sweep(plan_name)  # never raises (see pipeline/park_options.py)
-    try:
-        run_wedge_scan(plan_name)
-    except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
-        logging.getLogger("pipeline").warning("wedge scan raised; tick continues")
-    try:
-        run_stall_scan(plan_name)
-    except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
-        logging.getLogger("pipeline").warning("stall scan raised; tick continues")
-    return _impl_ref(plan_name)
+        try:
+            run_triage_sweep(plan_name)
+        except StaleManifestError:
+            raise
+        except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
+            logging.getLogger("pipeline").warning("triage sweep raised; tick continues")
+        run_park_options_sweep(plan_name)  # never raises (see pipeline/park_options.py)
+        try:
+            run_wedge_scan(plan_name)
+        except StaleManifestError:
+            raise
+        except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
+            logging.getLogger("pipeline").warning("wedge scan raised; tick continues")
+        try:
+            run_stall_scan(plan_name)
+        except StaleManifestError:
+            raise
+        except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
+            logging.getLogger("pipeline").warning("stall scan raised; tick continues")
+        return _impl_ref(plan_name)
+    except StaleManifestError as exc:
+        # Another writer committed a change to this plan after this tick
+        # loaded it. The rest of the tick would save copies that are now out
+        # of date, so it stops here: the next tick re-reads. No story is
+        # marked failed for this.
+        logging.getLogger("pipeline").warning(
+            "plan %s changed during its tick (loaded revision %s, stored revision %s); "
+            "abandoning the rest of the tick",
+            plan_name,
+            exc.loaded_revision,
+            exc.stored_revision,
+        )
+        request_wake(plan_name, "manifest changed during tick")
+        return {"ok": True, "skipped": "plan_changed"}
 
 
 # "dispatch is waiting" notice (hrf-04): a tick whose dispatch-eligible stories

@@ -22,7 +22,18 @@ def get_manifest(store: Any, plan_name: str) -> dict | None:
 
 
 def put_manifest(store: Any, plan_name: str, manifest: dict) -> None:
-    """Write the plan's manifest in the bound namespace."""
+    """Write the plan's manifest in the bound namespace, refusing a stale copy.
+
+    A plugin store's records are the plugin itself, which has no revision
+    check, so its writes go through ``PluginStore.save_manifest``, where the
+    check lives. Every other record store checks inside its own save. Imported
+    here because ``store_plugin`` sits above this module in the import graph.
+    """
+    from .store_plugin import PluginStore
+
+    if isinstance(store, PluginStore):
+        store.save_manifest(plan_name, manifest)
+        return
     store.records().put_manifest(current_namespace(), plan_name, manifest)
 
 

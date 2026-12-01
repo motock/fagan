@@ -40,6 +40,7 @@ from pipeline import (
     store_sqlite_usage,
 )
 from pipeline.concurrency import PLAN_LOCK_RETRY_INTERVAL_SECONDS
+from pipeline.manifest_revision import ManifestWriteBusyError, mark_saved, next_document
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
@@ -216,8 +217,17 @@ class SqliteStore(
         return document
 
     def save_manifest(self, plan_name: str, manifest: dict[str, Any]) -> None:
-        with self._guard:
-            self._write_row(plan_name, manifest)
+        """Write the manifest unless the stored row moved past the one loaded.
+
+        Runs inside this plan's transaction (reentrant), so the compare and the
+        row write commit together or not at all.
+        """
+        with self.transaction(plan_name) as acquired:
+            if not acquired:
+                raise ManifestWriteBusyError(plan_name)
+            document = next_document(plan_name, self._stored_document(plan_name), manifest)
+            self._write_row(plan_name, document)
+        mark_saved(manifest, document)
 
     def list_manifests(self) -> list[str]:
         """List the plans the database records."""

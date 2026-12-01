@@ -18,6 +18,7 @@ from .concurrency import PlanLockReacquireTimeout, _has_live_test_author_phase
 from .dispatch import _resolve_dispatch_target
 from .dispatch_fence import blocks_reclaim
 from .dispatch_lease import claim_dispatch_lease
+from .manifest_revision import StaleManifestError
 from .role_routing_scope import layer_routing_for_manifest, layer_routing_kwargs
 
 
@@ -222,6 +223,10 @@ def _launch_claimed_story(plan_name: str, key: str, summary: dict[str, Any]) -> 
             summary["dispatched"].append(key)
         else:
             summary.setdefault("skipped", []).append(key)
+    except StaleManifestError:
+        # The plan changed under this tick: abort the tick rather than counting
+        # the refusal as a failed dispatch. advance.py handles it.
+        raise
     except PlanLockReacquireTimeout:
         # The plan flock could not be re-acquired after the released
         # window: this thread no longer holds it, so any further

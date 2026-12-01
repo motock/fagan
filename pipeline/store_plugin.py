@@ -17,6 +17,7 @@ from typing import Any
 
 from app.plugin_loader import require_methods
 from pipeline.actor import current_namespace
+from pipeline.manifest_revision import ManifestWriteBusyError, mark_saved, next_document
 from pipeline.store_records import RECORD_STORE_METHODS
 
 #: Every name a plugin record store must provide: the record surface
@@ -98,7 +99,20 @@ class PluginStore:
         return self._plugin.get_manifest(_namespace(), plan_name)
 
     def save_manifest(self, plan_name: str, manifest: dict[str, Any]) -> None:
-        self._plugin.put_manifest(_namespace(), plan_name, manifest)
+        """Write the manifest unless the stored copy moved past the one loaded.
+
+        The plugin's own ``put_manifest`` has no revision check and its protocol
+        is unchanged, so the compare runs here, inside the plugin's transaction
+        for this plan. The bound-records writer routes through this method too.
+        """
+        namespace = _namespace()
+        with self._plugin.transaction(namespace, plan_name) as acquired:
+            if not acquired:
+                raise ManifestWriteBusyError(plan_name)
+            stored = self._plugin.get_manifest(namespace, plan_name)
+            document = next_document(plan_name, stored, manifest)
+            self._plugin.put_manifest(namespace, plan_name, document)
+        mark_saved(manifest, document)
 
     def list_manifests(self) -> list[str]:
         return sorted(self._plugin.list_plans(_namespace()))

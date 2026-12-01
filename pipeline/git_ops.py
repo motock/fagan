@@ -357,18 +357,17 @@ def _worktree_new_commits(
     return ("yes" if r.stdout.strip() else "no"), base
 
 
-def _worktree_has_new_commits(
-    worktree: Path, story_key: str, base_branch: str, recorded: str | None = None
-) -> bool:
+def _worktree_has_new_commits(worktree: Path, story_key: str, base_branch: str) -> bool:
     """True iff the agent branch has any commits not on base_branch.
 
     A thin wrapper over :func:`_worktree_new_commits`: only ``"yes"`` is True,
     so an unresolvable base fails closed exactly like any other git error — a
     broken worktree is the orchestrator's problem to surface elsewhere; we'd
     rather mark a real attempt failed than let a transient git hiccup silently
-    re-dispatch.
+    re-dispatch. It checks the convention branch; a caller holding a recorded
+    branch calls :func:`_worktree_new_commits` with it.
     """
-    return _worktree_new_commits(worktree, story_key, base_branch, recorded)[0] == "yes"
+    return _worktree_new_commits(worktree, story_key, base_branch)[0] == "yes"
 
 
 def _worktree_has_non_wip_commits(

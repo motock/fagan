@@ -13,9 +13,24 @@ from pathlib import Path
 from typing import Any
 
 from . import bound_records, persistence, server_bindings
-from .branch_names import recorded_kwargs
+from .git_ops import _worktree_new_commits
 from .no_progress import classify_no_progress
 from .story_fields import merge_into_fresh_manifest
+
+
+def agent_branch_has_commits(story, worktree, story_key, base_branch) -> bool:
+    """Whether the story's agent branch has commits beyond ``base_branch``.
+
+    A recorded branch is checked by name, so a story dispatched in a namespace
+    keeps checking the branch it was given. A story with none keeps the
+    ``_worktree_has_new_commits`` seam, which checks the convention branch.
+    """
+    recorded = story.get("branch")
+    if recorded:
+        return _worktree_new_commits(worktree, story_key, base_branch, recorded)[0] == "yes"
+    return server_bindings.server()._worktree_has_new_commits(
+        worktree, story_key, base_branch=base_branch
+    )
 
 
 def check_no_new_commit_since_review(
@@ -162,9 +177,8 @@ def route_acceptance_failure_to_review(
         not passed
         and story["status"] == "failed"
         and os.environ.get("PIPELINE_REVIEW_ON_ACCEPTANCE_FAIL", "0") == "1"
-        and server_bindings.server()._worktree_has_new_commits(
-            worktree, story_key, base_branch=server_bindings.server()._default_branch(),
-            **recorded_kwargs(story),
+        and agent_branch_has_commits(
+            story, worktree, story_key, server_bindings.server()._default_branch()
         )
     ):
         story["status"] = "tests_passed"  # reviewable; reviewer sees the failure

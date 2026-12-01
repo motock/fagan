@@ -20,11 +20,15 @@ class WorktreeRefused(ValueError):
     """
 
 
-def recorded_kwargs(story: dict) -> dict:
-    """``{"recorded": branch}`` when the story has a dispatched branch, else
-    ``{}`` so callers of branch resolvers stay unchanged for legacy stories."""
-    branch = story.get("branch")
+def recorded_branch_kwargs(branch: str | None) -> dict:
+    """``{"recorded": branch}`` when a dispatched branch is given, else ``{}``
+    so callers of branch resolvers stay unchanged for legacy stories."""
     return {"recorded": branch} if branch else {}
+
+
+def recorded_kwargs(story: dict) -> dict:
+    """``recorded_branch_kwargs`` for the branch recorded on ``story``."""
+    return recorded_branch_kwargs(story.get("branch"))
 
 
 def record_story_branch(story: dict, story_key: str) -> str:

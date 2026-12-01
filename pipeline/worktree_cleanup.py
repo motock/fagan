@@ -65,9 +65,10 @@ def _status_paths(worktree: str) -> list[str] | None:
 def _branch_for(worktree: str, story_key: str, recorded: str | None = None) -> str:
     """The branch the worktree is actually on (alias-aware), else the recorded
     or convention branch."""
+    from .branch_names import recorded_branch_kwargs
     from .pr import _resolve_story_branch
 
-    return _resolve_story_branch(worktree, story_key, recorded)
+    return _resolve_story_branch(worktree, story_key, **recorded_branch_kwargs(recorded))
 
 
 def remove_finished_worktree(

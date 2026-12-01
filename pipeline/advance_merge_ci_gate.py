@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from . import advance_merge as _home
-from .branch_names import recorded_kwargs
 from .ci import SettingsContext
 from .ci_red_after_approval import CI_NOT_STARTED_PREFIX
 from .module_ref import _ModuleRef
@@ -83,12 +82,10 @@ def _select_gate_sha(
             if _rv_job:
                 _home.cancel_merge_reverify(_rv_job)
             gate_error, pushed_sha = _rebase_and_push_for_merge(
-                plan_name, key, branch, worktree, **recorded_kwargs(story)
+                plan_name, key, branch, worktree
             )
     else:
-        gate_error, pushed_sha = _rebase_and_push_for_merge(
-            plan_name, key, branch, worktree, **recorded_kwargs(story)
-        )
+        gate_error, pushed_sha = _rebase_and_push_for_merge(plan_name, key, branch, worktree)
     if not gate_error and pushed_sha:
         # The merge gate's own rebase and force-push move the branch head
         # AFTER the review: that is expected, so the verdict is re-bound to

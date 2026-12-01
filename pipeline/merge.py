@@ -72,9 +72,7 @@ def _merge_gate_ci_status(
     return _ci._ci_status_once(branch, sha=sha, settings=settings)
 
 
-def _rebase_and_push_for_merge(
-    plan_name, key, branch, worktree, recorded: str | None = None
-) -> tuple[str, str]:
+def _rebase_and_push_for_merge(plan_name, key, branch, worktree) -> tuple[str, str]:
     """Make the story branch landable: rebase it and force-push the result.
 
     The rebase + force-push themselves live behind the forge seam
@@ -114,7 +112,11 @@ def _rebase_and_push_for_merge(
     # a subprocess (the rebase helper below applies the same guard).
     resolved = branch
     if worktree and Path(worktree).is_dir():
-        resolved = _resolve_story_branch(worktree, key, recorded)
+        # The recorded branch is read from the story record, not passed in:
+        # a story dispatched before namespaced names keeps its agent/<key>.
+        manifest = _store.get_manifest_or_none(plan_name) or {}
+        story = manifest.get("stories", {}).get(key) or {}
+        resolved = _resolve_story_branch(worktree, key, **recorded_kwargs(story))
 
     prepared = get_forge(str(REPO_ROOT)).prepare_merge(worktree, resolved)
     if prepared.get("auto_resolved"):

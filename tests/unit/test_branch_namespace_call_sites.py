@@ -147,21 +147,71 @@ def test_should_merge_convention_branch_for_story_without_recorded_branch(
     assert forge.merged == ["agent/team-a/s1"]
 
 
+@pytest.fixture
+def merge_gate_store():
+    """The real server store; the autouse conftest fixture isolates its plan dir."""
+    from pipeline import server as pserver
+
+    return pserver._store
+
+
+def _seed_team_story(store, story):
+    with bind_namespace("team-a"):
+        store.save_manifest("go", {"name": "go", "repo_root": "/repos/alpha", "stories": {"S1": story}})
+
+
 def test_should_push_recorded_branch_in_merge_gate_under_bound_namespace(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, merge_gate_store
 ):
     forge = _RecordingForge()
     monkeypatch.setattr("pipeline.forge.get_forge", lambda root: forge)
+    _seed_team_story(merge_gate_store, {"summary": "a story", "branch": "agent/s1"})
     worktree = _story_repo(tmp_path / "wt", "agent/s1", "real work")
     with bind_namespace("team-a"):
-        merge._rebase_and_push_for_merge("go", "S1", "agent/s1", str(worktree), recorded="agent/s1")
+        merge._rebase_and_push_for_merge("go", "S1", "agent/team-a/s1", str(worktree))
     assert forge.pushed == ["agent/s1"]
+
+
+def test_should_push_convention_branch_in_merge_gate_for_story_without_recorded_branch(
+    tmp_path, monkeypatch, merge_gate_store
+):
+    forge = _RecordingForge()
+    monkeypatch.setattr("pipeline.forge.get_forge", lambda root: forge)
+    _seed_team_story(merge_gate_store, {"summary": "a story"})
+    worktree = _story_repo(tmp_path / "wt", "agent/s1", "real work")
+    with bind_namespace("team-a"):
+        merge._rebase_and_push_for_merge("go", "S1", "agent/team-a/s1", str(worktree))
+    assert forge.pushed == ["agent/team-a/s1"]
 
 
 def test_should_count_new_commits_on_recorded_branch_under_bound_namespace(tmp_path):
     repo = _story_repo(tmp_path / "wt", "agent/s1", "real work")
     with bind_namespace("team-a"):
-        assert git_ops._worktree_has_new_commits(repo, "S1", "master", recorded="agent/s1")
+        assert git_ops._worktree_new_commits(repo, "S1", "master", "agent/s1")[0] == "yes"
+
+
+def test_should_report_unknown_new_commits_for_an_unresolvable_base_under_bound_namespace(
+    tmp_path,
+):
+    repo = _story_repo(tmp_path / "wt", "agent/s1", "real work")
+    with bind_namespace("team-a"):
+        assert git_ops._worktree_new_commits(repo, "S1", "no-such-base", "agent/s1")[0] == "unknown"
+
+
+def test_should_count_recorded_branch_for_story_status_under_bound_namespace(tmp_path):
+    from pipeline import story_status_review_reuse
+
+    repo = _story_repo(tmp_path / "wt", "agent/s1", "real work")
+    with bind_namespace("team-a"):
+        assert story_status_review_reuse.agent_branch_has_commits({"branch": "agent/s1"}, str(repo), "S1", "master")
+
+
+def test_should_not_count_commits_when_the_recorded_branch_does_not_exist(tmp_path):
+    from pipeline import story_status_review_reuse
+
+    repo = _story_repo(tmp_path / "wt", "agent/s1", "real work")
+    with bind_namespace("team-a"):
+        assert not story_status_review_reuse.agent_branch_has_commits({"branch": "agent/other"}, str(repo), "S1", "master")
 
 
 def test_should_not_count_new_commits_when_only_convention_branch_is_checked(tmp_path):

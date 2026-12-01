@@ -2165,7 +2165,8 @@ story key never share a branch or a pull request. The encoding replaces each
 `/` in a two-segment namespace with `@` (`team/a` becomes `team@a`). A valid
 namespace never contains `@`, so the encoding is injective and `@` is a legal
 git ref character. The default namespace, and a process with no namespace
-bound, keep `agent/<key>`. A key equal to the encoded namespace is refused,
+bound, keep `agent/<key>`. A branch already recorded on a story is kept, so a
+story in flight keeps the branch it was dispatched with. A key equal to the encoded namespace is refused,
 for the same git reason as above.
 
 Known limit: a default-namespace story key equal to another namespace's

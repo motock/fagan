@@ -20,7 +20,7 @@ from logging import getLogger
 from typing import Any
 
 from . import forge_auth
-from .branch_names import recorded_kwargs, story_branch
+from .branch_names import recorded_branch_kwargs, recorded_kwargs, story_branch
 from .forge import get_forge
 
 
@@ -283,7 +283,7 @@ def _merge_pr(worktree: str, story_key: str, recorded: str | None = None) -> str
     is done explicitly below, from REPO_ROOT, after the merge succeeds.
     """
     repo_root = _repo_root()
-    branch = _resolve_story_branch(worktree, story_key, recorded)
+    branch = _resolve_story_branch(worktree, story_key, **recorded_branch_kwargs(recorded))
     # Recover the PR's own title (the same one _open_pr set via `gh pr
     # create --title`) and pass it explicitly as the squash commit's subject.
     # Without --subject, `gh pr merge --squash` can fall back to the branch's

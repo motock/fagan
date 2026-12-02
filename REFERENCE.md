@@ -4922,6 +4922,8 @@ the site and the board it reads.
 call; any other value, including `true`, leaves it off) to let the scheduler
 plan Jira stories. With it unset, no setting is read and no request is made.
 
+Intake visits the bound namespace, every namespace that holds a plan and, where the store offers `list_settings_namespaces`, every namespace that holds a settings record, so a team is polled before its first plan exists.
+
 **Intake also requires plan approval.** Intake runs only while
 `PIPELINE_PLAN_APPROVAL` is on (see the plan-approval row of the configuration table).
 With the approval gate off, or with an unrecognised value of it, each tick logs
@@ -5021,6 +5023,8 @@ request and is never logged, stored or put in an error.
 every call; any other value, including `true`, leaves it off) to let the
 scheduler plan labelled GitHub issues. With it unset, no setting is read and no
 request is made.
+
+Intake visits the bound namespace, every namespace that holds a plan and, where the store offers `list_settings_namespaces`, every namespace that holds a settings record, so a team is polled before its first plan exists.
 
 **Intake also requires plan approval.** It runs only while
 `PIPELINE_PLAN_APPROVAL` is on. With the gate off, or with an unrecognised

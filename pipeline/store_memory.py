@@ -189,6 +189,12 @@ class InMemoryRecordStore(
             namespaces = {stored_namespace for (stored_namespace, _) in self._manifests}
             return sorted(namespaces)
 
+    def list_settings_namespaces(self) -> list[str]:
+        """Return the sorted namespaces that hold at least one settings record."""
+        with self._lock:
+            namespaces = {stored_namespace for (stored_namespace, *_) in self._settings}
+            return sorted(namespaces)
+
     # -- plan drafts (ADR 0012 decision 3) ------------------------------
     def _draft_path(self, plan_name: str):
         """Return ``<plans dir>/<plan>.json``, resolved per call.

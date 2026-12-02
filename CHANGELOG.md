@@ -124,6 +124,7 @@ in practice.
 - The standalone installer writes the public origin as `https://<host>` when `--port` is 443, so the OIDC issuer, redirect URI, resource URL, dashboard origin and Keycloak hostname match the bare origin Keycloak puts in its discovery document. Logins on port 443 were refused with `OIDC login unavailable`. Other ports keep `https://<host>:<port>`. Existing `.env` files without `PUBLIC_ORIGIN` keep their current values.
 
 - Records written from a bus event land in the namespace of the plan the event is about, not the default: notification history, dead-letter records, `agent_dispatched`, `plan_guidance_resolved` and the `ci_complete` reconcile carry the bound namespace, and the plan-completion notice, report and completion mark are written there too. Before, a team namespace's plan showed an empty event history while its rows sat in `default`. Events with no namespace, or the default one, are unchanged.
+- GitHub Issues and Jira intake poll a team whose namespace holds its settings but no plan yet. Intake used to visit the bound namespace and the namespaces that hold a plan only, so a team's first plan could never arrive from a ticket on a deployment with one namespace per team. The new optional store capability `list_settings_namespaces()` reports every namespace that holds a settings record, and the store's `namespaces_with_settings` helper reads it. A store plugin must implement `list_settings_namespaces()` for the fix to take effect there; a store without it is polled as before.
 
 ### Security
 

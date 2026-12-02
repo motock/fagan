@@ -190,9 +190,16 @@ def intake_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     }
 
 
-def _seed_team(records, team, board=None):
+def _seed_team(records, team, board=None, updated_by="ops"):
     records.put_settings(
-        "default", "team", team, "", {"jira_board": board or _board()}, [], "ops", None
+        "default",
+        "team",
+        team,
+        "",
+        {"jira_board": board or _board()},
+        [],
+        updated_by,
+        None,
     )
 
 
@@ -386,7 +393,9 @@ def test_failed_decompose_result_is_treated_as_an_intake_failure(
     fake = FakeJira({"ABC": [_issue("ABC-10")]})
     _use_fake(monkeypatch, fake)
     monkeypatch.setattr(
-        service, "_run_decompose_detailed", lambda r, repo_root=None, layer_routing=None: ("", "boom")
+        service,
+        "_run_decompose_detailed",
+        lambda r, repo_root=None, layer_routing=None: ("", "boom"),
     )
 
     assert jira_intake.run_jira_intake(1000.0)["failed"] == 1
@@ -1069,3 +1078,117 @@ def test_disabled_intake_never_lists_settings_namespaces(
 
     assert jira_intake.run_jira_intake(1000.0) == {}
     assert listed == []
+
+
+# ---------------------------------------------------------------------------
+# delegate: the subject that configured the team holds the plan's authority
+# ---------------------------------------------------------------------------
+
+CONFIGURER = (
+    "https://idp.example.test/realms/pipeline#11111111-2222-3333-4444-555555555555"
+)
+NO_DELEGATE_MESSAGE = "ticket intake plan has no delegate"
+
+
+def _saved_plan(name: str) -> dict:
+    return json.loads((server.PLAN_DIR / f"{name}.json").read_text())
+
+
+def test_plan_names_the_configuring_subject_as_its_delegate(intake_env, monkeypatch):
+    _seed_org(intake_env["records"])
+    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _use_fake(monkeypatch, FakeJira({"ABC": [_issue("ABC-123")]}))
+
+    jira_intake.run_jira_intake(1000.0)
+
+    assert _saved_plan("jira-abc-123")["delegates"] == [CONFIGURER]
+
+
+def test_plan_saved_for_the_configuring_subject_has_no_owner_key(
+    intake_env, monkeypatch
+):
+    _seed_org(intake_env["records"])
+    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _use_fake(monkeypatch, FakeJira({"ABC": [_issue("ABC-123")]}))
+
+    jira_intake.run_jira_intake(1000.0)
+
+    assert "owner" not in _saved_plan("jira-abc-123")
+
+
+def test_decomposer_owner_key_is_discarded(intake_env, monkeypatch):
+    _seed_org(intake_env["records"])
+    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _decompose_with(monkeypatch, {"owner": "mallory"})
+    _use_fake(monkeypatch, FakeJira({"ABC": [_issue("ABC-123")]}))
+
+    jira_intake.run_jira_intake(1000.0)
+
+    assert "owner" not in _saved_plan("jira-abc-123")
+
+
+def test_decomposer_delegates_are_replaced_by_the_configuring_subject(
+    intake_env, monkeypatch
+):
+    _seed_org(intake_env["records"])
+    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _decompose_with(monkeypatch, {"delegates": ["mallory"]})
+    _use_fake(monkeypatch, FakeJira({"ABC": [_issue("ABC-123")]}))
+
+    jira_intake.run_jira_intake(1000.0)
+
+    assert _saved_plan("jira-abc-123")["delegates"] == [CONFIGURER]
+
+
+@pytest.mark.parametrize(
+    "configured_by",
+    [
+        "local-operator",
+        "",
+        "   ",
+        "x" * 257,
+        "line\nbreak",
+        "system:scheduler",
+    ],
+    ids=[
+        "local-operator",
+        "empty",
+        "blank",
+        "over-256-characters",
+        "control-character",
+        "system-prefix",
+    ],
+)
+def test_unusable_configuring_subject_plans_with_no_delegate(
+    intake_env, monkeypatch, configured_by
+):
+    _seed_org(intake_env["records"])
+    _seed_team(intake_env["records"], "alpha", updated_by=configured_by)
+    _use_fake(monkeypatch, FakeJira({"ABC": [_issue("ABC-123")]}))
+
+    counts = jira_intake.run_jira_intake(1000.0)
+
+    assert counts["planned"] == 1
+    assert _saved_plan("jira-abc-123")["delegates"] == []
+
+
+def test_no_delegate_logs_one_warning_without_subject_or_ticket_text(
+    intake_env, monkeypatch, caplog
+):
+    _seed_org(intake_env["records"])
+    _seed_team(intake_env["records"], "alpha", updated_by="system:scheduler")
+    _use_fake(
+        monkeypatch,
+        FakeJira({"ABC": [_issue("ABC-123", "Add login")]}),
+    )
+    caplog.set_level(logging.WARNING)
+
+    jira_intake.run_jira_intake(1000.0)
+
+    notes = [r for r in caplog.records if r.getMessage() == NO_DELEGATE_MESSAGE]
+    assert len(notes) == 1
+    assert notes[0].levelno == logging.WARNING
+    assert (notes[0].namespace, notes[0].team) == (DEFAULT_NAMESPACE, "alpha")
+    assert notes[0].reason == "no_configuring_subject"
+    assert "system:scheduler" not in caplog.text
+    assert "Add login" not in caplog.text

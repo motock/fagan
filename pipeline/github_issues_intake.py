@@ -28,7 +28,11 @@ from pipeline.github_issues_client import (
     GitHubIssuesError,
     token_source_for,
 )
-from pipeline.intake_guidance import take_questions
+from pipeline.intake_guidance import (
+    NO_DELEGATE_REASON,
+    configured_delegate,
+    take_questions,
+)
 from pipeline.live_ref import LiveRef
 from pipeline.plan_approval import approval_enabled
 from pipeline.plan_guidance import raise_guidance
@@ -127,7 +131,7 @@ def _run_namespace(namespace: str, now: float, counts: dict[str, int]) -> None:
             _skip_team(namespace, team, "both_configured")
             continue
         try:
-            _run_team(namespace, team, setting, now, counts)
+            _run_team(namespace, team, setting, now, counts, record.get("updated_by"))
         except Exception as exc:  # noqa: BLE001 - one team never stops the others
             logger.warning(
                 "github issues intake failed for team",
@@ -150,6 +154,7 @@ def _run_team(
     setting: dict[str, Any],
     now: float,
     counts: dict[str, int],
+    configured_by: object,
 ) -> None:
     slot = (namespace, team)
     last = _LAST_RUN.get(slot)
@@ -185,7 +190,9 @@ def _run_team(
     pending = [issue for issue in issues if not _is_marked(issue)]
     for issue in pending[:MAX_ISSUES_PER_RUN]:
         try:
-            _intake_issue(client, issue, team, repo_url, owner, repo, counts)
+            _intake_issue(
+                client, issue, team, repo_url, owner, repo, counts, configured_by
+            )
         except GitHubIssuesError as exc:
             if exc.kind in _STOP_KINDS:
                 _stop_team(team, exc)
@@ -247,6 +254,7 @@ def _intake_issue(
     owner: str,
     repo: str,
     counts: dict[str, int],
+    configured_by: object,
 ) -> None:
     number = issue.get("number")
     if isinstance(number, bool) or not isinstance(number, int) or number < 1:
@@ -260,7 +268,9 @@ def _intake_issue(
 
     request_text = _request_text(issue)
     try:
-        story_count, questions = _plan_story(plan_name, request_text, team, repo_url)
+        story_count, questions = _plan_story(
+            plan_name, request_text, team, repo_url, configured_by
+        )
     except Exception as exc:  # noqa: BLE001 - any decompose/save/ingest failure parks the issue
         logger.warning(
             "github issue could not be planned",
@@ -292,7 +302,11 @@ def _request_text(issue: dict[str, Any]) -> str:
 
 
 def _plan_story(
-    plan_name: str, request_text: str, team: str, repo_url: str
+    plan_name: str,
+    request_text: str,
+    team: str,
+    repo_url: str,
+    configured_by: object,
 ) -> tuple[int, list[str]]:
     """Decompose, save and ingest one plan. Returns its story count and open questions."""
     service = PipelineService()
@@ -302,6 +316,20 @@ def _plan_story(
     plan = decomposed["plan"]
     questions = take_questions(plan)
     plan["team"] = team
+    # The decomposer's output is untrusted ticket text, so it never names who
+    # holds the plan: the subject that configured the team is its one delegate.
+    plan.pop("owner", None)
+    delegate = configured_delegate(configured_by)
+    plan["delegates"] = [delegate] if delegate is not None else []
+    if delegate is None:
+        logger.warning(
+            "ticket intake plan has no delegate",
+            extra={
+                "namespace": current_namespace(),
+                "team": team,
+                "reason": NO_DELEGATE_REASON,
+            },
+        )
     if not service.save_plan(plan_name, json.dumps(plan)).get("ok"):
         raise _PlanFailed("save")
     if not service.ingest_plan(plan_name).get("ok"):

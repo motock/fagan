@@ -4953,6 +4953,8 @@ account and carry neither label below. Each issue is planned as the plan
 the team and the repo set to `repo_url`, and the Jira summary and description as
 the request. The team's `poll_seconds` bounds how often a team is searched.
 
+The plan is owned by the deployment: the person who last saved the team's settings is recorded as its delegate and so holds the owner's authority over it, any `owner` or `delegates` in the decomposer's output is discarded, and with no such person the plan has no delegate.
+
 | Outcome | Jira change |
 |---|---|
 | Planned (decompose, save and ingest succeed) | Label `fagan-planned`; status moves to `status.in_progress`; comment "Fagan planned this story into N stories. It is waiting for team lead approval.", with a link to the plan when `PIPELINE_DASHBOARD_PUBLIC_URL` is set |
@@ -5043,6 +5045,8 @@ the issue title and body, capped at 8000 characters. The team's `poll_seconds`
 bounds how often the team is polled. GitHub lists issues newest first and the
 intake reads one page of 100, so an issue older than the 100 newest labelled
 issues is not seen.
+
+The plan is owned by the deployment: the person who last saved the team's settings is recorded as its delegate and so holds the owner's authority over it, any `owner` or `delegates` in the decomposer's output is discarded, and with no such person the plan has no delegate.
 
 | Outcome | Issue change |
 |---|---|

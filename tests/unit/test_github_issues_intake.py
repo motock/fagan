@@ -188,11 +188,11 @@ def intake_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     }
 
 
-def _seed_team(records, team, github=None, jira=None):
+def _seed_team(records, team, github=None, jira=None, updated_by="ops"):
     values: dict = {"github_issues": github or _setting()}
     if jira is not None:
         values["jira_board"] = jira
-    records.put_settings("default", "team", team, "", values, [], "ops", None)
+    records.put_settings("default", "team", team, "", values, [], updated_by, None)
 
 
 def _use_fake(monkeypatch, fake: FakeGitHub) -> None:
@@ -837,3 +837,120 @@ def test_disabled_intake_never_lists_settings_namespaces(
 
     assert github_issues_intake.run_github_issues_intake(1000.0) == {}
     assert listed == []
+
+
+# ---------------------------------------------------------------------------
+# delegate: the subject that configured the team holds the plan's authority
+# ---------------------------------------------------------------------------
+
+CONFIGURER = (
+    "https://idp.example.test/realms/pipeline#11111111-2222-3333-4444-555555555555"
+)
+NO_DELEGATE_MESSAGE = "ticket intake plan has no delegate"
+
+
+def _saved_plan(name: str) -> dict:
+    return json.loads((server.PLAN_DIR / f"{name}.json").read_text())
+
+
+def _decompose_with_extra(monkeypatch, extra: dict) -> None:
+    """Stub the decomposer to return PLAN_JSON plus *extra* top-level keys."""
+
+    def _decompose(request_text, repo_root=None, layer_routing=None):
+        return json.dumps({**PLAN_JSON, **extra}), None
+
+    monkeypatch.setattr(service, "_run_decompose_detailed", _decompose)
+
+
+def test_plan_names_the_configuring_subject_as_its_delegate(intake_env, monkeypatch):
+    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
+
+    github_issues_intake.run_github_issues_intake(1000.0)
+
+    assert _saved_plan("gh-widget-5")["delegates"] == [CONFIGURER]
+
+
+def test_plan_saved_for_the_configuring_subject_has_no_owner_key(
+    intake_env, monkeypatch
+):
+    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
+
+    github_issues_intake.run_github_issues_intake(1000.0)
+
+    assert "owner" not in _saved_plan("gh-widget-5")
+
+
+def test_decomposer_owner_key_is_discarded(intake_env, monkeypatch):
+    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _decompose_with_extra(monkeypatch, {"owner": "mallory"})
+    _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
+
+    github_issues_intake.run_github_issues_intake(1000.0)
+
+    assert "owner" not in _saved_plan("gh-widget-5")
+
+
+def test_decomposer_delegates_are_replaced_by_the_configuring_subject(
+    intake_env, monkeypatch
+):
+    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _decompose_with_extra(monkeypatch, {"delegates": ["mallory"]})
+    _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
+
+    github_issues_intake.run_github_issues_intake(1000.0)
+
+    assert _saved_plan("gh-widget-5")["delegates"] == [CONFIGURER]
+
+
+@pytest.mark.parametrize(
+    "configured_by",
+    [
+        "local-operator",
+        "",
+        "   ",
+        "x" * 257,
+        "line\nbreak",
+        "system:scheduler",
+    ],
+    ids=[
+        "local-operator",
+        "empty",
+        "blank",
+        "over-256-characters",
+        "control-character",
+        "system-prefix",
+    ],
+)
+def test_unusable_configuring_subject_plans_with_no_delegate(
+    intake_env, monkeypatch, configured_by
+):
+    _seed_team(intake_env["records"], "alpha", updated_by=configured_by)
+    _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
+
+    counts = github_issues_intake.run_github_issues_intake(1000.0)
+
+    assert counts["planned"] == 1
+    assert _saved_plan("gh-widget-5")["delegates"] == []
+
+
+def test_no_delegate_logs_one_warning_without_subject_or_ticket_text(
+    intake_env, monkeypatch, caplog
+):
+    _seed_team(intake_env["records"], "alpha", updated_by="system:scheduler")
+    _use_fake(
+        monkeypatch,
+        FakeGitHub({WIDGET_PATH: [_issue(5, "Add login", "Users log in.")]}),
+    )
+    caplog.set_level(logging.WARNING)
+
+    github_issues_intake.run_github_issues_intake(1000.0)
+
+    notes = [r for r in caplog.records if r.getMessage() == NO_DELEGATE_MESSAGE]
+    assert len(notes) == 1
+    assert notes[0].levelno == logging.WARNING
+    assert (notes[0].namespace, notes[0].team) == (DEFAULT_NAMESPACE, "alpha")
+    assert notes[0].reason == "no_configuring_subject"
+    assert "system:scheduler" not in caplog.text
+    assert "Add login" not in caplog.text

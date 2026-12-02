@@ -4,6 +4,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # CodeQL refuses mixed github/codeql-action versions in one workflow, so
+    # init, analyze and upload-sarif must be updated in one pull request.
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
 
   - package-ecosystem: pip
     directory: /

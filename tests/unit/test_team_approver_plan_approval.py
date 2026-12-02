@@ -30,9 +30,7 @@ from pipeline import (
     actor,
     audit_file,
     authorization,
-    persistence,
     plan_approval,
-    server,
 )
 from pipeline.namespace_access import NamespaceDenied, enter_request_namespace
 from pipeline.namespace_resolver import (
@@ -151,13 +149,6 @@ def oidc_identity(monkeypatch):
             issuer=ISSUER,
         ),
     )
-
-
-@pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "PLAN_DIR", tmp_path)
-    monkeypatch.setattr(persistence, "PLAN_DIR", tmp_path)
-    return tmp_path
 
 
 @pytest.fixture

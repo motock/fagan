@@ -2107,6 +2107,48 @@
     "summary": "Pause Plan"
    }
   },
+  "/api/plans/{plan_name}/permissions": {
+   "get": {
+    "description": "Report which of the plan's human gates the caller may work, read-only.\n\nEach key is the policy's answer for the caller, so a console shows exactly\nthe controls core will accept. The answer is advisory: every action is still\nauthorized when it is attempted. It grants nothing, writes nothing, and\nnever names the principal, the owner, the delegates or a role.\n\n``approve`` and ``reject`` are also false for a caller whose ``auth_method``\nis not ``oidc``, because the deciding routes refuse such a caller before the\npolicy is asked.",
+    "operationId": "get_plan_permissions_api_plans__plan_name__permissions_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plan_name",
+      "required": true,
+      "schema": {
+       "title": "Plan Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Plan Permissions Api Plans  Plan Name  Permissions Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Plan Permissions"
+   }
+  },
   "/api/plans/{plan_name}/resume": {
    "post": {
     "description": "Resume a plan's execution. Delegates the manifest mutation to\n_service.resume_plan (which clears the `paused` flag) and returns the\nservice's result verbatim, except that an authorization refusal is a 403.\nA plan with no manifest is a 404, matching the archive/unarchive precedent.",

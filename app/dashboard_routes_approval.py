@@ -111,6 +111,47 @@ def get_plan_review(plan_name: str) -> dict[str, Any]:
     return _review_payload(plan_name, manifest, principal)
 
 
+@router.get("/plans/{plan_name}/permissions")
+def get_plan_permissions(plan_name: str) -> dict[str, Any]:
+    """Report which of the plan's human gates the caller may work, read-only.
+
+    Each key is the policy's answer for the caller, so a console shows exactly
+    the controls core will accept. The answer is advisory: every action is still
+    authorized when it is attempted. It grants nothing, writes nothing, and
+    never names the principal, the owner, the delegates or a role.
+
+    ``approve`` and ``reject`` are also false for a caller whose ``auth_method``
+    is not ``oidc``, because the deciding routes refuse such a caller before the
+    policy is asked.
+    """
+    try:
+        parsers._validate_key(plan_name)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=_NOT_FOUND_DETAIL) from None
+
+    service = importlib.import_module("app.dashboard")._service
+    manifest = service.get_manifest_or_none(plan_name)
+    if not isinstance(manifest, dict):
+        raise HTTPException(status_code=404, detail=_NOT_FOUND_DETAIL)
+
+    verified = getattr(actor.current_principal(), "auth_method", None) == "oidc"
+
+    def may(action: policy.Action | str) -> bool:
+        return authorization.would_authorize(action, plan_name=plan_name, manifest=manifest)
+
+    return {
+        "plan": plan_name,
+        "permissions": {
+            "approve": verified and may(policy.Action.PLAN_APPROVE),
+            "reject": verified and may(policy.Action.PLAN_REJECT),
+            "resolve_guidance": may(plan_guidance.guidance_action()),
+            "release_merge": may(policy.Action.STORY_MERGE),
+            "answer_decision": may(policy.Action.DECISION_ANSWER),
+            "pause": may(policy.Action.PLAN_PAUSE),
+        },
+    }
+
+
 def _review_payload(plan_name: str, manifest: dict, principal: Any) -> dict[str, Any]:
     """Project *manifest* into the review response for *principal*.
 

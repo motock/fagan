@@ -423,6 +423,34 @@ When no approval record exists, the key is **absent** — not `null`, not an
 empty dict — and every other summary key keeps its name and value, so the
 default-off response is byte-identical to today's.
 
+### The permissions endpoint
+
+`GET /api/plans/{plan_name}/permissions` (`app/dashboard_routes_approval.py`)
+tells the caller which of the plan's human gates it may work, so a console
+shows only the controls core will accept. The body is exactly
+`{"plan": "<plan_name>", "permissions": {...}}` with six boolean keys, each the
+policy's answer (`pipeline.authorization.would_authorize`) for the caller:
+
+| Key | Action it mirrors |
+| --- | --- |
+| `approve` | `plan:approve` |
+| `reject` | `plan:reject` |
+| `resolve_guidance` | `plan:approve` for a team approver of the namespace, otherwise `plan:ingest` (`pipeline.plan_guidance.guidance_action`) |
+| `release_merge` | `story:merge` |
+| `answer_decision` | `decision:answer` |
+| `pause` | `plan:pause` |
+
+`approve` and `reject` are also `false` for a caller whose `auth_method` is not
+`oidc`, because the deciding routes refuse such a caller before the policy is
+asked. An invalid plan key and a missing manifest are the same fixed
+`404 {"detail": "plan not found"}`. The route never writes, never returns the
+principal, the owner, the delegates or any role name, and does not depend on
+whether plan approval is enabled. The plan view gate still applies to the path,
+so a caller outside the view scope gets its `403`.
+
+The answer is advisory. Each action is still authorized when it is attempted,
+and a `true` key does not grant anything.
+
 ## 10. Non-goals
 
 - This spec does not change `REFERENCE.md`'s MCP tools section, which is

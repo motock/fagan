@@ -30,6 +30,11 @@ SUBJECT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@:-]{0,63}")
 #: subject claim, small enough that it cannot bury neighbouring log records.
 MAX_LENIENT_OWNER = 256
 
+#: An OIDC principal, ``<issuer>#<sub>``, as ``app/oidc.py`` builds it: an http
+#: or https issuer URL, one ``#``, and a non-empty subject. No whitespace and no
+#: second ``#``, so the value is one token in a log line.
+OIDC_PRINCIPAL_RE = re.compile(r"https?://[^\s#]+#[^\s#]+")
+
 #: Everything a line-oriented log must never see: C0 controls (which include
 #: ``\n``, ``\r`` and the ANSI escape), DEL, C1 controls, and the Unicode line
 #: and paragraph separators. Checked on the raw value, before stripping, because
@@ -70,6 +75,20 @@ def subject_or_none(value: object) -> str | None:
     return candidate if SUBJECT_RE.fullmatch(candidate) else None
 
 
+def oidc_principal_or_none(value: object) -> str | None:
+    """Return *value* as an OIDC principal ``<issuer>#<sub>``, or ``None``.
+
+    The shape ``app/oidc.py`` gives a login subject. It must be one line with
+    no surrounding whitespace, at most ``MAX_LENIENT_OWNER`` characters, and
+    match ``OIDC_PRINCIPAL_RE``. Non-strings are refused rather than coerced.
+    """
+    if not isinstance(value, str) or not _single_line(value):
+        return None
+    if value != value.strip() or len(value) > MAX_LENIENT_OWNER:
+        return None
+    return value if OIDC_PRINCIPAL_RE.fullmatch(value) else None
+
+
 def ownership_from_plan(plan: dict[str, Any], ingested_by: str) -> dict[str, Any]:
     """Return the ``owner``/``delegates`` pair to persist for *plan*.
 
@@ -85,9 +104,18 @@ def ownership_from_plan(plan: dict[str, Any], ingested_by: str) -> dict[str, Any
     # refused here, at the boundary. ValueError, not TypeError: the ingest path
     # turns this into its structured {"ok": False} refusal, which only catches
     # ValueError.
+    # Two shapes are accepted: a routing subject, and an OIDC principal
+    # ``<issuer>#<sub>`` (the form an OIDC login subject takes, which a
+    # subject bound cannot hold). The principal is safe here for the same
+    # reason the subject is: it is one line with no whitespace, and it is
+    # capped at MAX_LENIENT_OWNER, so the notifications log, which is
+    # line-oriented, cannot be given a new record or a long one.
     named_owner = plan.get("owner")
     if named_owner:
-        if subject_or_none(named_owner) is None:
+        if (
+            subject_or_none(named_owner) is None
+            and oidc_principal_or_none(named_owner) is None
+        ):
             raise ValueError(OWNER_REFUSAL)
         owner = named_owner
     else:

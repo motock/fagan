@@ -533,9 +533,11 @@ owner (ADR 0006); it may also re-ingest a plan it owns, while a plan owned by
 someone else stays closed to it. The grant needs a resource: a caller that
 passes none is denied, because a missing resource is not evidence that the plan
 is new. A team approver is the other human-facing grant: a principal holding `approver`
-in the request's namespace through a namespace resolver plugin is allowed `plan:approve`
-and `plan:reject` on a plan whose `Resource.namespace_roles` carry that role, and no other
-action. The roles come from `pipeline.actor.current_namespace_roles()`, never from token
+in the request's namespace through a namespace resolver plugin is allowed `plan:approve`,
+`plan:reject`, `story:merge`, `decision:answer` and `plan:pause` on a plan whose
+`Resource.namespace_roles` carry that role, and no other action. Those five are
+`app.policy.TEAM_APPROVER_ACTIONS`; the owner, delegates and operator keep every
+other action. The roles come from `pipeline.actor.current_namespace_roles()`, never from token
 claims, so the default resolver's roles grant nothing here.
 The local operator is unaffected, since its check runs first. An unauthenticated
 caller (`ANONYMOUS`, `auth_method` `none`) may never ingest.

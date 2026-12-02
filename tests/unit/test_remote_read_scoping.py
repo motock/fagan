@@ -23,9 +23,9 @@ from mcp.types import CallToolResult, TextContent
 import pipeline.server as p
 import pipeline.persistence as ppers
 import app.policy as policy_module
-from app.identity import LOCAL_OPERATOR, Principal
+from app.identity import LOCAL_OPERATOR, ROLE_APPROVER, Principal
 from pipeline import authorization
-from pipeline.actor import bind_principal
+from pipeline.actor import bind_namespace_roles, bind_principal
 from pipeline.remote_tool_policy import remote_tool_policy
 
 ALPHA_OWNER = Principal(subject="https://idp#alice", auth_method="oidc")
@@ -430,3 +430,98 @@ def test_unsafe_plan_name_is_hidden_before_the_manifest_lookup(
     assert result["isError"] is True
     assert recorder.calls == 0
     assert calls == []
+
+
+# --------------------------------------------------------------------------- #
+# A team approver reads the plans of its namespace over the remote transport
+# --------------------------------------------------------------------------- #
+
+TEAM_LEAD = Principal(subject="https://idp#lead", auth_method="oidc")
+TEAM_MEMBER = Principal(subject="https://idp#mia", auth_method="oidc")
+LEAD_ROLES = frozenset({ROLE_APPROVER})
+MEMBER_ROLES = frozenset({"author", "owner"})
+
+
+def _call_in_namespace(
+    params: object,
+    principal: Principal,
+    roles: frozenset[str],
+    result: object = SENTINEL,
+) -> tuple[Any, _Recorder]:
+    """Drive the middleware once with the request's namespace roles bound."""
+    recorder = _Recorder(result)
+
+    async def _run() -> object:
+        with bind_principal(principal), bind_namespace_roles(roles):
+            return await remote_tool_policy(_Ctx(params), recorder)
+
+    return asyncio.run(_run()), recorder
+
+
+def test_team_approver_sees_a_teammates_plan_through_check_story_status() -> None:
+    _can_view()
+    _write_plan("alpha", owner=ALPHA_OWNER.subject)
+    result, recorder = _call_in_namespace(
+        {"name": "check_story_status", "arguments": {"plan_name": "alpha"}},
+        TEAM_LEAD,
+        LEAD_ROLES,
+    )
+    assert result is SENTINEL
+    assert recorder.calls == 1
+
+
+def test_team_approver_sees_a_teammates_plan_in_list_plans() -> None:
+    _can_view()
+    _write_plan("alpha", owner=ALPHA_OWNER.subject)
+    result, _ = _call_in_namespace(
+        {"name": "list_plans", "arguments": {}},
+        TEAM_LEAD,
+        LEAD_ROLES,
+        _list_plans_result(STEMS),
+    )
+    assert "alpha" in _stems(result)
+
+
+def test_team_member_does_not_reach_a_teammates_plan() -> None:
+    _can_view()
+    _write_plan("alpha", owner=ALPHA_OWNER.subject)
+    _, recorder = _call_in_namespace(
+        {"name": "check_story_status", "arguments": {"plan_name": "alpha"}},
+        TEAM_MEMBER,
+        MEMBER_ROLES,
+    )
+    assert recorder.calls == 0
+
+
+def test_team_member_gets_the_same_hidden_result_as_a_missing_plan() -> None:
+    _can_view()
+    _write_plan("alpha", owner=ALPHA_OWNER.subject)
+    hidden, _ = _call_in_namespace(
+        {"name": "check_story_status", "arguments": {"plan_name": "alpha"}},
+        TEAM_MEMBER,
+        MEMBER_ROLES,
+    )
+    missing, _ = _call_in_namespace(
+        {"name": "check_story_status", "arguments": {"plan_name": "ghost"}},
+        TEAM_MEMBER,
+        MEMBER_ROLES,
+    )
+    assert hidden == missing
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"name": "check_story_status", "arguments": {"plan_name": "alpha"}},
+        {"name": "list_plans", "arguments": {}},
+    ],
+)
+def test_claimed_local_operator_identity_is_refused_in_a_team_namespace(
+    params: dict[str, Any],
+) -> None:
+    _can_view()
+    _write_plan("alpha", owner=ALPHA_OWNER.subject)
+    impostor = Principal(subject=LOCAL_OPERATOR.subject, auth_method="oidc")
+    result, recorder = _call_in_namespace(params, impostor, LEAD_ROLES)
+    assert result["isError"] is True
+    assert recorder.calls == 0

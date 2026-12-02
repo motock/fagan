@@ -149,6 +149,22 @@ def _coerce_action(action: Action | str) -> Action | None:
     return None
 
 
+#: The actions a team approver (see :func:`is_team_approver`) may take on a plan
+#: of its namespace, whoever owns the plan. ``plan:approve`` and ``plan:reject``
+#: are the review gate; ``story:merge``, ``decision:answer`` and ``plan:pause``
+#: are the other human gates a team leader works. Nothing else is widened: the
+#: story and config actions stay with the owner, the delegates and the operator.
+TEAM_APPROVER_ACTIONS: frozenset[Action] = frozenset(
+    {
+        Action.PLAN_APPROVE,
+        Action.PLAN_REJECT,
+        Action.STORY_MERGE,
+        Action.DECISION_ANSWER,
+        Action.PLAN_PAUSE,
+    }
+)
+
+
 class LocalPolicy:
     """The local single-operator policy: the operator may do everything.
 
@@ -189,10 +205,12 @@ class LocalPolicy:
 
     The fifth exception is a team approver: a human who holds ``approver`` in
     the request's namespace through a namespace resolver plugin (see
-    :func:`is_team_approver`) may ``plan:approve`` and ``plan:reject`` a plan
-    whose :class:`Resource` carries that namespace's roles. Those two actions
-    only; nothing else is widened, and the reserved ``system:`` branch above
-    still decides a system principal by its grant row alone.
+    :func:`is_team_approver`) may take each action in
+    :data:`TEAM_APPROVER_ACTIONS` on a plan whose :class:`Resource` carries that
+    namespace's roles -- ``plan:approve``, ``plan:reject``, ``story:merge``,
+    ``decision:answer`` and ``plan:pause``. Those five only; nothing else is
+    widened, and the reserved ``system:`` branch above still decides a system
+    principal by its grant row alone.
     """
 
     def allow(
@@ -266,14 +284,15 @@ class LocalPolicy:
         ):
             return True
 
-        # A team approver (ADR 0009 decision 3) may approve and reject a plan of
-        # the namespace it holds ``approver`` in. Only those two actions: the
-        # role is scoped by a namespace resolver plugin, so it is never read
-        # from the token, and every other action stays with the owner, the
-        # delegates and the local operator.
+        # A team approver (ADR 0009 decision 3) works the human gates of a plan
+        # in the namespace it holds ``approver`` in: the actions listed in
+        # TEAM_APPROVER_ACTIONS, whoever owns the plan. The role is scoped by a
+        # namespace resolver plugin, so it is never read from the token, and
+        # every other action stays with the owner, the delegates and the local
+        # operator.
         if (
             resource is not None
-            and resolved_action in (Action.PLAN_APPROVE, Action.PLAN_REJECT)
+            and resolved_action in TEAM_APPROVER_ACTIONS
             and is_team_approver(principal, resource.namespace_roles)
         ):
             return True

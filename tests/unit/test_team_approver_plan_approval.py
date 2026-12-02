@@ -439,13 +439,13 @@ def test_is_team_approver_is_false_without_the_approver_role():
 
 
 # --------------------------------------------------------------------------- #
-# I: the policy widens approve and reject only; can_view is unchanged
+# I: the policy widens the five TEAM_APPROVER_ACTIONS only; can_view is unchanged
 # --------------------------------------------------------------------------- #
 
 _OTHER_ACTIONS = [
     action
     for action in Action
-    if action not in (Action.PLAN_APPROVE, Action.PLAN_REJECT)
+    if action not in policy.TEAM_APPROVER_ACTIONS
 ]
 
 

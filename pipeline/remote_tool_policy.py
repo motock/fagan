@@ -21,7 +21,8 @@ from the network. stdio and the local CLI never install the middleware, so their
 behaviour is unchanged.
 
 Read tools are scoped to the plans a remote principal may see -- the plans it
-owns or is a delegate of, per ``app.policy.can_view``:
+owns or is a delegate of, or a team approver of the plan's namespace, per
+``app.policy.can_review``:
 
 * the plan-scoped read tools (``check_story_status``, ``export_plan``,
   ``get_effective_config``, ``get_story``, ``get_story_ci``, ``get_story_diff``,
@@ -66,7 +67,7 @@ from contextlib import nullcontext
 from typing import Any
 
 from app.identity import LOCAL_OPERATOR, Principal
-from app.policy import can_view
+from app.policy import can_review
 
 from . import authorization, parsers, settings_tools
 from .actor import ANONYMOUS, bind_principal, current_principal
@@ -254,7 +255,7 @@ def _passes_workspace(params: dict[str, Any]) -> bool:
 def _can_view_plan(principal: Principal, plan_name: object) -> bool:
     """Return whether *principal* may see *plan_name*, failing closed.
 
-    ``app.policy.can_view`` fails closed inside its own body; this wrapper covers
+    ``app.policy.can_review`` fails closed inside its own body; this wrapper covers
     the rest, so a manifest that raises, a malformed resource or a non-string
     plan name hides the plan instead of failing the request. The warning names
     the principal subject only -- never the plan name or the exception text.
@@ -269,7 +270,7 @@ def _can_view_plan(principal: Principal, plan_name: object) -> bool:
     try:
         manifest = authorization._load_manifest(plan_name)
         resource = authorization.resource_for(manifest, plan_name, None)
-        return can_view(principal, resource)
+        return can_review(principal, resource)
     except Exception:  # noqa: BLE001 - a raising lookup must hide, not 500
         logger.warning(
             "plan visibility lookup failed; hiding plan principal=%s", principal.subject

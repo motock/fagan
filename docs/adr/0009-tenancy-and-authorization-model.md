@@ -178,4 +178,4 @@ interrupt or close it. Owners need to run their own plans end to end.
 
 ## Amendment 2026-12-02: a team approver, scoped by a namespace resolver plugin
 
-`approver` held in the request's namespace through a namespace resolver plugin now grants `plan:approve` and `plan:reject` on that namespace's plans, the plan review read and guidance resolution on them. Roles from the default resolver are token claims that name no namespace, so they grant none of these, and agents and `system:` principals never receive scoped roles.
+`approver` held in the request's namespace through a namespace resolver plugin now grants `plan:approve` and `plan:reject` on that namespace's plans, the plan review read and guidance resolution on them. It also grants `story:merge` (releasing a held merge), `decision:answer` and `plan:pause` on those plans, whoever owns them, and the remote MCP read visibility of those plans. Roles from the default resolver are token claims that name no namespace, so they grant none of these, and agents and `system:` principals never receive scoped roles.

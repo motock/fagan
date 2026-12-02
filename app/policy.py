@@ -32,6 +32,7 @@ from typing import Protocol
 
 from app.identity import (
     LOCAL_OPERATOR,
+    ROLE_APPROVER,
     SYSTEM_AUTH_METHOD,
     SYSTEM_SCHEDULER,
     SYSTEM_SUBJECT_PREFIX,
@@ -115,6 +116,9 @@ class Resource:
     story: str = ""
     owner: str = ""
     delegates: tuple[str, ...] = ()
+    #: The roles a namespace resolver plugin scoped to the request's namespace.
+    #: Empty unless a plugin granted them; see :func:`is_team_approver`.
+    namespace_roles: frozenset[str] = frozenset()
 
 
 class Authorizer(Protocol):
@@ -182,6 +186,13 @@ class LocalPolicy:
     as a missing plan is denied. A reserved ``system:`` principal holds no
     ``decision:record`` because its grant row does not list it, and an
     unauthenticated caller holds nothing.
+
+    The fifth exception is a team approver: a human who holds ``approver`` in
+    the request's namespace through a namespace resolver plugin (see
+    :func:`is_team_approver`) may ``plan:approve`` and ``plan:reject`` a plan
+    whose :class:`Resource` carries that namespace's roles. Those two actions
+    only; nothing else is widened, and the reserved ``system:`` branch above
+    still decides a system principal by its grant row alone.
     """
 
     def allow(
@@ -252,6 +263,18 @@ class LocalPolicy:
                 (resource.owner and principal.subject == resource.owner)
                 or principal.subject in resource.delegates
             )
+        ):
+            return True
+
+        # A team approver (ADR 0009 decision 3) may approve and reject a plan of
+        # the namespace it holds ``approver`` in. Only those two actions: the
+        # role is scoped by a namespace resolver plugin, so it is never read
+        # from the token, and every other action stays with the owner, the
+        # delegates and the local operator.
+        if (
+            resource is not None
+            and resolved_action in (Action.PLAN_APPROVE, Action.PLAN_REJECT)
+            and is_team_approver(principal, resource.namespace_roles)
         ):
             return True
 
@@ -387,6 +410,28 @@ def _action_label(action: object) -> str:
     return type(action).__name__
 
 
+def can_review(principal: Principal | None, resource: Resource | None) -> bool:
+    """Return whether *principal* may read the review of the plan *resource* scopes.
+
+    That is :func:`can_view` (the local operator, the owner and a delegate) or a
+    team approver of the plan's namespace. Fails closed exactly as
+    :func:`can_view` does. :func:`can_view` itself is unchanged, so every other
+    caller keeps the narrower visibility.
+    """
+    try:
+        if can_view(principal, resource):
+            return True
+        return resource is not None and is_team_approver(
+            principal, resource.namespace_roles
+        )
+    except Exception:  # noqa: BLE001 - fail closed: any policy error hides the plan
+        logger.warning(
+            "plan review check failed; denying review principal=%s",
+            getattr(principal, "subject", None),
+        )
+        return False
+
+
 def can_view(principal: Principal | None, resource: Resource | None) -> bool:
     """Return whether *principal* may see the plan *resource* scopes.
 
@@ -418,6 +463,34 @@ def can_view(principal: Principal | None, resource: Resource | None) -> bool:
             "plan visibility check failed; denying view principal=%s",
             getattr(principal, "subject", None),
         )
+        return False
+
+
+def is_team_approver(principal: Principal | None, namespace_roles: frozenset[str]) -> bool:
+    """Return whether *principal* holds ``approver`` in the request's namespace.
+
+    ``namespace_roles`` is what a namespace resolver plugin scoped to the
+    request's namespace (``pipeline.actor.current_namespace_roles``), never the
+    principal's token claims: the default resolver's roles name no namespace,
+    so they never reach this check. Only a human login counts. An unauthenticated
+    caller, a reserved ``system:`` principal and a non-frozenset value are all
+    refused, and so is any error.
+    """
+    try:
+        if not isinstance(principal, Principal):
+            return False
+        if not isinstance(namespace_roles, frozenset):
+            return False
+        if principal.principal_type != "human":
+            return False
+        if principal.auth_method in UNAUTHENTICATED_AUTH_METHODS:
+            return False
+        if principal.auth_method == SYSTEM_AUTH_METHOD:
+            return False
+        if principal.subject.startswith(SYSTEM_SUBJECT_PREFIX):
+            return False
+        return ROLE_APPROVER in namespace_roles
+    except Exception:  # noqa: BLE001 - fail closed: any error is not an approver
         return False
 
 

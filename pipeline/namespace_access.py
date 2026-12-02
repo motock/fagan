@@ -27,7 +27,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from app.identity import Principal
-from pipeline.actor import bind_namespace
+from pipeline.actor import bind_namespace, bind_namespace_roles
 from pipeline.audit import append_host_audit
 from pipeline.namespace_resolver import (
     DefaultNamespaceResolver,
@@ -141,8 +141,31 @@ def enter_request_namespace(
     decision = verify_namespace(principal, requested)
     if not decision.allowed:
         raise NamespaceDenied(decision.reason)
-    with bind_namespace(decision.namespace):
+    with bind_namespace(decision.namespace), bind_namespace_roles(
+        _scoped_roles(principal, decision)
+    ):
         yield decision
+
+
+def _scoped_roles(principal: Principal, decision: NamespaceDecision) -> frozenset[str]:
+    """Return the roles a plugin resolver scoped to the request, or ``frozenset()``.
+
+    Only a plugin resolver may scope a role to a namespace: the default
+    resolver reports the principal's own token claims, which name no namespace
+    and so grant nothing here. Only a human is scoped (an agent's authority
+    comes from its team binding, not from a resolver's grant). Any failure to
+    work this out binds nothing, so the request runs with no scoped roles.
+    """
+    try:
+        is_plugin_resolver = not isinstance(
+            active_namespace_resolver(), DefaultNamespaceResolver
+        )
+        if is_plugin_resolver and principal.principal_type == "human":
+            return decision.roles
+        return frozenset()
+    except Exception:  # noqa: BLE001 - fail closed: no scoped roles on any error
+        logger.warning("namespace roles not scoped reason=%s", NAMESPACE_ERROR)
+        return frozenset()
 
 
 _T = TypeVar("_T")

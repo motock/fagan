@@ -4,7 +4,10 @@
 operator needs to review a plan before deciding on it: the stored approval
 record, the plan's *current* content digest (so a caller can tell the approval
 is stale), whether this viewer is the plan's author, and an explicit projection
-of each story plus :func:`pipeline.plan_review.review_warnings`.
+of each story plus :func:`pipeline.plan_review.review_warnings`. The local
+operator, the plan's owner, a delegate, and a team approver of the plan's
+namespace (``approver`` scoped to it by a namespace resolver plugin) may read
+it; nobody else gets past the 404.
 
 ``POST .../review/approve`` and ``POST .../review/request-changes`` decide: the
 caller sends the digest it was shown, and a decision made against any other
@@ -85,10 +88,11 @@ def get_plan_review(plan_name: str) -> dict[str, Any]:
     service = importlib.import_module("app.dashboard")._service
     manifest = service.get_manifest_or_none(plan_name)
 
-    # 3. Visibility, via the same policy the rest of the pipeline uses. Deny by
+    # 3. Who may read the review: the operator, the owner, a delegate, or a
+    #    team approver of the plan's namespace (``policy.can_review``). Deny by
     #    default: an unreadable resource hides the plan.
     principal = actor.current_principal()
-    visible = isinstance(manifest, dict) and policy.can_view(
+    visible = isinstance(manifest, dict) and policy.can_review(
         principal, authorization.resource_for(manifest, plan_name, None)
     )
     if not visible:

@@ -38,8 +38,6 @@ from pipeline import (
     audit,
     audit_file,
     authorization,
-    persistence,
-    server,
     view_scope,
 )
 from pipeline.namespace_resolver import NAMESPACE_RESOLVER_PLUGIN_ENV, NamespaceAccess
@@ -147,14 +145,6 @@ def oidc_identity(monkeypatch):
             issuer="https://issuer.example",
         ),
     )
-
-
-@pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    """A private plan directory per test: no manifest, decision or audit leaks."""
-    monkeypatch.setattr(server, "PLAN_DIR", tmp_path)
-    monkeypatch.setattr(persistence, "PLAN_DIR", tmp_path)
-    return tmp_path
 
 
 @pytest.fixture

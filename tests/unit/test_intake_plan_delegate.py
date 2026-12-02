@@ -115,23 +115,24 @@ def intake(plan_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     return {"plans": plans, "client": client}
 
 
-def _seed_team(updated_by: str) -> None:
+def _seed_team(configured_by: str | None) -> None:
+    setting = {
+        "enabled": True,
+        "repo_url": REPO_URL,
+        "label": LABEL,
+        "poll_seconds": 300,
+        "token_ref": "",
+    }
+    if configured_by is not None:
+        setting["configured_by"] = configured_by
     server._store.records().put_settings(
         DEFAULT_NAMESPACE,
         "team",
         "alpha",
         "",
-        {
-            "github_issues": {
-                "enabled": True,
-                "repo_url": REPO_URL,
-                "label": LABEL,
-                "poll_seconds": 300,
-                "token_ref": "",
-            }
-        },
+        {"github_issues": setting},
         [],
-        updated_by,
+        "ops",
         None,
     )
 
@@ -154,7 +155,7 @@ def test_ingested_plan_is_owned_by_the_deployment_with_the_configurer_as_delegat
 
 
 def test_ingest_without_a_configurer_leaves_the_plan_with_no_delegate(intake):
-    _seed_team("   ")
+    _seed_team(None)
 
     github_issues_intake.run_github_issues_intake(1000.0)
 

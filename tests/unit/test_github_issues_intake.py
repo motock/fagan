@@ -188,8 +188,13 @@ def intake_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     }
 
 
-def _seed_team(records, team, github=None, jira=None, updated_by="ops"):
-    values: dict = {"github_issues": github or _setting()}
+def _seed_team(
+    records, team, github=None, jira=None, updated_by="ops", configured_by=None
+):
+    setting = github or _setting()
+    if configured_by is not None:
+        setting = {**setting, "configured_by": configured_by}
+    values: dict = {"github_issues": setting}
     if jira is not None:
         values["jira_board"] = jira
     records.put_settings("default", "team", team, "", values, [], updated_by, None)
@@ -863,7 +868,7 @@ def _decompose_with_extra(monkeypatch, extra: dict) -> None:
 
 
 def test_plan_names_the_configuring_subject_as_its_delegate(intake_env, monkeypatch):
-    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _seed_team(intake_env["records"], "alpha", configured_by=CONFIGURER)
     _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
 
     github_issues_intake.run_github_issues_intake(1000.0)
@@ -874,7 +879,7 @@ def test_plan_names_the_configuring_subject_as_its_delegate(intake_env, monkeypa
 def test_plan_saved_for_the_configuring_subject_has_no_owner_key(
     intake_env, monkeypatch
 ):
-    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _seed_team(intake_env["records"], "alpha", configured_by=CONFIGURER)
     _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
 
     github_issues_intake.run_github_issues_intake(1000.0)
@@ -883,7 +888,7 @@ def test_plan_saved_for_the_configuring_subject_has_no_owner_key(
 
 
 def test_decomposer_owner_key_is_discarded(intake_env, monkeypatch):
-    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _seed_team(intake_env["records"], "alpha", configured_by=CONFIGURER)
     _decompose_with_extra(monkeypatch, {"owner": "mallory"})
     _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
 
@@ -895,7 +900,7 @@ def test_decomposer_owner_key_is_discarded(intake_env, monkeypatch):
 def test_decomposer_delegates_are_replaced_by_the_configuring_subject(
     intake_env, monkeypatch
 ):
-    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _seed_team(intake_env["records"], "alpha", configured_by=CONFIGURER)
     _decompose_with_extra(monkeypatch, {"delegates": ["mallory"]})
     _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
 
@@ -926,7 +931,7 @@ def test_decomposer_delegates_are_replaced_by_the_configuring_subject(
 def test_unusable_configuring_subject_plans_with_no_delegate(
     intake_env, monkeypatch, configured_by
 ):
-    _seed_team(intake_env["records"], "alpha", updated_by=configured_by)
+    _seed_team(intake_env["records"], "alpha", configured_by=configured_by)
     _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
 
     counts = github_issues_intake.run_github_issues_intake(1000.0)
@@ -938,7 +943,7 @@ def test_unusable_configuring_subject_plans_with_no_delegate(
 def test_no_delegate_logs_one_warning_without_subject_or_ticket_text(
     intake_env, monkeypatch, caplog
 ):
-    _seed_team(intake_env["records"], "alpha", updated_by="system:scheduler")
+    _seed_team(intake_env["records"], "alpha", configured_by="system:scheduler")
     _use_fake(
         monkeypatch,
         FakeGitHub({WIDGET_PATH: [_issue(5, "Add login", "Users log in.")]}),
@@ -954,3 +959,27 @@ def test_no_delegate_logs_one_warning_without_subject_or_ticket_text(
     assert notes[0].reason == "no_configuring_subject"
     assert "system:scheduler" not in caplog.text
     assert "Add login" not in caplog.text
+
+
+def test_updated_by_alone_does_not_name_a_delegate(intake_env, monkeypatch):
+    _seed_team(intake_env["records"], "alpha", updated_by=CONFIGURER)
+    _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
+
+    github_issues_intake.run_github_issues_intake(1000.0)
+
+    assert _saved_plan("gh-widget-5")["delegates"] == []
+
+
+def test_configured_by_is_the_delegate_when_updated_by_differs(intake_env, monkeypatch):
+    other_writer = "https://idp.example.test/realms/pipeline#99999999-0000"
+    _seed_team(
+        intake_env["records"],
+        "alpha",
+        updated_by=other_writer,
+        configured_by=CONFIGURER,
+    )
+    _use_fake(monkeypatch, FakeGitHub({WIDGET_PATH: [_issue(5)]}))
+
+    github_issues_intake.run_github_issues_intake(1000.0)
+
+    assert _saved_plan("gh-widget-5")["delegates"] == [CONFIGURER]

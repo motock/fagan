@@ -20,6 +20,7 @@ from app.plugin_loader import (
     plugin_env_name,
     require_allowlist,
 )
+from pipeline.ownership import MAX_LENIENT_OWNER, _single_line
 from pipeline.secret_refs import SecretRefError, parse_ref
 from pipeline.test_scope import TEST_SCOPE_VALUES
 
@@ -130,6 +131,9 @@ def _accepts_notification_routes(value: Any) -> bool:
     return True
 
 
+# Optional on both intake shapes: see _has_intake_fields.
+CONFIGURED_BY_FIELD = "configured_by"
+
 # Jira Cloud settings shapes (the jira_site and jira_board accept functions).
 # Pure: no I/O, no logging. A malformed value is refused without echoing it,
 # since a token-shaped value may have been pasted into the wrong field. The
@@ -201,11 +205,32 @@ def accepts_jira_site(value: Any) -> bool:
     )
 
 
+def _is_configured_by(value: Any) -> bool:
+    """True for a single-line subject of at most 256 characters once stripped."""
+    if not isinstance(value, str) or not _single_line(value):
+        return False
+    return 0 < len(value.strip()) <= MAX_LENIENT_OWNER
+
+
+def _has_intake_fields(value: dict[str, Any], required: frozenset[str]) -> bool:
+    """True when *value* holds exactly *required*, optionally plus ``configured_by``.
+
+    ``configured_by`` names the subject that configured the team's intake, which
+    the intake makes the plan's delegate. Nothing else may be added.
+    """
+    keys = set(value)
+    if keys == required:
+        return True
+    return keys == required | {CONFIGURED_BY_FIELD} and _is_configured_by(
+        value[CONFIGURED_BY_FIELD]
+    )
+
+
 def accepts_jira_board(value: Any) -> bool:
     """True for the empty safe value or a well-formed ``jira_board`` value."""
     if isinstance(value, dict) and not value:
         return True
-    if not isinstance(value, dict) or set(value) != BOARD_FIELDS:
+    if not isinstance(value, dict) or not _has_intake_fields(value, BOARD_FIELDS):
         return False
     status = value["status"]
     if not isinstance(status, dict) or set(status) != STATUS_FIELDS:
@@ -239,7 +264,9 @@ def accepts_github_issues(value: Any) -> bool:
     """
     if isinstance(value, dict) and not value:
         return True
-    if not isinstance(value, dict) or set(value) != GITHUB_ISSUES_FIELDS:
+    if not isinstance(value, dict) or not _has_intake_fields(
+        value, GITHUB_ISSUES_FIELDS
+    ):
         return False
     repo_url = value["repo_url"]
     token_ref = value["token_ref"]

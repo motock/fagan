@@ -148,7 +148,7 @@ def _run_namespace(namespace: str, now: float, counts: dict[str, int]) -> None:
                 org_id,
                 now,
                 counts,
-                record.get("updated_by"),
+                board.get("configured_by"),
             )
         except Exception as exc:  # noqa: BLE001 - one team never stops the others
             logger.warning(

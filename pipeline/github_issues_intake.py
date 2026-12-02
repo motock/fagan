@@ -131,7 +131,9 @@ def _run_namespace(namespace: str, now: float, counts: dict[str, int]) -> None:
             _skip_team(namespace, team, "both_configured")
             continue
         try:
-            _run_team(namespace, team, setting, now, counts, record.get("updated_by"))
+            _run_team(
+                namespace, team, setting, now, counts, setting.get("configured_by")
+            )
         except Exception as exc:  # noqa: BLE001 - one team never stops the others
             logger.warning(
                 "github issues intake failed for team",

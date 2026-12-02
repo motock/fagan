@@ -112,7 +112,9 @@ def intake(plan_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         github_issues_intake, "token_source_for", lambda namespace, ref: lambda: "t"
     )
-    return {"plans": plans, "client": client}
+    github_issues_intake._LAST_RUN.clear()
+    yield {"plans": plans, "client": client}
+    github_issues_intake._LAST_RUN.clear()
 
 
 def _seed_team(configured_by: str | None) -> None:
@@ -157,6 +159,7 @@ def test_ingested_plan_is_owned_by_the_deployment_with_the_configurer_as_delegat
 def test_ingest_without_a_configurer_leaves_the_plan_with_no_delegate(intake):
     _seed_team(None)
 
-    github_issues_intake.run_github_issues_intake(1000.0)
+    counts = github_issues_intake.run_github_issues_intake(1000.0)
 
+    assert counts == {"planned": 1, "existing": 0, "failed": 0}
     assert _manifest(intake["plans"])["delegates"] == []

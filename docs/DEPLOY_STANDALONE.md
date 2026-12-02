@@ -782,9 +782,8 @@ follow it before enabling the gate on a server that has plans.
 subject listed in the plan's top-level `delegates`, and the local operator. A
 team lead who is not the owner must be *named in the plan's `delegates`*, or hold
 `approver` in the request's namespace through a namespace resolver plugin. Under the
-default resolver the `approver` role on a token grants no approval right. A `system:` principal
-such as the scheduler never may, and a decision is refused for a plan whose
-digest no longer matches the content shown.
+default resolver the `approver` role on a token grants no approval right. A `system:` principal such as the scheduler never may,
+and a decision is refused for a plan whose digest no longer matches the content shown.
 
 **The three events.** Notifications fire on:
 

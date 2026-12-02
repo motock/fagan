@@ -524,7 +524,9 @@ worth having.
 `plan:dispatch`, `plan:pause`, `story:patch`, `story:interrupt`,
 `story:mark_done`, `story:merge`, `decision:answer` and `config:write` on that
 plan. Ownership adds authority for exactly those ten plan-scoped actions and
-subtracts none. `plan:ingest` is the exception that gives ownership its start:
+subtracts none. A plan may name as its `owner` a routing subject or an OIDC
+principal `<issuer>#<sub>`, and only the local operator may name an owner other
+than the caller on first ingest. `plan:ingest` is the exception that gives ownership its start:
 an authenticated principal may ingest a *present* resource
 with no owner — a legacy plan, or a plan with no manifest yet — and becomes its
 owner (ADR 0006); it may also re-ingest a plan it owns, while a plan owned by

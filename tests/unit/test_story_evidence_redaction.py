@@ -248,7 +248,7 @@ def test_should_answer_a_plan_the_caller_may_not_see_like_a_missing_plan(name, m
         "_load_manifest",
         lambda plan: {"owner": "https://idp#owner"} if plan == "alpha" else {},
     )
-    monkeypatch.setattr(policy, "can_view", lambda principal, resource: False)
+    monkeypatch.setattr(policy, "can_review", lambda principal, resource: False)
     reached = []
 
     async def call_next(_ctx):

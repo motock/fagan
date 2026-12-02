@@ -1,9 +1,11 @@
-"""List the namespaces that hold plans, through an optional store capability.
+"""List the namespaces that hold plans or settings, through optional store capabilities.
 
 A record store may offer ``list_namespaces()`` to report every namespace that
-holds at least one plan. It is a capability, not a member of the
-:class:`pipeline.store_records.RecordStore` Protocol, so a store without it
-keeps working: the listing then covers only the bound request namespace.
+holds at least one plan, and ``list_settings_namespaces()`` to report every
+namespace that holds at least one settings record. Both are capabilities, not
+members of the :class:`pipeline.store_records.RecordStore` Protocol, so a store
+without them keeps working: the plan listing then covers only the bound request
+namespace, and the settings listing covers nothing.
 """
 
 from __future__ import annotations
@@ -31,6 +33,19 @@ def namespaces_with_plans(records: RecordStore) -> list[str]:
         namespace = current_namespace()
         return [namespace] if records.list_plans(namespace) else []
     return sorted(validate_namespace(namespace) for namespace in list_namespaces())
+
+
+def namespaces_with_settings(records: RecordStore) -> list[str]:
+    """Return the sorted namespaces of ``records`` that hold a settings record.
+
+    A store without the ``list_settings_namespaces`` capability reports none, so
+    the caller's bound namespace is the only one it visits. An entry the
+    capability reports that is not a valid namespace raises; it is never skipped.
+    """
+    list_settings_namespaces = getattr(records, 'list_settings_namespaces', None)
+    if list_settings_namespaces is None:
+        return []
+    return sorted(validate_namespace(namespace) for namespace in list_settings_namespaces())
 
 
 def process_wide_namespaces(records: RecordStore, default: str) -> list[str]:

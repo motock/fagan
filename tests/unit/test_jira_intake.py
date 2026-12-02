@@ -7,16 +7,27 @@ real, the ingest is stubbed the way the repo-url tests stub it.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
-from pipeline import jira_intake, persistence, repo_clone, server, service
+from pipeline import (
+    jira_client,
+    jira_intake,
+    persistence,
+    repo_clone,
+    server,
+    service,
+    settings_store,
+)
 from pipeline.jira_client import JiraClient
+from pipeline.store_records import DEFAULT_NAMESPACE
 from pipeline.workspace import ALLOWED_REPO_ROOTS_ENV
 
 ENABLE_ENV = "PIPELINE_JIRA_ENABLED"
@@ -29,6 +40,7 @@ TOKEN_REF = "secret://env/JIRA_API_TOKEN"
 TOKEN = "tok-XYZ-do-not-leak"
 REPO_URL = "https://github.com/acme/widget"
 LINK_ORIGIN = "https://fagan.example.com"
+TEAM_NAMESPACE = "acme/beta"
 
 BOARD_STATUS = {
     "in_progress": "In Progress",
@@ -888,3 +900,172 @@ def test_question_text_and_excerpt_reach_no_log_record(
 
     assert QUESTION_TEXT not in caplog.text
     assert "Refund flow" not in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# namespaces visited by the run
+# ---------------------------------------------------------------------------
+
+
+class _NamespaceListing:
+    """A real record view with a team namespace served the way a store plugin would.
+
+    Core's file records hold the default namespace only, so ``extra_settings``
+    stands in for a plugin: it serves ``list_settings`` for the extra namespaces
+    and reports no manifest there. Every other call reaches the real records.
+    The optional listing capabilities exist only when their lists are given.
+    """
+
+    def __init__(
+        self,
+        records,
+        *,
+        extra_settings=None,
+        plan_namespaces=None,
+        settings_namespaces=None,
+    ):
+        self._records = records
+        self._extra = extra_settings or {}
+        if plan_namespaces is not None:
+            self.list_namespaces = lambda: list(plan_namespaces)
+        if settings_namespaces is not None:
+            self.list_settings_namespaces = lambda: list(settings_namespaces)
+
+    def list_settings(self, namespace):
+        if namespace in self._extra:
+            return copy.deepcopy(self._extra[namespace])
+        return self._records.list_settings(namespace)
+
+    def get_settings(self, namespace, scope, scope_id, repo):
+        if namespace in self._extra:
+            for record in self._extra[namespace]:
+                if (record["scope"], record["scope_id"], record["repo"]) == (
+                    scope,
+                    scope_id,
+                    repo,
+                ):
+                    return copy.deepcopy(record)
+            return None
+        return self._records.get_settings(namespace, scope, scope_id, repo)
+
+    def get_manifest(self, namespace, plan_name):
+        if namespace in self._extra:
+            return None
+        return self._records.get_manifest(namespace, plan_name)
+
+    def __getattr__(self, name):
+        return getattr(self._records, name)
+
+
+def _use_listing(monkeypatch, records, **capabilities) -> None:
+    view = _NamespaceListing(records, **capabilities)
+    stand_in = SimpleNamespace(records=lambda: view)
+    monkeypatch.setattr(jira_intake, "_store", stand_in)
+    monkeypatch.setattr(settings_store, "_store", stand_in)
+    # The env-backed token serves the default namespace alone; a store plugin's
+    # credential stands in for the team namespace.
+    monkeypatch.setattr(jira_client, "resolve_for_injection", lambda ref: TOKEN)
+
+
+def _team_namespace_settings() -> list[dict]:
+    """The org site and a team board of TEAM_NAMESPACE, and no plan."""
+    return [
+        {
+            "scope": "org",
+            "scope_id": "acme",
+            "repo": "",
+            "values": {"jira_site": _site()},
+            "allow_loosen": [],
+        },
+        {
+            "scope": "team",
+            "scope_id": "beta",
+            "repo": "",
+            "values": {"jira_board": _board()},
+            "allow_loosen": [],
+        },
+    ]
+
+
+def _search_calls(fake: FakeJira) -> list[httpx.Request]:
+    return [r for r in fake.requests if r.url.path == "/rest/api/3/search/jql"]
+
+
+def test_team_namespace_holding_only_settings_has_its_board_polled(
+    intake_env, monkeypatch
+):
+    records = intake_env["records"]
+    _use_listing(
+        monkeypatch,
+        records,
+        extra_settings={TEAM_NAMESPACE: _team_namespace_settings()},
+        settings_namespaces=[TEAM_NAMESPACE],
+    )
+    fake = FakeJira({"ABC": [_issue("ABC-123", "Add login")]})
+    _use_fake(monkeypatch, fake)
+
+    jira_intake.run_jira_intake(1000.0)
+
+    assert len(_search_calls(fake)) == 1
+    assert 'project = "ABC"' in json.loads(_search_calls(fake)[0].content)["jql"]
+
+
+def test_namespace_listed_by_plans_and_settings_is_polled_once(intake_env, monkeypatch):
+    records = intake_env["records"]
+    _seed_org(records)
+    _seed_team(records, "alpha")
+    _use_listing(
+        monkeypatch,
+        records,
+        plan_namespaces=[DEFAULT_NAMESPACE],
+        settings_namespaces=[DEFAULT_NAMESPACE],
+    )
+    fake = FakeJira({"ABC": [_issue("ABC-123")]})
+    _use_fake(monkeypatch, fake)
+
+    jira_intake.run_jira_intake(1000.0)
+
+    assert len(_search_calls(fake)) == 1
+
+
+def test_store_without_settings_listing_still_polls_bound_and_plan_namespaces(
+    intake_env, monkeypatch
+):
+    records = intake_env["records"]
+    _seed_org(records)
+    _seed_team(records, "alpha")
+    _use_listing(
+        monkeypatch,
+        records,
+        extra_settings={TEAM_NAMESPACE: _team_namespace_settings()},
+        plan_namespaces=[TEAM_NAMESPACE],
+    )
+    fake = FakeJira({"ABC": [_issue("ABC-123")]})
+    _use_fake(monkeypatch, fake)
+
+    jira_intake.run_jira_intake(1000.0)
+
+    assert len(_search_calls(fake)) == 2
+
+
+@pytest.mark.parametrize("value", [None, "0"])
+def test_disabled_intake_never_lists_settings_namespaces(
+    intake_env, monkeypatch, value
+):
+    if value is None:
+        monkeypatch.delenv(ENABLE_ENV, raising=False)
+    else:
+        monkeypatch.setenv(ENABLE_ENV, value)
+    records = intake_env["records"]
+    listed: list[str] = []
+
+    def _record_listing():
+        listed.append("called")
+        return [TEAM_NAMESPACE]
+
+    _use_listing(monkeypatch, records)
+    view = jira_intake._store.records()
+    view.list_settings_namespaces = _record_listing
+
+    assert jira_intake.run_jira_intake(1000.0) == {}
+    assert listed == []

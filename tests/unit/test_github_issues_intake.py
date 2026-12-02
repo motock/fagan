@@ -7,16 +7,26 @@ ingest is stubbed the way the Jira intake tests stub it.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
-from pipeline import github_issues_intake, persistence, repo_clone, server, service
+from pipeline import (
+    github_issues_intake,
+    persistence,
+    repo_clone,
+    server,
+    service,
+    settings_store,
+)
 from pipeline.github_issues_client import GitHubIssuesClient
+from pipeline.store_records import DEFAULT_NAMESPACE
 from pipeline.workspace import ALLOWED_REPO_ROOTS_ENV
 
 ENABLE_ENV = "PIPELINE_GITHUB_ISSUES_ENABLED"
@@ -30,6 +40,7 @@ LABEL = "fagan"
 PLANNED = "fagan-planned"
 FAILED = "fagan-intake-failed"
 WIDGET_PATH = "/repos/acme/widget"
+TEAM_NAMESPACE = "acme/beta"
 OTHER_PATH = "/repos/acme/other"
 
 
@@ -663,3 +674,166 @@ def test_refused_guidance_leaves_a_normally_planned_issue(
     assert counts["planned"] == 1
     assert fake.label_writes() == [[PLANNED]]
     assert "waiting for team lead approval" in fake.comment_bodies[0][2]
+
+
+# ---------------------------------------------------------------------------
+# namespaces visited by the run
+# ---------------------------------------------------------------------------
+
+
+class _NamespaceListing:
+    """A real record view with a team namespace served the way a store plugin would.
+
+    Core's file records hold the default namespace only, so ``extra_settings``
+    stands in for a plugin: it serves ``list_settings`` for the extra namespaces
+    and reports no manifest there. Every other call reaches the real records.
+    The optional listing capabilities exist only when their lists are given.
+    """
+
+    def __init__(
+        self,
+        records,
+        *,
+        extra_settings=None,
+        plan_namespaces=None,
+        settings_namespaces=None,
+    ):
+        self._records = records
+        self._extra = extra_settings or {}
+        if plan_namespaces is not None:
+            self.list_namespaces = lambda: list(plan_namespaces)
+        if settings_namespaces is not None:
+            self.list_settings_namespaces = lambda: list(settings_namespaces)
+
+    def list_settings(self, namespace):
+        if namespace in self._extra:
+            return copy.deepcopy(self._extra[namespace])
+        return self._records.list_settings(namespace)
+
+    def get_settings(self, namespace, scope, scope_id, repo):
+        if namespace in self._extra:
+            for record in self._extra[namespace]:
+                if (record["scope"], record["scope_id"], record["repo"]) == (
+                    scope,
+                    scope_id,
+                    repo,
+                ):
+                    return copy.deepcopy(record)
+            return None
+        return self._records.get_settings(namespace, scope, scope_id, repo)
+
+    def get_manifest(self, namespace, plan_name):
+        if namespace in self._extra:
+            return None
+        return self._records.get_manifest(namespace, plan_name)
+
+    def __getattr__(self, name):
+        return getattr(self._records, name)
+
+
+def _team_record(team, values):
+    return {
+        "scope": "team",
+        "scope_id": team,
+        "repo": "",
+        "values": values,
+        "allow_loosen": [],
+    }
+
+
+def _use_listing(monkeypatch, records, **capabilities) -> None:
+    view = _NamespaceListing(records, **capabilities)
+    stand_in = SimpleNamespace(records=lambda: view)
+    monkeypatch.setattr(github_issues_intake, "_store", stand_in)
+    monkeypatch.setattr(settings_store, "_store", stand_in)
+
+
+def _list_calls(fake: FakeGitHub, repo_path: str) -> list[httpx.Request]:
+    return [
+        r
+        for r in fake.requests
+        if r.method == "GET" and r.url.path == f"{repo_path}/issues"
+    ]
+
+
+def test_team_namespace_holding_only_settings_has_its_board_polled(
+    intake_env, monkeypatch
+):
+    records = intake_env["records"]
+    _use_listing(
+        monkeypatch,
+        records,
+        extra_settings={
+            TEAM_NAMESPACE: [_team_record("beta", {"github_issues": _setting()})]
+        },
+        settings_namespaces=[TEAM_NAMESPACE],
+    )
+    fake = FakeGitHub({WIDGET_PATH: [_issue(5)]})
+    _use_fake(monkeypatch, fake)
+
+    github_issues_intake.run_github_issues_intake(1000.0)
+
+    assert len(_list_calls(fake, WIDGET_PATH)) == 1
+
+
+def test_namespace_listed_by_plans_and_settings_is_polled_once(intake_env, monkeypatch):
+    records = intake_env["records"]
+    _seed_team(records, "alpha")
+    _use_listing(
+        monkeypatch,
+        records,
+        plan_namespaces=[DEFAULT_NAMESPACE],
+        settings_namespaces=[DEFAULT_NAMESPACE],
+    )
+    fake = FakeGitHub({WIDGET_PATH: [_issue(5)]})
+    _use_fake(monkeypatch, fake)
+
+    github_issues_intake.run_github_issues_intake(1000.0)
+
+    assert len(_list_calls(fake, WIDGET_PATH)) == 1
+
+
+def test_store_without_settings_listing_still_polls_bound_and_plan_namespaces(
+    intake_env, monkeypatch
+):
+    records = intake_env["records"]
+    _seed_team(records, "alpha")
+    team_setting = _setting(repo_url="https://github.com/acme/other")
+    _use_listing(
+        monkeypatch,
+        records,
+        extra_settings={
+            TEAM_NAMESPACE: [_team_record("beta", {"github_issues": team_setting})]
+        },
+        plan_namespaces=[TEAM_NAMESPACE],
+    )
+    fake = FakeGitHub({WIDGET_PATH: [_issue(5)], OTHER_PATH: [_issue(6)]})
+    _use_fake(monkeypatch, fake)
+
+    github_issues_intake.run_github_issues_intake(1000.0)
+
+    assert len(_list_calls(fake, WIDGET_PATH)) == 1
+    assert len(_list_calls(fake, OTHER_PATH)) == 1
+
+
+@pytest.mark.parametrize("value", [None, "0"])
+def test_disabled_intake_never_lists_settings_namespaces(
+    intake_env, monkeypatch, value
+):
+    if value is None:
+        monkeypatch.delenv(ENABLE_ENV, raising=False)
+    else:
+        monkeypatch.setenv(ENABLE_ENV, value)
+    records = intake_env["records"]
+    listed: list[str] = []
+
+    def _record_listing():
+        listed.append("called")
+        return [TEAM_NAMESPACE]
+
+    _use_listing(monkeypatch, records)
+    view = github_issues_intake._store.records()
+    view.list_settings_namespaces = _record_listing
+
+    assert github_issues_intake.run_github_issues_intake(1000.0) == {}
+    assert listed == []

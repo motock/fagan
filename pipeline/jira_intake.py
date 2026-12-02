@@ -32,7 +32,7 @@ from pipeline.secret_refs import SecretRefError, parse_ref
 from pipeline.service import PipelineService
 from pipeline.settings_registry import PROJECT_KEY_RE, SITE_RE
 from pipeline.settings_store import effective_setting
-from pipeline.store_namespaces import namespaces_with_plans
+from pipeline.store_namespaces import namespaces_with_plans, namespaces_with_settings
 
 logger = logging.getLogger("pipeline.jira_intake")
 
@@ -89,7 +89,12 @@ def run_jira_intake(now: float) -> dict[str, int]:
         return {}
     counts = {"planned": 0, "existing": 0, "failed": 0}
     records = _store.records()
-    for namespace in sorted({current_namespace(), *namespaces_with_plans(records)}):
+    namespaces = {
+        current_namespace(),
+        *namespaces_with_plans(records),
+        *namespaces_with_settings(records),
+    }
+    for namespace in sorted(namespaces):
         try:
             with bind_namespace(namespace):
                 _run_namespace(namespace, now, counts)

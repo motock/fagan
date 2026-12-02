@@ -33,7 +33,7 @@ from pipeline.live_ref import LiveRef
 from pipeline.plan_approval import approval_enabled
 from pipeline.plan_guidance import raise_guidance
 from pipeline.service import PipelineService
-from pipeline.store_namespaces import namespaces_with_plans
+from pipeline.store_namespaces import namespaces_with_plans, namespaces_with_settings
 
 logger = logging.getLogger("pipeline.github_issues_intake")
 
@@ -88,7 +88,12 @@ def run_github_issues_intake(now: float) -> dict[str, int]:
         return {}
     counts = {"planned": 0, "existing": 0, "failed": 0}
     records = _store.records()
-    for namespace in sorted({current_namespace(), *namespaces_with_plans(records)}):
+    namespaces = {
+        current_namespace(),
+        *namespaces_with_plans(records),
+        *namespaces_with_settings(records),
+    }
+    for namespace in sorted(namespaces):
         try:
             with bind_namespace(namespace):
                 _run_namespace(namespace, now, counts)

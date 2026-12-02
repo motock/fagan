@@ -669,8 +669,8 @@ subject, and a plan with no owner falls back to the role rule.
 
 | Tool | Required right | Who holds it |
 | --- | --- | --- |
-| `approve_plan` | `plan:approve` | owner or delegate |
-| `reject_plan` | `plan:reject` | owner or delegate |
+| `approve_plan` | `plan:approve` | owner or delegate, or a team approver (role `approver` scoped to the request's namespace by a resolver plugin) |
+| `reject_plan` | `plan:reject` | owner or delegate, or a team approver (role `approver` scoped to the request's namespace by a resolver plugin) |
 | `dispatch_story` | `plan:dispatch` | owner or delegate |
 | `advance_pipeline` | `plan:dispatch`, per plan | owner or delegate of each plan it touches |
 | `advance_all_plans` | `plan:dispatch`, per plan | as above; plans the caller does not own are skipped |
@@ -687,7 +687,7 @@ subject, and a plan with no owner falls back to the role rule.
 | `get_settings`, `list_settings`, `set_setting` | `config:read` to read, `config:write` to write, at the layer named | no default rule allows `config:read` or `config:write`, and the settings check decides against a resource that names no owner, so with the default policy every remote settings call — read or write — is refused, plan owner or not; only a configured authorizer (`PIPELINE_AUTHORIZER_PLUGIN`) can permit a plan-layer read or write, and the host-only deployment layer is refused to every remote caller |
 | `ingest_plan`, `save_plan` | `plan:ingest` | the plan's owner; `save_plan` also refuses a remote `workspace` |
 | `record_security_audit` | host-scoped `config:write` | **local operator only — not reachable remotely** |
-| `resolve_plan_guidance` | `plan:ingest` | the plan's owner or a delegate, as `plan:ingest` decides; resolving a plan's guidance record clears the hold on its approval |
+| `resolve_plan_guidance` | `plan:ingest` | the plan's owner or a delegate, as `plan:ingest` decides, or a team approver (role `approver` scoped to the request's namespace by a resolver plugin, which authorizes `plan:approve` instead); resolving a plan's guidance record clears the hold on its approval |
 | `check_story_status`, `export_plan`, `get_effective_config`, `get_story_diff`, `list_decisions`, `list_ready_stories` | none beyond visibility | caller must own the plan or be its delegate; anything else gets one fixed "not available" reply |
 | `get_story_log`, `get_story_journal`, `get_story_worktree`, `get_story_events`, `list_plan_stories`, `get_story`, `get_story_ci` | none beyond visibility | plan-scoped reads on the same rule: the plan's owner or a delegate, and anything else gets the same one fixed "not available" reply. Every log line, journal entry and event message is redacted before it leaves the server, and `get_story_worktree` redacts the `scratchpad` field the same way, though its `branch`, `head`, `commits_ahead` and `uncommitted` fields are returned as recorded. Redaction turns a whole PEM private-key block, a `ghp_`/`gho_`/`ghs_`/`github_pat_`/`sk-` token literal, a `Bearer` credential, and the value after a `TOKEN`, `SECRET`, `PASSWORD`, `API_KEY` or `KEY` name into `[redacted]`, with the name and the `=`/`:` separator kept, and a returned record whose key is itself a secret name has its value replaced the same way. None of these tools takes a path argument: the plan name and story key name the story, and the server resolves its own paths |
 | `list_plans`, `list_repositories`, `verify_audit` | none beyond visibility | results are filtered to visible plans; `verify_audit` also drops its `host` entry for remote callers |
@@ -780,8 +780,9 @@ follow it before enabling the gate on a server that has plans.
 
 **Who may approve.** The plan's owner (the principal who first ingested it), any
 subject listed in the plan's top-level `delegates`, and the local operator. A
-team lead who is not the owner must be *named in the plan's `delegates`*: holding
-the `approver` role on its own grants no approval right. A `system:` principal
+team lead who is not the owner must be *named in the plan's `delegates`*, or hold
+`approver` in the request's namespace through a namespace resolver plugin. Under the
+default resolver the `approver` role on a token grants no approval right. A `system:` principal
 such as the scheduler never may, and a decision is refused for a plan whose
 digest no longer matches the content shown.
 

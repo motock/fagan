@@ -34,8 +34,10 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
+from app.policy import is_team_approver
+
 from . import bound_records, notification_links
-from .actor import current_principal
+from .actor import current_namespace_roles, current_principal
 from .audit import record_audit
 from .module_ref import _ModuleRef
 from .parsers import _validate_key
@@ -216,16 +218,23 @@ def _publish_resolved(plan_name: str) -> None:
 def resolve_guidance(plan_name: str, note: str = "") -> dict[str, Any]:
     """Settle ``plan_name``'s guidance record so the plan can be approved.
 
-    Authorized with ``plan:ingest``: the action a plan author holds to re-save
-    the plan, so whoever may revise the plan may settle its open questions.
-    Approval itself stays with whoever approves today. Refuses, with a reason
-    token, a plan with no record and a record already resolved.
+    Whoever may revise the plan, or a team approver of the plan's namespace, may
+    settle its open questions. A team approver is authorized with
+    ``plan:approve`` and everyone else with ``plan:ingest``, the action a plan
+    author holds to re-save the plan. One authorize call per request, so one
+    audit record. Approval itself stays with whoever approves today. Refuses,
+    with a reason token, a plan with no record and a record already resolved.
     """
     _validate_key(plan_name)
 
     from .authorization import authorize
 
-    refusal = authorize("plan:ingest", plan_name=plan_name)
+    settle_action = (
+        "plan:approve"
+        if is_team_approver(current_principal(), current_namespace_roles())
+        else "plan:ingest"
+    )
+    refusal = authorize(settle_action, plan_name=plan_name)
     if refusal is not None:
         return refusal
     if not isinstance(note, str):

@@ -32,7 +32,7 @@ from app.policy import (  # noqa: F401 (activate_authorizer re-exported for pipe
     is_allowed,
 )
 
-from .actor import current_principal
+from .actor import current_namespace_roles, current_principal
 from .audit import append_host_audit, record_audit
 from .telemetry import record_authz_decision
 
@@ -72,6 +72,7 @@ def resource_for(manifest: dict | None, plan_name: str, story_key: str | None) -
         story=story_key or "",
         owner=str(data.get("owner") or ""),
         delegates=tuple(data.get("delegates") or ()),
+        namespace_roles=current_namespace_roles(),
     )
 
 

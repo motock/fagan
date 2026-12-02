@@ -340,7 +340,7 @@ validated, so a refusal never reports whether a plan exists.
 | `200` | `{status, digest, decided_by, at, self_approved}` — exactly those five keys. The principal, a path and any exception text are never in the body. |
 | `403` | `dashboard approval requires login` — the caller is not an OIDC principal. |
 | `403` | `policy enforcement is disabled`. |
-| `403` | `not authorized: plan:approve` (or `plan:reject`) — the policy refused this principal, for example an `approver`-role principal who neither owns the plan nor is one of its delegates. |
+| `403` | `not authorized: plan:approve` (or `plan:reject`) — the policy refused this principal. Under the default namespace resolver this refusal applies to an `approver`-role principal who neither owns the plan nor is one of its delegates: the `approver` role in a token grants nothing there. A principal holding `approver` in the request's namespace through a namespace resolver plugin may approve and reject (see *Who may approve*). |
 | `404` | `plan not found` — an invalid plan key, or no such plan. |
 | `409` | `plan is busy; retry` — the store could not acquire the plan. Retryable: no decision record was written. |
 | `409` | `plan changed since it was displayed; reload before deciding` — `digest` is stale against the plan as it is on disk now. Nothing is written, and repeating the same stale digest stays a `409`: the route never substitutes the current digest, because that would approve content the operator never saw. |
@@ -382,10 +382,11 @@ story content the digest now binds, returned as JSON text, never rendered as
 HTML), and `warnings` from `pipeline.plan_review.review_warnings`. The manifest
 itself is never returned and the route never writes.
 
-Visibility is `app.policy.can_view` over
+Visibility is `app.policy.can_review` over
 `pipeline.authorization.resource_for(manifest, plan_name, None)`: the plan's
-owner, one of its delegates, and the local operator see it; everyone else does
-not. An invalid plan key, a missing manifest and a plan the caller may not see
+owner, one of its delegates, and the local operator see it, and so does a team
+approver: a principal holding `approver` in the request's namespace through a
+namespace resolver plugin (see *Who may approve*). Everyone else does not. An invalid plan key, a missing manifest and a plan the caller may not see
 are the **same** 404 with the **same** body, `{"detail": "plan not found"}` — no
 existence oracle. Only for a visible plan are the two gate failures reported,
 both `409`: `plan approval is not enabled` when the gate is off, and

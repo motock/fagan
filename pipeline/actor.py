@@ -57,6 +57,13 @@ _CORRELATION: ContextVar[str | None] = ContextVar(
 
 _NAMESPACE: ContextVar[str | None] = ContextVar("pipeline_namespace", default=None)
 
+#: The roles a namespace resolver *plugin* scoped to the bound namespace. Empty
+#: unless a plugin said so: the default resolver's roles are token claims, not
+#: a grant within a namespace.
+_NAMESPACE_ROLES: ContextVar[frozenset[str]] = ContextVar(
+    "pipeline_namespace_roles", default=frozenset()
+)
+
 
 @contextmanager
 def bind_principal(principal: Principal) -> Iterator[None]:
@@ -144,3 +151,21 @@ def bind_namespace(namespace: str) -> Iterator[None]:
 def current_namespace() -> str:
     """Return the bound namespace, or ``DEFAULT_NAMESPACE`` when nothing is bound."""
     return _NAMESPACE.get() or DEFAULT_NAMESPACE
+
+
+@contextmanager
+def bind_namespace_roles(roles: frozenset[str]) -> Iterator[None]:
+    """Bind *roles* as the roles scoped to the current request's namespace."""
+    if not isinstance(roles, frozenset):
+        # ValueError, not TypeError: the same refusal shape as bind_namespace.
+        raise ValueError("roles must be a frozenset")  # noqa: TRY004
+    token = _NAMESPACE_ROLES.set(roles)
+    try:
+        yield
+    finally:
+        _NAMESPACE_ROLES.reset(token)
+
+
+def current_namespace_roles() -> frozenset[str]:
+    """Return the roles scoped to the bound namespace, or ``frozenset()`` when none."""
+    return _NAMESPACE_ROLES.get()

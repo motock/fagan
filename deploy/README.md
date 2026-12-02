@@ -33,7 +33,7 @@ compiler toolchain or pip cache reaches the published image. Both stages pin
 the tag and digest `python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b`
 (the multi-architecture index digest) — never `latest`, so a rebuild of the
 same commit produces the same base. Dependabot's `docker` ecosystem entries in
-`.github/dependabot.yml` open a pull request when the digest moves.
+`.github/dependabot.yml` open a pull request when the digest moves. A new Python major or minor tag is ignored on purpose and is changed by hand, together with the two Dockerfile tests.
 
 No secret is baked in. There is no `ARG`, no `.env` is copied, and the build
 context is never copied wholesale; a `COPY . .` from the repo root would sweep

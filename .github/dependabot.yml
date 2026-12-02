@@ -19,12 +19,24 @@ updates:
   # Refreshes the pinned python:3.12-slim digest in Dockerfile and
   # deploy/Dockerfile by pull request. deploy/compose.yaml is not scanned by
   # the docker ecosystem and must be bumped by hand.
+  # The base tag is pinned by tests and moved by hand; only the digest is
+  # refreshed here, so python major and minor updates are ignored below.
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
 
   - package-ecosystem: docker
     directory: /deploy
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"

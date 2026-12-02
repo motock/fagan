@@ -113,6 +113,7 @@ in practice.
 
 ### Fixed
 
+- A plan that ticket intake (GitHub Issues or Jira) makes is owned by the deployment with no person holding its authority: the decomposer's `owner` and `delegates` are no longer honoured, and the subject named by the team's intake setting's optional `configured_by` field is recorded as the plan's delegate, so that person can approve, release merges and answer decisions on it. A setting without `configured_by` gives a plan with no delegate and one WARNING is logged.
 - A commit the forge has not indexed yet is pending CI, not unreadable: right after the merge gate pushes a story branch, GitHub can answer a read by sha with `No commit found for SHA ... (HTTP 422)`. That no longer voids a person's merge approval with `ci_unreadable`; the gate waits as it does for running checks, bounded by `merge_ci_timeout_s` (then `ci_timeout`). Any other failure to read CI stays unreadable, and a branch read is unchanged.
 - `get_effective_config` resolves its `settings` rows in the namespace bound for the call, as the merge gate does, instead of always showing the default namespace's layers; a manifest that names a namespace still wins.
 - `AdvanceWorkerPool` no longer leaves a worker child alive when it is spawned while the pool is stopping: registration and the stopping check are one step under the pool lock, and a child refused at registration is closed and terminated at once (counted as a spawn, logged at WARNING).

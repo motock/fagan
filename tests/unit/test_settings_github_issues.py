@@ -102,3 +102,34 @@ def test_github_issues_refuses_a_missing_field(missing):
 @pytest.mark.parametrize("value", [None, "", [], "https://github.com/acme/widgets"])
 def test_github_issues_refuses_a_value_that_is_not_a_dict(value):
     assert accepts_github_issues(value) is False
+
+
+CONFIGURED_BY = "https://idp.example.test/realms/pipeline#alice"
+
+
+def test_github_issues_accepts_a_value_with_a_configured_by_subject():
+    value = {**VALID_ISSUES, "configured_by": CONFIGURED_BY}
+    assert accepts_github_issues(value) is True
+
+
+def test_github_issues_accepts_a_value_without_configured_by():
+    assert accepts_github_issues(VALID_ISSUES) is True
+
+
+@pytest.mark.parametrize(
+    "configured_by",
+    ["", "   ", "x" * 257, "line\nbreak", 42, None],
+    ids=["empty", "blank", "over-256-characters", "control-character", "int", "none"],
+)
+def test_github_issues_refuses_a_malformed_configured_by(configured_by):
+    value = {**VALID_ISSUES, "configured_by": configured_by}
+    assert accepts_github_issues(value) is False
+
+
+def test_github_issues_refuses_an_extra_field_alongside_configured_by():
+    value = {
+        **VALID_ISSUES,
+        "configured_by": CONFIGURED_BY,
+        "api_base": "https://x.test",
+    }
+    assert accepts_github_issues(value) is False

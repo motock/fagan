@@ -4953,6 +4953,8 @@ account and carry neither label below. Each issue is planned as the plan
 the team and the repo set to `repo_url`, and the Jira summary and description as
 the request. The team's `poll_seconds` bounds how often a team is searched.
 
+The plan is owned by the deployment: the subject named by the setting's optional `configured_by` field is recorded as its delegate and so holds the owner's authority over it. Whoever writes the setting supplies that field (an operator's console sets it server-side to the team leader who saved the intake setting). Any `owner` or `delegates` in the decomposer's output is discarded, and a setting without `configured_by` gives a plan with no delegate.
+
 | Outcome | Jira change |
 |---|---|
 | Planned (decompose, save and ingest succeed) | Label `fagan-planned`; status moves to `status.in_progress`; comment "Fagan planned this story into N stories. It is waiting for team lead approval.", with a link to the plan when `PIPELINE_DASHBOARD_PUBLIC_URL` is set |
@@ -4974,7 +4976,7 @@ Labels and retries:
 | Setting | Layer | Value |
 |---|---|---|
 | `jira_site` | org only | `{"site": "https://<name>.atlassian.net", "email": "<service account email>", "token_ref": "secret://<provider>/<name>", "account_id": "<service account Jira accountId>"}` |
-| `jira_board` | team only | `{"enabled": bool, "project_key": "<KEY>", "repo_url": "<https git URL>", "poll_seconds": int 60 to 3600 (default 300), "status": {"in_progress": str, "in_review": str, "done": str, "parent_review": str}}` |
+| `jira_board` | team only | `{"enabled": bool, "project_key": "<KEY>", "repo_url": "<https git URL>", "poll_seconds": int 60 to 3600 (default 300), "status": {"in_progress": str, "in_review": str, "done": str, "parent_review": str}, "configured_by": "<subject>" (optional)}` |
 
 Both default to `{}`, which leaves the integration off. Each `status` value is a
 Jira status name of 1 to 60 characters. A transition matches a status name
@@ -4999,7 +5001,7 @@ Security rules:
 
 | Setting | Layer | Value |
 |---|---|---|
-| `github_issues` | team only | `{"enabled": bool, "repo_url": "https://github.com/<owner>/<repo>", "label": str 1 to 50 characters, "poll_seconds": int 60 to 3600, "token_ref": ""}` or the same with `"token_ref": "secret://<provider>/github-issues<suffix>"` |
+| `github_issues` | team only | `{"enabled": bool, "repo_url": "https://github.com/<owner>/<repo>", "label": str 1 to 50 characters, "poll_seconds": int 60 to 3600, "token_ref": "", "configured_by": "<subject>" (optional)}` or the same with `"token_ref": "secret://<provider>/github-issues<suffix>"` |
 
 The default is `{}`, which leaves the integration off. Only `repo_url` on
 `github.com` is accepted: GitHub Enterprise Server hosts are refused. `label` is
@@ -5043,6 +5045,8 @@ the issue title and body, capped at 8000 characters. The team's `poll_seconds`
 bounds how often the team is polled. GitHub lists issues newest first and the
 intake reads one page of 100, so an issue older than the 100 newest labelled
 issues is not seen.
+
+The plan is owned by the deployment: the subject named by the setting's optional `configured_by` field is recorded as its delegate and so holds the owner's authority over it. Whoever writes the setting supplies that field (an operator's console sets it server-side to the team leader who saved the intake setting). Any `owner` or `delegates` in the decomposer's output is discarded, and a setting without `configured_by` gives a plan with no delegate.
 
 | Outcome | Issue change |
 |---|---|

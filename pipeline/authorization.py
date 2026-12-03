@@ -266,6 +266,38 @@ def authorize(
     }
 
 
+def would_authorize(
+    action: Action | str,
+    *,
+    plan_name: str,
+    manifest: dict,
+) -> bool:
+    """Return what :func:`authorize` would decide for the current principal.
+
+    A read-only answer for a client that shows controls: it writes no audit
+    record, no denial record, no metric and no log line on a plain denial, so
+    asking never leaves a trace that the caller tried. It is advisory: an
+    operation is still authorized when it is attempted. It follows the same
+    order as :func:`authorize`, and any failure answers ``False``.
+    """
+    if not enforcement_enabled():
+        return True
+    action_label = action.value if isinstance(action, Action) else str(action)
+    try:
+        principal = current_principal()
+        if _agent_structural_denial(principal, action_label, _manifest_team(manifest)):
+            return False
+        return (
+            default_authorizer().allow(
+                principal, action, resource_for(manifest, plan_name, None)
+            )
+            is True
+        )
+    except Exception:  # noqa: BLE001 - an advisory answer must fail closed, never raise
+        logger.warning("authorization check failed for action=%s", action_label)
+        return False
+
+
 def refusal_for_host_config(action: Action | str, what: str) -> dict | None:
     """Return a refusal dict for a host-scoped write, or ``None``.
 

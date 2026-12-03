@@ -215,6 +215,18 @@ def _publish_resolved(plan_name: str) -> None:
     )
 
 
+def guidance_action() -> str:
+    """Return the action that settles guidance for the bound caller.
+
+    A team approver of the request's namespace settles it with ``plan:approve``
+    and everyone else with ``plan:ingest``. ``resolve_guidance`` and the
+    permissions route both ask here, so the two cannot drift apart.
+    """
+    if is_team_approver(current_principal(), current_namespace_roles()):
+        return "plan:approve"
+    return "plan:ingest"
+
+
 def resolve_guidance(plan_name: str, note: str = "") -> dict[str, Any]:
     """Settle ``plan_name``'s guidance record so the plan can be approved.
 
@@ -229,12 +241,7 @@ def resolve_guidance(plan_name: str, note: str = "") -> dict[str, Any]:
 
     from .authorization import authorize
 
-    settle_action = (
-        "plan:approve"
-        if is_team_approver(current_principal(), current_namespace_roles())
-        else "plan:ingest"
-    )
-    refusal = authorize(settle_action, plan_name=plan_name)
+    refusal = authorize(guidance_action(), plan_name=plan_name)
     if refusal is not None:
         return refusal
     if not isinstance(note, str):

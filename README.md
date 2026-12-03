@@ -422,7 +422,7 @@ in [docs/DEMO.md](docs/DEMO.md#screenshots).
   and `get_story_events`, `list_plan_stories`, `get_story` and `get_story_ci` are plan-scoped
   reads that redact secret values before returning them, and none of them
   takes a path argument, because the plan name and story key name the story.
-  `unblock_story` is the matching mutation, held to the plan's owner or a delegate, and it resets plan approval when it changes
+  `unblock_story` is the matching mutation, held to the plan's owner, a delegate or a team approver, and it resets plan approval when it changes
   the story's brief or files.
 - **Cross-plan coordination.** A story can wait on a story in another plan
   (`blocked_by`), and the pipeline warns when two plans' in-flight stories

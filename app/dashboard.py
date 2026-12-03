@@ -90,6 +90,7 @@ from app.dashboard_routes_story import (
     interrupt_story_route,
     mark_story_done_route,
     patch_story_route,
+    retry_parked_story_route,
     review_story_route,
     set_story_status_route,
     start_story_route,
@@ -961,6 +962,7 @@ app.post("/api/plans/{plan_name}/stories/{story_key}/patch")(patch_story_route)
 app.post("/api/plans/{plan_name}/stories/{story_key}/review")(review_story_route)
 app.post("/api/plans/{plan_name}/stories/{story_key}/approve_merge", responses={202: {"description": "Approval recorded; the scheduler lands the story."}})(approve_merge_route)
 app.post("/api/plans/{plan_name}/stories/{story_key}/done")(mark_story_done_route)
+app.post("/api/plans/{plan_name}/stories/{story_key}/retry", responses={200: {"model": dashboard_schemas.RetryParkedStoryResponse}})(retry_parked_story_route)
 app.get("/api/plans/{plan_name}/stories/{story_key}/park-options", responses={200: {"model": dashboard_schemas.ParkOptionsResponse}})(get_park_options_route)
 app.post("/api/plans/{plan_name}/stories/{story_key}/park-options/{option_id}/choose", responses={200: {"model": dashboard_schemas.ChooseParkOptionResponse}})(choose_park_option_route)
 app.post("/api/plans/{plan_name}/save", responses={200: {"model": dashboard_schemas.SavePlanResponse}})(save_plan)

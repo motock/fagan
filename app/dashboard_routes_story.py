@@ -255,3 +255,16 @@ def choose_park_option_route(plan_name: str, story_key: str, option_id: str) -> 
     if not result.get("ok"):
         return JSONResponse(status_code=409, content={"ok": False, "error": result["error"]})
     return result
+
+
+def retry_parked_story_route(plan_name: str, story_key: str) -> Any:
+    """Re-run a parked story. 403 without ``story:patch``; 409 when it is not parked."""
+    from pipeline.server_tools_lifecycle import retry_parked_story
+
+    result = retry_parked_story(plan_name, story_key)
+    raise_if_forbidden(result)
+    if result.get("error") == "not_parked":
+        return JSONResponse(status_code=409, content={"ok": False, "error": "not_parked"})
+    if not result.get("ok"):
+        raise HTTPException(status_code=404, detail="not found")
+    return result

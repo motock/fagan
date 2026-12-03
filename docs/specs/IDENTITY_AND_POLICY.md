@@ -514,7 +514,7 @@ worth having.
 | `plan:pause` | enforced for both pause and resume (`pipeline/merge.py`) |
 | `plan:ingest` | enforced (`pipeline/service.py`, `ingest_plan`) |
 | `plan:dispatch` | enforced (`pipeline/dispatch.py`, and `pipeline/service.py`, `mark_story_in_progress` — claiming a story is the first step of dispatch) |
-| `story:patch` | enforced (`pipeline/service.py`, `patch_story`, `set_story_status` and `checkpoint`; `checkpoint` records denials only) |
+| `story:patch` | enforced (`pipeline/service.py`, `patch_story`, `set_story_status` and `checkpoint`; `checkpoint` records denials only; the retry route, `pipeline/server_tools_lifecycle.py`, `retry_parked_story`, asks it too) |
 | `story:interrupt` | enforced (`pipeline/service.py`, `interrupt_story`) |
 | `decision:answer` | enforced on the dashboard decision route (`app/dashboard.py`) |
 | `config:write` | enforced for `set_plan_role_config` and `patch_plan` (`pipeline/service.py`), and for `set_role_default` through `refusal_for_host_config`, which decides against an empty resource and records in `<PLAN_DIR>/.audit.host.jsonl` because the model registry belongs to the host, not to a plan |

@@ -508,7 +508,7 @@ worth having.
 | Action | Status |
 | --- | --- |
 | `story:merge` | enforced (`pipeline/merge.py`) |
-| `story:mark_done` | enforced (`pipeline/ci.py`) |
+| `story:mark_done` | enforced (`pipeline/ci.py`, `mark_story_done`; and `pipeline/service_story_ops.py`, `set_story_status` with status `done`) |
 | `plan:approve` | enforced (`pipeline/plan_approval.py`) |
 | `plan:reject` | enforced (`pipeline/plan_approval.py`) |
 | `plan:pause` | enforced for both pause and resume (`pipeline/merge.py`) |

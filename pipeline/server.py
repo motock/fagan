@@ -923,6 +923,7 @@ def set_story_status(plan_name: str, story_key: str, status: str) -> dict[str, A
     (todo/in_progress/running/interrupted/failed/tests_passed/pr_open/
     changes_requested/parked/done) - this is a sanctioned status change, not
     a way to invent pipeline state the rest of the code doesn't expect.
+    Setting ``done`` also needs ``story:mark_done``, the action ``mark_story_done`` asks.
     """
     return _service.set_story_status(plan_name, story_key, status)
 

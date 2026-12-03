@@ -161,6 +161,7 @@ TEAM_APPROVER_ACTIONS: frozenset[Action] = frozenset(
         Action.STORY_MERGE,
         Action.DECISION_ANSWER,
         Action.PLAN_PAUSE,
+        Action.STORY_PATCH,
     }
 )
 
@@ -208,7 +209,7 @@ class LocalPolicy:
     :func:`is_team_approver`) may take each action in
     :data:`TEAM_APPROVER_ACTIONS` on a plan whose :class:`Resource` carries that
     namespace's roles -- ``plan:approve``, ``plan:reject``, ``story:merge``,
-    ``decision:answer`` and ``plan:pause``. Those five only; nothing else is
+    ``decision:answer``, ``plan:pause`` and ``story:patch``. Those six only; nothing else is
     widened, and the reserved ``system:`` branch above still decides a system
     principal by its grant row alone.
     """

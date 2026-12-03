@@ -99,6 +99,11 @@ def _set_story_status_impl(self, plan_name: str, story_key: str, status: str) ->
             "error": f"invalid status {status!r}: "
             f"must be one of {sorted(_VALID_STORY_STATUSES)}",
         }
+    if status == "done":
+        from .authorization import authorize
+        refusal = authorize("story:mark_done", plan_name=plan_name, story_key=story_key)
+        if refusal is not None:
+            return refusal
 
     wait_seconds = command_lock_wait_seconds()
     with _store.transaction(plan_name, wait_seconds) as acquired:

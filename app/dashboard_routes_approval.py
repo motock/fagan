@@ -148,6 +148,7 @@ def get_plan_permissions(plan_name: str) -> dict[str, Any]:
             "release_merge": may(policy.Action.STORY_MERGE),
             "answer_decision": may(policy.Action.DECISION_ANSWER),
             "pause": may(policy.Action.PLAN_PAUSE),
+            "patch_story": may(policy.Action.STORY_PATCH),
         },
     }
 

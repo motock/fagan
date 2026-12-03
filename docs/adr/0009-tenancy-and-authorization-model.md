@@ -176,6 +176,10 @@ Why: a standalone server has no local operator at the client, so a remote
 (OIDC) owner could approve and dispatch a plan but not patch, pause,
 interrupt or close it. Owners need to run their own plans end to end.
 
+## Amendment 2026-12-03: a team approver may patch a story
+
+`approver` held in the request's namespace through a namespace resolver plugin now also grants `story:patch` on that namespace's plans, whoever owns them. The reason: a story parked on a plan that no team member owns could not have its brief corrected, because only the owner, the delegates and the operator held `story:patch`. A brief changed this way still resets the plan's approval; `story:interrupt`, `story:mark_done`, `plan:dispatch`, `plan:ingest` and `config:write` stay with the owner, the delegates and the operator.
+
 ## Amendment 2026-12-02: a team approver, scoped by a namespace resolver plugin
 
 `approver` held in the request's namespace through a namespace resolver plugin now grants `plan:approve` and `plan:reject` on that namespace's plans, the plan review read and guidance resolution on them. It also grants `story:merge` (releasing a held merge), `decision:answer` and `plan:pause` on those plans, whoever owns them, and the remote MCP read visibility of those plans. Roles from the default resolver are token claims that name no namespace, so they grant none of these, and agents and `system:` principals never receive scoped roles.

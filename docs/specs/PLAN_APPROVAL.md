@@ -428,7 +428,7 @@ default-off response is byte-identical to today's.
 `GET /api/plans/{plan_name}/permissions` (`app/dashboard_routes_approval.py`)
 tells the caller which of the plan's human gates it may work, so a console
 shows only the controls core will accept. The body is exactly
-`{"plan": "<plan_name>", "permissions": {...}}` with six boolean keys, each the
+`{"plan": "<plan_name>", "permissions": {...}}` with seven boolean keys, each the
 policy's answer (`pipeline.authorization.would_authorize`) for the caller:
 
 | Key | Action it mirrors |
@@ -439,6 +439,7 @@ policy's answer (`pipeline.authorization.would_authorize`) for the caller:
 | `release_merge` | `story:merge` |
 | `answer_decision` | `decision:answer` |
 | `pause` | `plan:pause` |
+| `patch_story` | `story:patch` |
 
 `approve` and `reject` are also `false` for a caller whose `auth_method` is not
 `oidc`, because the deciding routes refuse such a caller before the policy is

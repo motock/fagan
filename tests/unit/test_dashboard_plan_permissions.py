@@ -6,7 +6,7 @@ so a console shows exactly the controls core will accept:
 
 * ``approve`` -> ``plan:approve``, ``reject`` -> ``plan:reject``,
   ``release_merge`` -> ``story:merge``, ``answer_decision`` -> ``decision:answer``,
-  ``pause`` -> ``plan:pause``;
+  ``pause`` -> ``plan:pause``, ``patch_story`` -> ``story:patch``;
 * ``resolve_guidance`` -> the action :func:`pipeline.plan_guidance.guidance_action`
   names, the same choice ``resolve_guidance`` makes;
 * ``approve`` and ``reject`` are false for a caller whose ``auth_method`` is not
@@ -48,7 +48,7 @@ PERMISSIONS = "/api/plans/{}/permissions"
 NAMESPACE = "acme/beta"
 NOT_FOUND = {"detail": "plan not found"}
 DENIED = "view_scope_denied"
-SIX_KEYS = {"approve", "reject", "resolve_guidance", "release_merge", "answer_decision", "pause"}
+SIX_KEYS = {"approve", "reject", "resolve_guidance", "release_merge", "answer_decision", "pause", "patch_story"}
 
 _TOKENS = {
     "tok-alice": Principal(subject="alice", auth_method="oidc"),

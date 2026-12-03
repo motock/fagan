@@ -678,10 +678,10 @@ subject, and a plan with no owner falls back to the role rule.
 | `review_story` | `plan:dispatch` | owner or delegate |
 | `pause_plan`, `resume_plan` | `plan:pause` | owner or delegate, or a team approver (role `approver` scoped to the request's namespace by a resolver plugin) |
 | `interrupt_story` | `story:interrupt` | owner or delegate |
-| `patch_story`, `set_story_status`, `request_decision`, `unblock_story` | `story:patch` | owner or delegate; `unblock_story` also clears the parked story's retry and review fields as `python -m pipeline.unpark` does and, when it changes the story's brief or files, resets the plan's approval, which the result reports as `approval_reset` |
+| `patch_story`, `set_story_status`, `request_decision`, `unblock_story` | `story:patch` | owner or delegate, or a team approver (role `approver` scoped to the request's namespace by a resolver plugin); `unblock_story` also clears the parked story's retry and review fields as `python -m pipeline.unpark` does and, when it changes the story's brief or files, resets the plan's approval, which the result reports as `approval_reset` |
 | `mark_story_done` | `story:mark_done` | owner or delegate |
 | `approve_merge` | `story:merge` | owner or delegate, or a team approver (role `approver` scoped to the request's namespace by a resolver plugin) |
-| `checkpoint`, `checkpoint_story` | `story:patch` | owner or delegate |
+| `checkpoint`, `checkpoint_story` | `story:patch` | owner or delegate, or a team approver (role `approver` scoped to the request's namespace by a resolver plugin) |
 | `record_decision` | `decision:record` | any authenticated human or agent that may view the plan, owning it or not; a reserved `system:` principal and an unauthenticated caller hold nothing |
 | `patch_plan` | plan-scoped `config:write` | owner or delegate |
 | `get_settings`, `list_settings`, `set_setting` | `config:read` to read, `config:write` to write, at the layer named | no default rule allows `config:read` or `config:write`, and the settings check decides against a resource that names no owner, so with the default policy every remote settings call — read or write — is refused, plan owner or not; only a configured authorizer (`PIPELINE_AUTHORIZER_PLUGIN`) can permit a plan-layer read or write, and the host-only deployment layer is refused to every remote caller |

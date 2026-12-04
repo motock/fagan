@@ -231,6 +231,7 @@ in practice.
 
 ### Fixed
 
+- The GitHub Issues and Jira syncs follow a plan again: the scheduler now publishes `pr_open`, `story_done` and `parked` when a story reaches them, and nothing did before.
 - Workspace search (`GET /api/workspace/search`, the chat `search_code` tool and the `search_repository` MCP tool) names each match's path relative to the repository root (`src/app.py:12:...`) instead of the server's absolute clone path. The absolute path no longer reaches a caller.
 
 - Decompose resolves its roles from the calling team's `role_routing`, not the deployment default. A team that routes `decompose` to a model it hosts no longer falls back to the deployment's own claude credential and fails with `Not logged in`; with no routing the registry default applies as before.

@@ -247,10 +247,11 @@ JOB_RESULT_FIELDS: tuple[tuple[str, ...], ...] = (
 #: the number of live detached jobs.
 _PUBLISHED_JOB_RESULTS: set[tuple[str, str, str, int]] = set()
 
-#: Last observed ``{story key: status}`` map per plan, from the previous pass.
-#: The manifest cache in :mod:`pipeline.cross_plan` holds only the latest parse,
-#: so the transition *into* ``done`` can only be seen by keeping it here.
-_PREVIOUS_STATUS: dict[str, dict[str, str]] = {}
+#: Last observed ``{story key: status}`` map per ``(namespace, plan)``, from the
+#: previous pass. The manifest cache in :mod:`pipeline.cross_plan` holds only the
+#: latest parse, so a transition can only be seen by keeping it here. Plan names
+#: are unique only inside a namespace, so the namespace is part of the key.
+_PREVIOUS_STATUS: dict[tuple[str, str], dict[str, str]] = {}
 
 #: Env var holding the per-repository rollup refresh interval, in seconds.
 CI_ROLLUP_INTERVAL_ENV = "PIPELINE_CI_ROLLUP_INTERVAL_SECONDS"
@@ -525,6 +526,70 @@ def newly_done(previous: dict[str, str] | None, current: dict) -> list[str]:
     ]
 
 
+#: The lifecycle event published when a story moves into each of these statuses.
+#: The GitHub Issues and Jira syncs subscribe to these types; ``done`` is the
+#: one status whose event name differs.
+_LIFECYCLE_EVENT_BY_STATUS = {"pr_open": "pr_open", "done": "story_done", "parked": "parked"}
+
+
+def lifecycle_events(plan: str, previous: dict[str, str] | None, manifest: dict) -> list[dict]:
+    """Return one lifecycle event per story that just moved into a lifecycle status.
+
+    Parameters
+    ----------
+    plan:
+        The plan name the events are published for.
+    previous:
+        ``{story key: status}`` from the previous scan of the same plan. ``None``
+        means first sight in this process: nothing is published, as with
+        :func:`newly_done`, so a restart does not replay every story.
+    manifest:
+        The manifest as just read.
+
+    A story whose status is ``pr_open``, ``done`` or ``parked`` now, and was
+    something else (or absent) on the previous pass, gets one event carrying
+    the status it held before. A story that passed through two statuses between
+    passes is reported for the one it holds now only.
+    """
+    if previous is None:
+        return []
+    events = []
+    for story_key, story in _stories(manifest).items():
+        if not isinstance(story, dict) or not isinstance(story.get("status"), str):
+            continue
+        status = story["status"]
+        event_type = _LIFECYCLE_EVENT_BY_STATUS.get(status)
+        key = str(story_key)
+        if event_type is None or previous.get(key) == status:
+            continue
+        events.append(
+            make_event(
+                event_type,
+                plan,
+                story_key=key,
+                payload={"previous_status": previous.get(key)},
+                namespace=_event_namespace(),
+            )
+        )
+    return events
+
+
+def _lifecycle_pass(plan: str, previous: dict[str, str] | None, manifest: dict, bus) -> list[dict]:
+    """Publish the lifecycle events of one plan's pass and return them. Never raises."""
+    try:
+        events = lifecycle_events(plan, previous, manifest)
+    except Exception as exc:  # noqa: BLE001 - one broken detection must not stop the sweep
+        logger.warning(
+            "lifecycle event pass failed: %s",
+            type(exc).__name__,
+            extra={"plan": plan},
+        )
+        return []
+    for event in events:
+        bus.publish(event)
+    return events
+
+
 def _blocked_by_wakes(
     manifests: dict[str, dict], transitions: dict[str, list[str]]
 ) -> dict[str, list[str]]:
@@ -636,10 +701,11 @@ def scan_all_plans(bus):
                 )
                 bus.publish(event)
                 events.append(event)
-        # Remember the statuses for the next pass; ``newly_done`` reports the
-        # transition into ``done`` that only a previous pass can reveal.
+        # Compare with the previous pass's statuses, then remember this pass's.
+        status_key = (current_namespace(), plan_name)
+        previous_statuses = _PREVIOUS_STATUS.get(status_key)
         try:
-            just_done = newly_done(_PREVIOUS_STATUS.get(plan_name), manifest)
+            just_done = newly_done(previous_statuses, manifest)
         except Exception as exc:  # noqa: BLE001 - one broken wake must not stop the sweep
             logger.warning(
                 "blocked_by wake pass failed: %s",
@@ -649,9 +715,8 @@ def scan_all_plans(bus):
         else:
             if just_done:
                 transitions[plan_name] = just_done
-        # Remember every status for the next pass, whatever this one concluded:
-        # the wake above only reports the transition, this map detects it.
-        _PREVIOUS_STATUS[plan_name] = _status_map(manifest)
+        events.extend(_lifecycle_pass(plan_name, previous_statuses, manifest, bus))
+        _PREVIOUS_STATUS[status_key] = _status_map(manifest)
         repo_root = manifest.get("repo_root")
         if repo_root and os.path.isdir(repo_root):
             repo_plans.setdefault(repo_root, plan_name)

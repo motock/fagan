@@ -5127,6 +5127,17 @@ removed, with line breaks and runs of whitespace collapsed to one space.
 | `parked` | The checklist is rewritten, and the comment "Parked: <story key> needs a decision in Fagan." is added once |
 | `story_done` when every story is done | Label `fagan-done` and the comment "All Fagan stories are done. Ready for review." are added once |
 
+The `pr_open`, `story_done` and `parked` rows are published by the scheduler's
+pass, not at the instant the story changes: each pass publishes one event for
+each story that moved into `pr_open`, `done` or `parked` since the previous pass,
+so the checklist catches up within about a second. The `agent_dispatched` row is
+still published when the story is dispatched. A paused plan publishes
+nothing while it is paused. The scheduler remembers statuses in process, so its
+first pass over a plan publishes nothing. A transition made while the scheduler
+is down is not sent on its own; the next transition of that plan is, and a plan
+whose last story finished during the restart gets no "All Fagan stories are
+done" comment or `fagan-done` label.
+
 Every event rewrites the checklist from the manifest, so a replayed or
 out-of-order event leaves the same result. When the checklist comment is
 missing, it is posted again. A comment is never added twice with the same
@@ -5156,6 +5167,16 @@ not created again, so a re-delivered approval creates nothing.
 | `pr_open` | `status.in_review` | None |
 | `story_done` | `status.done` | When every story is done: `status.parent_review`, and comment "All Fagan stories are done. Ready for review." |
 | `parked` | Comment "Parked: needs a decision in Fagan.", with the story's dashboard link when `PIPELINE_DASHBOARD_PUBLIC_URL` is set | None |
+
+The `pr_open`, `story_done` and `parked` rows are published by the scheduler's
+pass, not at the instant the story changes: each pass compares a plan's story
+statuses with the previous pass and publishes one event for each story that
+moved into one of those three statuses, so the sub-task follows the pass within
+about a second. A paused plan publishes nothing while it is paused. The scheduler
+remembers statuses in process, so its first pass over a plan publishes nothing.
+A transition made while the scheduler is down is therefore not sent on its own;
+the next transition of that plan is, and a plan whose last story finished during
+the restart gets no "All Fagan stories are done" comment.
 
 The parked comment never carries the parked reason. A status with no transition
 from the issue's current state is logged once per plan and status at INFO, and

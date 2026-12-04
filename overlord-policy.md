@@ -65,6 +65,9 @@ When a branch has been reviewed and is a candidate to merge:
 - In a high-risk merge adjudication the `LOCAL CHECKS` line reports the repo's own
   tests, lint and build on the exact commit. A red result never reaches you: the
   merge parks first. `unavailable` or `not run` is missing evidence, not a pass.
+  `tests none` means the story declares no acceptance test, so PR checks are the
+  test evidence. `not run (shadow ruling ...)` is by design and is not missing
+  evidence: a shadow ruling runs no local checks.
 - In a high-risk merge adjudication, rule **park** when the `DIFF EVIDENCE` block
   shows changes outside the declared `files` that the summary does not explain,
   an existing test modified or deleted without a reason in the summary, or a

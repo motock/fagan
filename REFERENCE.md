@@ -2304,6 +2304,7 @@ That handling notifies once with the `review_changes_requested` event, for the
 gate and the LLM reviewer alike; in the story metrics it counts as one rework
 cycle and disqualifies the story from first-pass clean. `scope_gate_failed` is
 informational only and is not counted, so a gate rejection is not counted twice.
+An approving review notifies once with the `review_approved` event, naming the reviewed commit (its first eight characters) and the pull request. The notice is informational: the story metrics do not count it, so an approval adds no rework cycle and does not make a story non-first-pass.
 The gate fails open — a git failure, `OSError` or timeout yields no violations
 — and a story that declares no `files`, or whose worktree is missing, is never
 gated and always reaches the reviewer. Unlike the ingest-time sizing path

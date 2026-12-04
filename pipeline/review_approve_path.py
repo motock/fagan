@@ -119,6 +119,19 @@ def finish_approved(
     story["pr_url"] = pr_url
     story.pop("pr_open_failures", None)
     story["status"] = "pr_open"
+    # Without this notice an approval leaves no event: the story history reads
+    # as a merge with no review. Name the reviewed commit when it was bound.
+    reviewed_sha = story.get("review_verdict_sha") or ""
+    approved_by = f"{story_key} approved by review"
+    if reviewed_sha:
+        approved_by += f" at {reviewed_sha[:8]}"
+    _home._notify_user(
+        plan_name,
+        f"{approved_by}: {pr_url}",
+        event="review_approved",
+        story_key=story_key,
+        **cid_kwargs,
+    )
     # The security-engineer pass's verdict otherwise lives only in the
     # manifest, so a reader of the PR sees no evidence it ran. Post it now
     # that the PR exists. A failed post must never change the story's

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import os
 import re
 from collections.abc import Callable, Mapping
@@ -158,6 +159,7 @@ def load_registry(path: Path | None = None) -> dict:
                 f"provider {provider!r} (not declared under "
                 f"providers.{provider}.models)"
             )
+    _validate_model_prices(providers)
     if key is not None:
         # Keep at most one entry per path: a rewritten file's old version
         # (differing dev/ino/mtime_ns/size) is dead weight that can never be
@@ -166,6 +168,70 @@ def load_registry(path: Path | None = None) -> dict:
             del _MASTER_REGISTRY_CACHE[old_key]
         _MASTER_REGISTRY_CACHE[key] = data
     return copy.deepcopy(data)
+
+
+#: Optional per-model prices, in US dollars per million tokens. Operator
+#: configuration only: the shipped registry declares none (see REFERENCE.md).
+_PRICE_FIELDS = ("input_usd_per_mtok", "output_usd_per_mtok")
+
+
+def _is_price(value: object) -> bool:
+    """True for a finite number >= 0. A bool is not a price, though Python reads it as an int."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value >= 0
+    )
+
+
+def _validate_model_prices(providers: object) -> None:
+    """Reject a declared price that is not a finite number >= 0.
+
+    A bad price is an error naming the provider and model, never a silent
+    zero: zero would claim the calls were free.
+    """
+    if not isinstance(providers, dict):
+        return
+    for provider, provider_cfg in providers.items():
+        models = provider_cfg.get("models", {}) if isinstance(provider_cfg, dict) else {}
+        if not isinstance(models, dict):
+            continue
+        for model, model_cfg in models.items():
+            if not isinstance(model_cfg, dict):
+                continue
+            for price_field in _PRICE_FIELDS:
+                if price_field in model_cfg and not _is_price(model_cfg[price_field]):
+                    raise RoleRegistryError(
+                        f"providers.{provider}.models.{model}.{price_field} must be a "
+                        f"finite number >= 0"
+                    )
+
+
+def declared_prices(
+    registry: dict, provider: str, model: str
+) -> tuple[float | None, float | None] | None:
+    """Return (input, output) USD-per-million-token prices for a served model.
+
+    *model* is the tag the call was sent with (``openai/gpt-5-mini``), which is
+    what the provider bills, not the friendly key. Returns None when no entry,
+    or more than one entry, declares that tag: a call with no single price is
+    unknown, not free. A side with no declared price comes back as None.
+    """
+    providers = registry.get("providers")
+    if not isinstance(providers, dict):
+        return None
+    provider_cfg = providers.get(provider)
+    models = provider_cfg.get("models", {}) if isinstance(provider_cfg, dict) else {}
+    if not isinstance(models, dict):
+        return None
+    matches = [
+        cfg for cfg in models.values()
+        if isinstance(cfg, dict) and cfg.get("tag") == model
+    ]
+    if len(matches) != 1:
+        return None
+    return matches[0].get("input_usd_per_mtok"), matches[0].get("output_usd_per_mtok")
 
 
 def _fallback_value(model_fallback: str | Callable[[], str | None] | None) -> str | None:

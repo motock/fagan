@@ -190,7 +190,8 @@ def _chat_turn(ctx: ReviewContext, messages: list[dict], i: int) -> dict:
             f"is unreachable or errored during review: {e}"
         ) from e
     _home.usage_record.record_ollama_envelope(
-        envelope, model=ctx.resolved_model, role="review")
+        envelope, model=ctx.resolved_model, role="review",
+        provider=getattr(driver.provider, "name", "ollama"))
     if ctx.cell_dir is not None:
         driver.record_token_usage(
             {

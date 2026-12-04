@@ -2602,6 +2602,32 @@ so a typo is caught immediately rather than silently falling back to
 some other model. Both sections are optional and can be partial; an
 unconfigured role falls through to today's existing behavior unchanged.
 
+**Token prices (optional, operator-set).** A model may declare what its
+provider charges, in US dollars per million tokens:
+
+```json
+"openai": {"models": {"gpt5-mini": {
+  "tag": "openai/gpt-5-mini",
+  "input_usd_per_mtok": 0.25,
+  "output_usd_per_mtok": 2.0
+}}}
+```
+
+- Both fields are optional, and each is a finite number `>= 0`. Any other
+  value (a string, a negative number, `NaN`, `Infinity`) fails registry
+  validation and names the provider and model. A declared `0` means the
+  model is free.
+- The price is matched on the `tag` (the name the call is sent with), and
+  the cost is `input_tokens / 1e6 * input + output_tokens / 1e6 * output`.
+  The record's `cost_usd` (and the review sidecar's `total_cost_usd`) is set
+  from it, and the record's `backend` is the provider name (`openai`,
+  `gateway`, `mlx`, ...).
+- Without both prices the cost is **unknown**, recorded as `null`, not `0`.
+  A spend limit that sums `cost_usd` therefore cannot count that provider's
+  calls. Declare both prices to have that spend counted.
+- The shipped registry declares no prices: prices change and are yours to
+  set. Cached-input pricing and currencies other than USD are not supported.
+
 The shipped `model_registry.json` deliberately ships **no `roles` block** —
 this project decouples from any single provider, so the operator chooses.
 Keep a personal `roles` block out of the repo in the gitignored

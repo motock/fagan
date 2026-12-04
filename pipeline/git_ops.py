@@ -16,7 +16,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import worktree_files
+from . import usage_drop, worktree_files
 from .branch_names import story_branch
 from .checkpoint_drop import DROP_NAME, TEMP_NAME
 from .paths import _AGENT_RUNTIME_FILES
@@ -92,6 +92,9 @@ def _commit_wip(worktree: str, story_key: str, step: str,
                     capture_output=True, text=True)
     # Unstage a file-dropped checkpoint (and its claimed and temporary copies) the same way.
     subprocess.run(["git", "reset", "-q", "--", DROP_NAME, DROP_NAME + ".claimed", TEMP_NAME],
+                    check=False, cwd=worktree, capture_output=True, text=True)
+    # Unstage a file-dropped usage record (and its claimed copies) the same way.
+    subprocess.run(["git", "reset", "-q", "--", usage_drop.DROP_NAME, usage_drop.CLAIMED_GLOB],
                     check=False, cwd=worktree, capture_output=True, text=True)
     # Unstage fixture directories a killed acceptance dry-run left in the repo.
     subprocess.run(["git", "reset", "-q", "--", ".pipeline-fixtures-*"],

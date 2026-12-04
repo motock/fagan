@@ -2952,6 +2952,46 @@ next claim. The drop is never committed.
 The mode variable is read as stripped and lowercased; any value other than
 `file` (including unset) keeps the `checkpoint_story` tool path.
 
+### File-dropped token usage
+
+With `PIPELINE_CHECKPOINT_MODE=file` (the same switch as the checkpoint drop),
+a local agent with no store credentials appends one JSON line to
+`.agent_usage` in its worktree after each model call. The line has exactly
+five keys: `role` (one of `overlord`, `planner`, `dispatch`, `review`,
+`decompose`), `provider`, `model`, `input_tokens` and `output_tokens`. Token
+counts are whole numbers from 0 to 50,000,000. A write that fails is logged
+once at WARNING with the error type and the run continues.
+
+The control plane claims the drop in its worktree scan and at termination of
+an interrupted run, so spend before a crash is still recorded. The claim is a
+rename to a unique `.agent_usage.<hex>.claimed` name. The file must be a
+regular file of at most 262144 bytes; a larger file, a link, a directory or a
+FIFO is deleted and refused whole, without being read. At most 2000 lines are
+read. A line that is not a JSON object, has an unknown role, names a provider
+and model pair the model registry does not declare together, or has a
+non-integer or out-of-range token count is skipped and counted, and the other
+lines still count. Each accepted line is recorded under the control plane's
+own namespace, plan and story, with `backend` set to the provider, `cost_usd`
+priced from the registry and the timestamp set by the control plane. A line's
+`cost_usd`, `namespace`, `plan_name`, `story` and `ts` keys are ignored. The
+drop is deleted whether or not any line was accepted, and a second ingest of
+the same drop records nothing. One INFO log per ingest carries the accepted
+and skipped counts and a reason code, never line content. The drop is never
+committed.
+
+When a usage scope is bound in the process, a model call is recorded directly
+and no drop is written, so each call is counted exactly once.
+
+**Limit: under-reporting is not prevented.** The drop is written by code that
+runs beside the agent in the sandbox, so that code can omit lines or write
+smaller counts. The control plane bounds what a drop can do (it cannot raise
+another team's numbers, name another namespace, plan or story, or set a cost)
+but cannot verify that the counts are complete. Counting at an egress proxy,
+which sees the requests and responses, is what would prevent under-reporting.
+
+Review runs are not part of this drop: the review runs in the control plane's
+own process under a bound usage scope, so its calls are recorded directly.
+
 ## Plugins (operator-supplied adapters)
 
 Each architectural seam has a built-in default. An operator can replace it by

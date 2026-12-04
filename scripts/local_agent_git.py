@@ -76,6 +76,8 @@ _NEVER_COMMITTED = (
     ".agent_checkpoint.claimed",
     ":(glob).agent_checkpoint.*.tmp",
     ".agent_checkpoint.tmp",
+    ".agent_usage",
+    ":(glob).agent_usage.*.claimed",
     ":(glob)**/.agent_scratchpad*.md",
     ".agent_scratchpad.md",
     "agent.log",

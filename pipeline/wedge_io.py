@@ -234,6 +234,22 @@ def collect_story_wedge_signals(plan_name: str, story_key: str, story: dict) -> 
 _WEDGE_LAST_EMIT: dict[str, float] = {}
 
 
+FINISHED_UNGRADED_WORDING = "agent finished without being graded"
+
+
+def _finished_without_grade(story: dict, signals: dict) -> bool:
+    """True when the agent's process is gone and its log ends with a DONE line.
+
+    That is a turn that finished but whose story is still in_progress: nothing
+    has graded it. The DONE line also suppresses the ``dead_pid`` reason, so
+    this is the only way the scan can tell it apart from a plain stale story.
+    """
+    worktree = story.get("worktree")
+    if signals.get("pid_alive") is not False or not isinstance(worktree, str) or not worktree:
+        return False
+    return _log_ends_with_done(Path(worktree))
+
+
 def _wedge_message(
     reason: str, story: dict, signals: dict, stale_threshold: int
 ) -> str:
@@ -249,6 +265,13 @@ def _wedge_message(
         age = signals.get("activity_age_seconds")
         return (
             "Story wedged (stale_activity): no worktree/journal activity "
+            f"for {age:.0f}s (threshold {stale_threshold}s)"
+        )
+    if reason == "finished_ungraded":
+        age = signals.get("activity_age_seconds")
+        return (
+            f"Story wedged (finished_ungraded): {FINISHED_UNGRADED_WORDING}; "
+            f"pid {story.get('pid')} is gone and no worktree/journal activity "
             f"for {age:.0f}s (threshold {stale_threshold}s)"
         )
     return f"Story wedged ({reason}): measured {signals}"
@@ -327,8 +350,11 @@ def run_wedge_scan(plan_name: str) -> int:
         # fire. A plain boolean, set only when stale_activity actually
         # notifies during this story's own pass, has no clock dependency and
         # cannot tie.
+        reasons = list(verdict["reasons"])
+        if "stale_activity" in reasons and _finished_without_grade(story, signals):
+            reasons = ["finished_ungraded" if r == "stale_activity" else r for r in reasons]
         stale_activity_notified = False
-        for reason in reversed(verdict["reasons"]):
+        for reason in reversed(reasons):
             dedup_key = f"wedge:{plan_name}:{story_key}:{reason}"
             last_emit = _WEDGE_LAST_EMIT.get(dedup_key)
             if last_emit is not None and now - last_emit < cooldown_seconds:

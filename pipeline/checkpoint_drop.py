@@ -18,7 +18,6 @@ import json
 import logging
 import os
 import re
-import secrets
 import shutil
 import stat
 from datetime import UTC, datetime
@@ -26,6 +25,9 @@ from datetime import UTC, datetime
 logger = logging.getLogger(__name__)
 
 DROP_NAME = ".agent_checkpoint"
+# The fixed temporary name a drop is written under before the rename onto
+# DROP_NAME. Every commit path unstages and untracks it like the drop itself.
+TEMP_NAME = DROP_NAME + ".tmp"
 MODE_ENV = "PIPELINE_CHECKPOINT_MODE"
 
 _CLAIMED_NAME = DROP_NAME + ".claimed"
@@ -44,14 +46,17 @@ def is_file_mode() -> bool:
 def write(worktree, step, summary, next_hint="", commit=None) -> None:
     """Agent side: publish one checkpoint as the drop file.
 
-    The JSON is written to a uniquely named temporary file (exclusive create,
-    owner-only) and renamed onto the drop name, so the control plane never
-    reads a half-written drop.
+    The JSON is written to the temporary file (exclusive create, owner-only)
+    and renamed onto the drop name, so the control plane never reads a
+    half-written drop. A temporary file left by an earlier write that died
+    before its rename is removed first, or the fixed name would block every
+    later write.
     """
     directory = os.fspath(worktree)
     payload = {"step": step, "summary": summary, "next_hint": next_hint, "commit": commit}
     data = json.dumps(payload).encode("utf-8")
-    temp = os.path.join(directory, f"{DROP_NAME}.{secrets.token_hex(8)}.tmp")
+    temp = os.path.join(directory, TEMP_NAME)
+    _clear(temp)
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, "wb") as fh:

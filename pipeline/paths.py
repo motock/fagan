@@ -21,6 +21,8 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
+from .checkpoint_drop import TEMP_NAME
+
 PLAN_DIR = Path(os.environ.get("PLAN_DIR", "~/.claude/plans")).expanduser()
 WORKTREE_ROOT = Path(os.environ.get("WORKTREE_ROOT", "~/.claude/worktrees")).expanduser()
 AGENTS_DIR = Path(os.environ.get("AGENTS_DIR", "~/.claude/agents")).expanduser()
@@ -77,6 +79,9 @@ _AGENT_RUNTIME_FILES = (
     ".agent_transcript.json",
     ".agent_done",
     ".agent_done.consumed",
+    # The file-mode checkpoint's temporary name (checkpoint_drop.TEMP_NAME): a
+    # worktree left holding it after a crash must not be committed.
+    TEMP_NAME,
 )
 
 _WORKTREE_LOG_EXCLUDES = (

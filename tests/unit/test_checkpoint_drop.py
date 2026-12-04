@@ -48,6 +48,23 @@ def _reason_records(caplog) -> list[logging.LogRecord]:
 # ---------- write / claim round trip ----------
 
 
+def test_write_uses_the_fixed_temporary_name_and_leaves_no_temp_behind(worktree: Path):
+    checkpoint_drop.write(worktree, "step-one", "summary")
+
+    assert not (worktree / ".agent_checkpoint.tmp").exists()
+    assert (worktree / checkpoint_drop.DROP_NAME).is_file()
+
+
+def test_write_succeeds_when_an_earlier_crash_left_the_temporary_file(worktree: Path):
+    # A write that died between its exclusive create and its rename leaves
+    # the fixed temporary name behind; the next write must not fail on it.
+    (worktree / ".agent_checkpoint.tmp").write_text("{}")
+
+    checkpoint_drop.write(worktree, "step-two", "summary")
+
+    assert checkpoint_drop.claim(worktree)["step"] == "step-two"
+
+
 def test_write_then_claim_round_trips_the_fields(worktree: Path):
     checkpoint_drop.write(worktree, "step-one", "summary text", "hint text", commit=HEX40)
 

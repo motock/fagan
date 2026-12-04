@@ -126,9 +126,9 @@ def _build_dispatch_command(
             "After completing each meaningful, idempotent step, commit your work, "
             "then record a checkpoint: write a JSON object with the keys \"step\" "
             "(short id), \"summary\" (what you did) and \"next_hint\" (what to do "
-            "next) to a temporary file in the worktree root and rename it to "
-            ".agent_checkpoint, replacing any earlier one. Never add that file "
-            "to git.\n\n"
+            "next) to a temporary file named .agent_checkpoint.tmp in the worktree "
+            "root and rename it to .agent_checkpoint, replacing any earlier one. "
+            "Never add either file, or a .gitignore entry for them, to git.\n\n"
         )
     elif plan_name:
         checkpoint_instruction = (

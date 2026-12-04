@@ -149,7 +149,23 @@ def _module_list_section(story: dict[str, Any], all_production: list[str]) -> li
         if path.endswith(".py") and path not in added
     ]
     sources = _list_sources(story, base)
-    return module_lists_report(added, changed, sources)
+    return module_lists_report(
+        added, changed, sources, absent_lists=_absent_lists(story, base)
+    )
+
+
+def _absent_lists(story: dict[str, Any], base: str) -> frozenset[str]:
+    """The lists whose file the repository lacks at both the base and HEAD.
+
+    ``git ls-tree`` prints nothing for an absent path and the path for a present
+    one, so an empty answer proves absence; a git failure (None) proves nothing.
+    """
+    return frozenset(
+        name
+        for name, path, _ in MODULE_LISTS
+        if _git_output(story, "ls-tree", "--name-only", base, "--", path) == ""
+        and _git_output(story, "ls-tree", "--name-only", "HEAD", "--", path) == ""
+    )
 
 
 def _stat_lines(stat: str) -> list[str]:

@@ -41,6 +41,12 @@ cancel_merge_reverify = _ModuleRef("pipeline.advance_merge", "cancel_merge_rever
 
 _JOB_KIND = "merge_local_checks"
 _VERDICT_STATES = frozenset({"pass", "fail", "error"})
+NONE_TESTS_WORDING = "this story declares no acceptance test; PR checks are the test evidence"
+NO_BUILD_WORDING = "no build command"
+SHADOW_NOT_RUN_WORDING = (
+    "shadow ruling: local checks run only when the ruling can act; "
+    "PR checks are the test evidence"
+)
 
 
 def reverify_timeout() -> float:
@@ -117,27 +123,42 @@ def local_checks_gate(
     return _verdict(story, head)
 
 
-def render_local_checks_line(story: dict[str, Any]) -> str:
-    """The ``LOCAL CHECKS:`` evidence line for the overlord prompt."""
+def render_local_checks_line(story: dict[str, Any], mode: str = "live") -> str:
+    """The ``LOCAL CHECKS:`` evidence line for the overlord prompt.
+
+    ``mode`` is the ruling mode. A shadow ruling runs no local checks by design,
+    so an absent result there is not missing evidence.
+    """
     result = story.get("local_checks")
     if not isinstance(result, dict):
-        return "LOCAL CHECKS: not run"
+        return _not_run_line(mode)
     state = result.get("state")
     if state == "error":
         return f"LOCAL CHECKS: unavailable ({result.get('error') or 'unknown'})"
     if state not in ("pass", "fail"):
-        return "LOCAL CHECKS: not run"
+        return _not_run_line(mode)
     checks = result.get("checks") or {}
     sha = str(result.get("sha") or "")[:7]
     tests = checks.get("tests", "skipped")
-    if tests == "skipped" and host_tests_skipped(story):
+    if tests == "none":
+        tests = f"none ({NONE_TESTS_WORDING})"
+    elif tests == "skipped" and host_tests_skipped(story):
         # Not missing evidence: the deployment chose PR CI as the test evidence.
         tests = f"skipped ({HOST_TESTS_SKIPPED_WORDING})"
+    build = checks.get("build", "skipped")
+    if build == "none":
+        build = f"none ({NO_BUILD_WORDING})"
     return (
         f"LOCAL CHECKS: tests {tests}"
         f" / lint {checks.get('lint', 'skipped')}"
-        f" / build {checks.get('build', 'skipped')} @ {sha}"
+        f" / build {build} @ {sha}"
     )
+
+
+def _not_run_line(mode: str) -> str:
+    if mode == "shadow":
+        return f"LOCAL CHECKS: not run ({SHADOW_NOT_RUN_WORDING})"
+    return "LOCAL CHECKS: not run"
 
 
 def _worktree_head(story: dict[str, Any]) -> str | None:
@@ -253,13 +274,13 @@ def _inline(plan_name: str, key: str, story: dict[str, Any], head: str) -> dict[
         if acc.get("state") == "fail":
             checks["tests"] = "fail"
             return _record(head, "fail", checks, "acceptance reverify fail")
-        checks["tests"] = "pass" if acc.get("state") == "pass" else "skipped"
+        checks["tests"] = merge_reverify.tests_check(acc)
 
         build = _reverify_build(worktree, settings=settings)
         if build.get("state") == "fail":
             checks["build"] = "fail"
             return _record(head, "fail", checks, "build reverify fail")
-        checks["build"] = "pass" if build.get("state") == "pass" else "skipped"
+        checks["build"] = merge_reverify.build_check(build)
 
         lint = _run_lint_gate(Path(worktree), dict(os.environ))
         if lint is None:

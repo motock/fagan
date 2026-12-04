@@ -54,6 +54,11 @@ def unavailable(name: str) -> str:
     return f"module lists: unavailable ({name})"
 
 
+def not_applicable(name: str, path: str) -> str:
+    """The line for a list whose file the repository does not have at all."""
+    return f"module lists: not applicable ({name}: this repository has no {path})"
+
+
 def _listed(source: str | None, name: str, prefix: str) -> set[str] | None:
     """Paths in the list assigned to *name* in *source*, or None if unreadable."""
     if source is None:
@@ -137,15 +142,19 @@ def module_lists_report(
     added: Sequence[str],
     changed: Sequence[tuple[str, str | None, str | None]],
     sources: ListSources,
+    *,
+    absent_lists: frozenset[str] = frozenset(),
 ) -> list[str]:
     """Report lines for the ``module lists:`` section; never raises.
 
     *added* are paths the diff adds, *changed* are ``(path, base source, HEAD
     source)`` for the other changed files, and *sources* gives each list's
-    file source at the base and at HEAD.
+    file source at the base and at HEAD. *absent_lists* names the lists whose
+    file the repository does not have at the base or at HEAD: those report
+    ``not applicable``, since nothing could be read from them.
     """
     try:
-        return _report(added, changed, sources)
+        return _report(added, changed, sources, absent_lists)
     except Exception:
         logger.warning("module list check failed", exc_info=True)
         return ["module lists: unavailable"]
@@ -155,14 +164,17 @@ def _report(
     added: Sequence[str],
     changed: Sequence[tuple[str, str | None, str | None]],
     sources: ListSources,
+    absent_lists: frozenset[str],
 ) -> list[str]:
     new_paths = [p for p in added if _is_candidate(p)]
     lines: list[str] = []
-    for name, _, prefix in LISTS:
+    for name, path, prefix in LISTS:
         base_src, head_src = sources.get(name, (None, None))
         head = _listed(head_src, name, prefix)
         if head is None:
-            lines.append(unavailable(name))
+            lines.append(
+                not_applicable(name, path) if name in absent_lists else unavailable(name)
+            )
             continue
         listed = head | (_listed(base_src, name, prefix) or set())
         split_from = sorted(

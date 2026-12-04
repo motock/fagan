@@ -588,7 +588,7 @@ def _adjudicate_high_risk_merge(
     evidence_block, module_list_lines = render_diff_evidence_with_module_lists(story)
     prompt = (
         intro +
-        f"STORY: {story.get('key') or '?'}\n"
+        f"STORY: {story_key or '?'}\n"
         f"SUMMARY: {story.get('summary') or '(none)'}\n"
         f"RISK: {story.get('risk') or 'unknown'}\n"
         f"REVIEW VERDICT: {story.get('review_verdict') or '(none)'}\n"
@@ -596,7 +596,7 @@ def _adjudicate_high_risk_merge(
         f"{story.get('security_review_verdict') or '(none)'}\n"
         f"{_render_pr_checks_line(story)}\n"
         f"{_ci_note_line(story)}"
-        f"{render_local_checks_line(story)}\n"
+        f"{render_local_checks_line(story, mode)}\n"
         f"{evidence_block}\n"
         "Respond in this exact format:\n"
         "RULING: proceed|park\n"

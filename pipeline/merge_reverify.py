@@ -354,6 +354,26 @@ def _write_result(result_path: str, result: dict) -> None:
         raise
 
 
+def tests_check(acceptance: dict[str, Any]) -> str:
+    """The ``checks["tests"]`` value for an acceptance re-verify answer.
+
+    ``none`` is a story with no acceptance block: the suite is left to PR CI.
+    """
+    state = acceptance.get("state")
+    return state if state in ("pass", "none") else "skipped"
+
+
+def build_check(build: dict[str, Any]) -> str:
+    """The ``checks["build"]`` value for a build re-verify answer.
+
+    ``none`` with no error is a repository with no build command. A disabled
+    build gate also answers ``none``, but with an error, so it stays ``skipped``.
+    """
+    if build.get("state") == "none" and not build.get("error"):
+        return "none"
+    return "pass" if build.get("state") == "pass" else "skipped"
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one detached re-verify and write its result; 0 on a verdict, else 1.
 
@@ -432,18 +452,14 @@ def main(argv: list[str] | None = None) -> int:
                         result["error"] = "acceptance reverify fail: " + acc.get("error", "")
                         result["checks"]["tests"] = "fail"
                     else:
-                        result["checks"]["tests"] = (
-                            "pass" if acc.get("state") == "pass" else "skipped"
-                        )
+                        result["checks"]["tests"] = tests_check(acc)
                         build = _ci._reverify_build(worktree, settings=settings)
                         if build.get("state") == "fail":
                             result["state"] = "fail"
                             result["error"] = "build reverify fail: " + build.get("error", "")
                             result["checks"]["build"] = "fail"
                         else:
-                            result["checks"]["build"] = (
-                                "pass" if build.get("state") == "pass" else "skipped"
-                            )
+                            result["checks"]["build"] = build_check(build)
                     if with_lint and result["state"] == "pass":
                         lint = server._run_lint_gate(Path(worktree), dict(os.environ))
                         if lint is None:

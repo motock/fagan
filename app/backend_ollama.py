@@ -204,7 +204,10 @@ class OllamaDriver:
         # is in ["message"]. record_token_usage is best-effort and a no-op
         # when cell_dir is None, matching ClaudeCliDriver.complete()'s
         # "only record on the structured path" policy.
-        usage_record.record_ollama_envelope(envelope, model=resolved_model, role=role)
+        usage_record.record_ollama_envelope(
+            envelope, model=resolved_model, role=role,
+            provider=getattr(self.provider, "name", "ollama"),
+        )
         if cell_dir is not None:
             self.record_token_usage(
                 {
@@ -358,24 +361,33 @@ class OllamaDriver:
         Same JSONL sidecar as ClaudeCliDriver.record_token_usage; populated
         fields differ because Ollama's /api/chat envelope has
         prompt_eval_count/eval_count/total_duration (nanoseconds) but no
-        cache fields or USD cost. Best-effort: OSError is swallowed so a
-        failed sidecar write never breaks the review loop - same pattern
-        as ClaudeCliDriver.record_token_usage and _append_review_log.
+        cache fields. The backend is this driver's provider (openai, mlx,
+        ...), and total_cost_usd is priced from the registry the same way
+        as the usage record, or None when no price is declared. Best-effort:
+        OSError is swallowed so a failed sidecar write never breaks the
+        review loop - same pattern as ClaudeCliDriver.record_token_usage and
+        _append_review_log.
         """
         if cell_dir is None:
             return
+        provider_name = getattr(self.provider, "name", "ollama")
+        model = usage.get("model", "?")
+        input_tokens = usage.get("input_tokens", 0)
+        output_tokens = usage.get("output_tokens", 0)
         try:
             record = {
                 "ts": datetime.datetime.now(datetime.UTC).isoformat(),
-                "backend": "ollama",
-                "model": usage.get("model", "?"),
+                "backend": provider_name,
+                "model": model,
                 "role": role,
                 "step": step,
-                "input_tokens": usage.get("input_tokens", 0),
-                "output_tokens": usage.get("output_tokens", 0),
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
                 "cache_creation_input_tokens": None,
                 "cache_read_input_tokens": None,
-                "total_cost_usd": None,
+                "total_cost_usd": usage_record.priced_cost(
+                    provider_name, model, input_tokens, output_tokens
+                ),
                 "duration_ms": None,
                 "duration_ns": usage.get("duration_ns"),
                 "verdict": verdict,

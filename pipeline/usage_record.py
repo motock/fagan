@@ -35,11 +35,14 @@ from __future__ import annotations
 
 import functools
 import logging
+import math
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
+
+from app import role_registry
 
 from . import telemetry_usage
 from .actor import current_correlation_id, current_namespace
@@ -84,6 +87,45 @@ def _token_count(value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return 0
     return value
+
+
+def _is_non_negative_number(value: Any) -> bool:
+    """True for a finite, non-negative int or float; a bool is not a count."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value >= 0
+    )
+
+
+def priced_cost(
+    provider: str, model: str, input_tokens: Any, output_tokens: Any
+) -> float | None:
+    """Return the USD cost of one call from the registry's declared prices.
+
+    Both prices for *model* (as served by *provider*) must be declared: the
+    cost is the input tokens at the input price plus the output tokens at the
+    output price, per million tokens. Anything unknown is ``None``, never
+    ``0.0``, because zero would claim the call was free: no price, a missing
+    side, an unknown provider or model, or a registry that will not load.
+    The registry is the only source; a cost arriving from a plan, a request
+    or a team setting is never trusted.
+    """
+    if not (_is_non_negative_number(input_tokens) and _is_non_negative_number(output_tokens)):
+        return None
+    try:
+        registry = role_registry.load_registry()
+    except (role_registry.RoleRegistryError, OSError) as exc:
+        logger.warning("usage cost unknown: model registry unusable", extra={"error_type": type(exc).__name__})
+        return None
+    prices = role_registry.declared_prices(registry, provider, model)
+    if prices is None:
+        return None
+    input_price, output_price = prices
+    if input_price is None or output_price is None:
+        return None
+    return input_tokens / 1_000_000 * input_price + output_tokens / 1_000_000 * output_price
 
 
 def _measure(value: Any) -> int | float | None:
@@ -227,8 +269,14 @@ def record_ollama_envelope(
     model: str,
     role: str,
     scope: dict[str, Any] | None = None,
+    provider: str = "ollama",
 ) -> None:
-    """Record token usage from an Ollama ``/api/chat`` response envelope."""
+    """Record token usage from an Ollama ``/api/chat`` response envelope.
+
+    The envelope is shared by every OllamaDriver provider (``openai``,
+    ``gateway``, ``lmstudio``, ``mlx``, ``litellm``), so *provider* is the
+    backend the row is labelled with and whose declared prices price it.
+    """
     if not isinstance(envelope, dict):
         return
     total_duration = envelope.get("total_duration")
@@ -237,14 +285,16 @@ def record_ollama_envelope(
         if isinstance(total_duration, (int, float))
         else None
     )
+    input_tokens = envelope.get("prompt_eval_count", 0)
+    output_tokens = envelope.get("eval_count", 0)
     record_usage(
         role=role,
-        backend="ollama",
+        backend=provider,
         model=model,
         served_model=None,
-        input_tokens=envelope.get("prompt_eval_count", 0),
-        output_tokens=envelope.get("eval_count", 0),
-        cost_usd=None,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cost_usd=priced_cost(provider, model, input_tokens, output_tokens),
         duration_ms=duration_ms,
         scope=scope,
     )

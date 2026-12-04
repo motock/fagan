@@ -47,6 +47,10 @@ _HUMAN_PARK = "park"
 _HUMAN_MERGE_HELD = "merge_held"
 _HUMAN_INPUT_ACTIONS = frozenset({"amend_scope", "rebrief", "approve_test_edit"})
 
+#: Stored ``human_action`` token -> the words the overlord is shown. Only the text changes; the stored token stays.
+_HUMAN_ACTION_WORDING = {_HUMAN_MERGE_HELD: "merged it"}
+_NOT_RECORDED = "(not recorded)"
+
 _GUIDANCE_HEADER = (
     "PRECEDENT (how people answered the same kind of decision before; guidance only: "
     "the policy and the authority matrix still decide what is allowed):"
@@ -142,9 +146,16 @@ def render_precedent(entries: list[dict]) -> str:
         rationale = " ".join(entry["rationale"].split()) or "(no rationale recorded)"
         lines.append(
             f"- plan {entry['plan']} story {entry['story_key']}: overlord {entry['overlord_action']}, "
-            f"human {entry['human_action']} ({verdict}). Rationale: {rationale}"
+            f"human {_human_wording(entry['human_action'])} ({verdict}). Rationale: {rationale}"
         )
     return "\n".join(lines)
+
+
+def _human_wording(human_action: Any) -> str:
+    """Return the words shown for a stored ``human_action`` token."""
+    if not isinstance(human_action, str):
+        return _NOT_RECORDED
+    return _HUMAN_ACTION_WORDING.get(human_action, human_action)
 
 
 def precedent_block(park_class: str, limit: int) -> tuple[str, str | None]:

@@ -8,7 +8,9 @@ from pathlib import Path
 
 from .build_detect import (
     _acceptance_rel_paths,
+    _is_hidden_by_pytest_ignores,
     _is_pytest_cmd,
+    _pytest_ignored_paths,
     _scope_test_cmd_to_acceptance,
     failed_node_ids,
 )
@@ -140,16 +142,23 @@ def _read_test_texts(worktree) -> dict[str, str]:
     return texts
 
 
-def related_targets(worktree, base_branch: str, cap) -> tuple[list[str], int]:
+def related_targets(worktree, base_branch: str, cap, ignored: list[str] | tuple[str, ...] = ()) -> tuple[list[str], int]:
     """Existing tests that read a changed production file, up to *cap*, and the count left out.
 
-    Any failure reading git or files fails open to no related tests.
+    A test under an *ignored* pytest path is never pytest-collected, so it is dropped
+    before the cap: it neither takes a place nor counts as left out. Any failure reading
+    git or files fails open to no related tests.
     """
     if not isinstance(cap, int) or isinstance(cap, bool) or cap <= 0:
         return [], 0
     try:
         changed = changed_production_paths(worktree, base_branch)
-        return related_test_paths(changed, _read_test_texts(worktree), cap) if changed else ([], 0)
+        if not changed:
+            return [], 0
+        ignores = list(ignored)
+        texts = {path: text for path, text in _read_test_texts(worktree).items()
+                 if not _is_hidden_by_pytest_ignores(path, ignores)}
+        return related_test_paths(changed, texts, cap)
     except Exception as exc:  # noqa: BLE001 - a scope widening never breaks the run
         logger.warning("test_scope_related: selection failed", extra={"error_type": type(exc).__name__})
         return [], 0
@@ -177,7 +186,8 @@ def grade_test_cmd(story: dict, story_key: str, worktree, test_dir, base_test_cm
     ci = ci_failure_targets(story.get("review_feedback")) if story.get("ci_rework") else []
     always = usable_always_entries(worktree, story.get("test_scope_always")) if _is_pytest_cmd(base_test_cmd) else []
     related, capped = (
-        related_targets(worktree, _default_branch(), story.get("test_scope_related_max", 0))
+        related_targets(worktree, _default_branch(), story.get("test_scope_related_max", 0),
+                        _pytest_ignored_paths(base_test_cmd))
         if _is_pytest_cmd(base_test_cmd) else ([], 0)
     )
     targets = [*acceptance, *own, *ci, *always, *related]
@@ -250,7 +260,10 @@ def agent_scoped_test_argv(cwd, test_dir, test_cmd: list[str], raw_spec: str | N
     ci = [node_id for node_id in spec["ci_failures"] if _is_safe_node_id(node_id)]
     own = changed_test_paths(cwd, spec["base_branch"])
     always = usable_always_entries(cwd, spec.get("always", [])) if _is_pytest_cmd(test_cmd) else []
-    related, _ = related_targets(cwd, spec["base_branch"], spec.get("related_max", 0)) if _is_pytest_cmd(test_cmd) else ([], 0)
+    related, _ = (
+        related_targets(cwd, spec["base_branch"], spec.get("related_max", 0), _pytest_ignored_paths(test_cmd))
+        if _is_pytest_cmd(test_cmd) else ([], 0)
+    )
     return scoped_test_cmd(
         test_cmd,
         related=_absolute(cwd, related),

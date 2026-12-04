@@ -25,7 +25,9 @@ status and OpenAI's error code only, never the response text.
 from __future__ import annotations
 
 import logging
+import math
 import os
+import time
 from urllib.parse import urlsplit
 
 import httpx
@@ -35,6 +37,21 @@ from app.openai_responses import responses_body, responses_envelope
 from pipeline.actor import current_namespace
 
 _LOGGER = logging.getLogger(__name__)
+
+#: Retries after a rate-limited (429) response: at most 3, so 4 attempts.
+_RATE_LIMIT_MAX_RETRIES = 3
+
+#: Wait before each retry when ``Retry-After`` is absent or unusable.
+_RATE_LIMIT_BACKOFF_SECONDS = (2, 4, 8)
+
+#: Cap on any single wait, including one taken from ``Retry-After``.
+_RATE_LIMIT_MAX_WAIT_SECONDS = 30
+
+#: The error code that means the account has no credit: waiting cannot fix it.
+_INSUFFICIENT_QUOTA = "insufficient_quota"
+
+#: Structured event logged once per call that is retried after a 429.
+_RATE_LIMIT_RETRY_EVENT = "openai_rate_limit_retry"
 
 #: Registered provider name: PIPELINE_LOCAL_PROVIDER=openai, plan provider
 #: "openai", backend driver "openai".
@@ -160,6 +177,11 @@ def _reasoning_effort(think: bool | str | None) -> str | None:
     return think
 
 
+def _sleep(seconds: float) -> None:
+    """Wait before a retry. A module-level seam so tests replace it."""
+    time.sleep(seconds)
+
+
 def _error_code(resp) -> str:
     """OpenAI's error code from a non-2xx response, or ``unknown``.
 
@@ -172,6 +194,120 @@ def _error_code(resp) -> str:
     except (ValueError, KeyError, TypeError, AttributeError):
         return "unknown"
     return str(code) if code else "unknown"
+
+
+def _error_fields(resp) -> tuple[str, str]:
+    """OpenAI's error ``code`` and ``type`` from a non-2xx response, or ``""``.
+
+    The same rule as :func:`_error_code`: these two fields only, never the
+    message or the raw body.
+    """
+    try:
+        error = resp.json()["error"]
+        code = error.get("code")
+        error_type = error.get("type")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "", ""
+    return str(code or ""), str(error_type or "")
+
+
+def _retry_after_seconds(resp) -> float | None:
+    """The ``Retry-After`` header as seconds, or None when absent or unusable.
+
+    Only a finite, non-negative number counts. Any other form, including an
+    HTTP date, is ignored and the backoff applies.
+    """
+    headers = getattr(resp, "headers", None) or {}
+    raw = headers.get("Retry-After")
+    if raw is None:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    if not math.isfinite(value) or value < 0:
+        return None
+    return value
+
+
+def _rate_limit_wait(resp, retry_index: int) -> float:
+    """Seconds to wait before retry ``retry_index`` (0-based), capped."""
+    retry_after = _retry_after_seconds(resp)
+    wait = (
+        _RATE_LIMIT_BACKOFF_SECONDS[retry_index]
+        if retry_after is None else retry_after
+    )
+    return min(wait, _RATE_LIMIT_MAX_WAIT_SECONDS)
+
+
+def _post_with_rate_limit_retries(
+    url: str, body: dict, headers: dict, timeout: float, model: str,
+) -> httpx.Response:
+    """POST the request, retrying a real rate limit; return the first non-429.
+
+    An ``insufficient_quota`` 429 raises :class:`QuotaExhaustedError` at once:
+    waiting cannot add credit. Any other 429 is retried up to
+    :data:`_RATE_LIMIT_MAX_RETRIES` times, unless the next wait would pass
+    ``timeout`` measured from the first attempt; then it raises
+    :class:`RateLimitedError`. The request is sent unchanged each time.
+    """
+    # Imported here: app.inference_providers imports this module at load time.
+    from app import inference_providers
+
+    started = time.monotonic()
+    waited = 0.0
+    attempts = 0
+    retries = 0
+    error_code = "unknown"
+    try:
+        while True:
+            attempts += 1
+            try:
+                resp = httpx.post(
+                    url,
+                    json=body,
+                    headers=headers,
+                    timeout=timeout,
+                    follow_redirects=False,
+                )
+            except httpx.HTTPError as e:
+                # The exception type only: its text may echo request details.
+                raise RuntimeError(
+                    f"OpenAI endpoint unreachable: {type(e).__name__}"
+                ) from e
+            if resp.status_code != 429:
+                return resp
+
+            code, error_type = _error_fields(resp)
+            error_code = code or error_type or "unknown"
+            if _INSUFFICIENT_QUOTA in (code, error_type):
+                raise inference_providers.QuotaExhaustedError(
+                    f"OpenAI (model={model}) returned 429 "
+                    f"({_INSUFFICIENT_QUOTA}): the account has no credit"
+                )
+            rate_limited = inference_providers.RateLimitedError(
+                f"OpenAI (model={model}) returned 429 (rate limited)"
+            )
+            if retries == _RATE_LIMIT_MAX_RETRIES:
+                raise rate_limited
+            wait = _rate_limit_wait(resp, retries)
+            elapsed = max(time.monotonic() - started, waited)
+            if elapsed + wait > timeout:
+                raise rate_limited
+            _sleep(wait)
+            waited += wait
+            retries += 1
+    finally:
+        if retries:
+            _LOGGER.warning(
+                "OpenAI rate limited; call retried",
+                extra={
+                    "event": _RATE_LIMIT_RETRY_EVENT,
+                    "model": model,
+                    "attempts": attempts,
+                    "error_code": error_code,
+                },
+            )
 
 
 class OpenAIProvider:
@@ -228,24 +364,9 @@ class OpenAIProvider:
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
-        try:
-            resp = httpx.post(
-                base_url + OPENAI_RESPONSES_PATH,
-                json=body,
-                headers=headers,
-                timeout=wire_timeout,
-                follow_redirects=False,
-            )
-        except httpx.HTTPError as e:
-            # The exception type only: its text may echo request details.
-            raise RuntimeError(
-                f"OpenAI endpoint unreachable: {type(e).__name__}"
-            ) from e
-
-        if resp.status_code == 429:
-            raise inference_providers.RateLimitedError(
-                f"OpenAI (model={model}) returned 429 (rate limited)"
-            )
+        resp = _post_with_rate_limit_retries(
+            base_url + OPENAI_RESPONSES_PATH, body, headers, wire_timeout, model,
+        )
         if not 200 <= resp.status_code < 300:
             raise RuntimeError(
                 f"OpenAI returned HTTP {resp.status_code} "

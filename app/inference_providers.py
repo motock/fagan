@@ -106,6 +106,14 @@ class RateLimitedError(RuntimeError):
     """
 
 
+class QuotaExhaustedError(RateLimitedError):
+    """A 429 that says the account has no credit (``insufficient_quota``).
+
+    A subclass of :class:`RateLimitedError`, so every existing handler keeps
+    its behaviour. It is raised without retrying: waiting cannot add credit.
+    """
+
+
 class LocalInferenceProvider(Protocol):
     """The seam between OllamaDriver's harness mechanics and whatever local
     inference server actually serves the model. See the module docstring."""

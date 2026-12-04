@@ -243,3 +243,15 @@ class ChooseParkOptionResponse(BaseModel):
     option_id: str
     action: str
     new_status: str | None = None
+
+
+class RetryParkedStoryResponse(BaseModel):
+    """Success body of ``POST .../stories/{story_key}/retry``."""
+
+    model_config = ConfigDict(extra="allow")
+
+    ok: bool
+    story: str | None = None
+    new_status: str | None = None
+    approval_reset: bool | None = None
+    skipped: str | None = None

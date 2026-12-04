@@ -492,8 +492,8 @@ def unblock_story(
 ) -> dict[str, Any]:
     """Unblock a parked story, recording the manual intervention.
 
-    Authorized like set_story_status (the plan's owner or a delegate; anyone
-    else is refused). Clears the named retry/review fields, optionally sets
+    Authorized like set_story_status (``story:patch``: the plan's owner, a
+    delegate or a team approver). Clears the named retry/review fields, optionally sets
     ``status`` and appends ``add_files`` to the story's ``files``, exactly as
     ``python -m pipeline.unpark`` does, and records the caller as the human
     action. All of it happens under the plan lock.
@@ -537,6 +537,37 @@ def unblock_story(
     return _retry_once_on_stale(
         lambda: _unblock_under_lock(
             plan_name, story_key, clear_fields, status, add_files, note
+        )
+    )
+
+
+def retry_parked_story(plan_name: str, story_key: str) -> dict[str, Any]:
+    """Send a parked story back to the scheduler: clear its park records, set it interrupted.
+
+    Authorized as ``story:patch``. A story that is not parked is refused with
+    ``not_parked`` and nothing is written. The brief is not touched, so the
+    plan's approval is kept.
+    """
+    from .authorization import authorize
+    from .parsers import _validate_key
+
+    try:
+        _validate_key(plan_name)
+        _validate_key(story_key)
+    except ValueError:
+        return _unblock_refusal("invalid plan_name or story_key")
+    refusal = authorize("story:patch", plan_name=plan_name, story_key=story_key)
+    if refusal is not None:
+        return refusal
+    manifest = _store.get_manifest_or_none(plan_name)
+    story = ((manifest or {}).get("stories") or {}).get(story_key)
+    if not isinstance(story, dict):
+        return _unblock_refusal("no such story")
+    if story.get("status") != "parked":
+        return {"ok": False, "error": "not_parked"}
+    return _retry_once_on_stale(
+        lambda: _unblock_under_lock(
+            plan_name, story_key, sorted(UNPARKABLE_FIELDS), "interrupted", None, None
         )
     )
 

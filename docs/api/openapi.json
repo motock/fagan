@@ -544,6 +544,65 @@
     "title": "ResolveBody",
     "type": "object"
    },
+   "RetryParkedStoryResponse": {
+    "additionalProperties": true,
+    "description": "Success body of ``POST .../stories/{story_key}/retry``.",
+    "properties": {
+     "approval_reset": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Approval Reset"
+     },
+     "new_status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New Status"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "skipped": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Skipped"
+     },
+     "story": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Story"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "title": "RetryParkedStoryResponse",
+    "type": "object"
+   },
    "RoleDefaultBody": {
     "properties": {
      "model": {
@@ -1178,7 +1237,7 @@
  },
  "info": {
   "title": "Agent Pipeline Dashboard",
-  "version": "1.1.0"
+  "version": "1.2.0"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -3191,6 +3250,56 @@
      }
     },
     "summary": "Get Story Replay"
+   }
+  },
+  "/api/plans/{plan_name}/stories/{story_key}/retry": {
+   "post": {
+    "description": "Re-run a parked story. 403 without ``story:patch``; 409 when it is not parked.",
+    "operationId": "retry_parked_story_route_api_plans__plan_name__stories__story_key__retry_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plan_name",
+      "required": true,
+      "schema": {
+       "title": "Plan Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "story_key",
+      "required": true,
+      "schema": {
+       "title": "Story Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetryParkedStoryResponse",
+         "title": "Response Retry Parked Story Route Api Plans  Plan Name  Stories  Story Key  Retry Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Retry Parked Story Route"
    }
   },
   "/api/plans/{plan_name}/stories/{story_key}/review": {

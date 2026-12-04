@@ -26,6 +26,7 @@ ACTION_TOOLS: frozenset[str] = frozenset({
     "resume_plan",
     "answer_decision",
     "choose_park_option",
+    "retry_parked_story",
     "resolve_plan_guidance",
 })
 
@@ -40,6 +41,10 @@ PROPOSAL_ONLY_TOOLS: dict[str, dict] = {
     "choose_park_option": {
         "description": "Choose one of the overlord's prepared options for a parked story. Proposed only: the user must press Run",
         "params": {"plan_name": "str", "story_key": "str", "option_id": "str"},
+    },
+    "retry_parked_story": {
+        "description": "Re-run a parked story: clears its park and retry records and sets it to interrupted so the scheduler dispatches it again. Propose it after a patch_story on a parked story, because a patch alone leaves it parked. Proposed only: the user must press Run",
+        "params": {"plan_name": "str", "story_key": "str"},
     },
     "approve_plan": {
         "description": "Approve a plan. Proposed only: the user reviews and approves it on the plan page",

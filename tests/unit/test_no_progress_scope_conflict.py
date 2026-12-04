@@ -176,3 +176,16 @@ def test_guard_still_charges_marker_free_no_commit_run(tmp_path, monkeypatch):
     story = _read_manifest(plan_dir, "plan")["stories"]["S1"]
     assert result["reason"] == "no_new_commit_since_last_review"
     assert story["rework_attempts"] == 1
+
+
+def test_mid_line_markers_in_one_long_done_line_park_without_charging(tmp_path, monkeypatch):
+    done = (
+        "Stopped as the brief states SCOPE-CONFLICT: pipeline/a.py :: needs a change "
+        "and SCOPE-CONFLICT: pipeline/b.py :: and this too"
+    )
+    story, manifest, _path, wt, _ = _setup(tmp_path, monkeypatch, done)
+    story["rework_attempts"] = 1
+    result = _run(story, wt, manifest)
+    assert result == {"status": "parked", "reason": "scope_conflict"}
+    assert story["parked_reason"] == "scope conflict: pipeline/a.py, pipeline/b.py"
+    assert story["rework_attempts"] == 1

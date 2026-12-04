@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
+from .no_progress import covering_reported_conflicts, park_for_scope_conflict
+
 
 class FirstReview(NamedTuple):
     """Outcome of the first review phase.
@@ -218,6 +220,17 @@ def first_review(
         else []
     )
     if scope_violations:
+        # A report that names every blocked path as a SCOPE-CONFLICT marker
+        # parks the story for a human instead of costing a rework cycle.
+        reported = covering_reported_conflicts(
+            plan_name, story_key, worktree,
+            [v.partition(": ")[0] for v in scope_violations],
+        )
+        if reported:
+            return FirstReview(
+                park_for_scope_conflict(plan_name, story_key, story, manifest, reported),
+                "", {}, None,
+            )
         return FirstReview(
             None,
             scope_gate_output(

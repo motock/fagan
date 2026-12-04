@@ -13,7 +13,7 @@ from . import bound_records, usage_cooldown, usage_transitions, worktree_files
 from .build_detect import _last_done_summary
 from .module_ref import _ModuleRef
 from .parsers import _RATE_LIMIT_PATTERNS
-from .scope_conflict import parse_scope_conflict
+from .scope_conflict import ScopeConflict, parse_scope_conflict
 from .service import _ServerRef
 
 _store = _ServerRef("_store")
@@ -172,6 +172,17 @@ def classify_no_progress(
         if is_transport_failure(log_tail):
             return _retry_transport(plan_name, story_key, story, manifest)
         return None
+    return park_for_scope_conflict(plan_name, story_key, story, manifest, conflicts)
+
+
+def park_for_scope_conflict(
+    plan_name: str,
+    story_key: str,
+    story: dict[str, Any],
+    manifest: dict[str, Any],
+    conflicts: list[ScopeConflict],
+) -> dict[str, str]:
+    """Record the reported conflicts, park the story and notify once."""
     paths = [c.path for c in conflicts]
     story["scope_conflict"] = {
         "paths": paths,
@@ -190,3 +201,30 @@ def classify_no_progress(
         **({"correlation_id": story["correlation_id"]} if story.get("correlation_id") else {}),
     )
     return {"status": "parked", "reason": "scope_conflict"}
+
+
+def covering_reported_conflicts(
+    plan_name: str,
+    story_key: str,
+    worktree: str,
+    blocked_paths: list[str],
+) -> list[ScopeConflict]:
+    """Return the last DONE summary's markers when they name every blocked path.
+
+    Returns ``[]`` (send back as today) when there are no markers, when any
+    blocked path is unnamed, or when the agent log cannot be read. Extra markers
+    for other paths do not stop the story from parking.
+    """
+    try:
+        summary = _last_done_summary(Path(worktree) / "agent.log")
+    except OSError as exc:
+        logging.getLogger("pipeline").warning(
+            "could not read agent log for scope-conflict check",
+            extra={"plan": plan_name, "story_key": story_key, "error_type": type(exc).__name__},
+        )
+        return []
+    conflicts = parse_scope_conflict(summary)
+    named = {c.path for c in conflicts}
+    if not conflicts or not set(blocked_paths) <= named:
+        return []
+    return conflicts

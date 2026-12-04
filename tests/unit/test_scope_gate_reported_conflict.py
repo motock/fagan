@@ -2,28 +2,22 @@
 blocked path as a SCOPE-CONFLICT marker in its final report; a report that
 names only some of them, or none, is sent back as before."""
 
+# ruff: noqa: F811
+# F811 is disabled because the imported `plan_dir` fixture is used only as a
+# test-function parameter name.
 import json
 import logging
 
 import pytest
 
-import pipeline.server as p
 from pipeline import no_progress, review_scope_gate
 from pipeline import persistence as ppers
 from pipeline import review_orchestrator as ro
+from tests.unit._pipeline_mcp_server_test_helpers import plan_dir  # noqa: F401
 
 OUT_OF_SCOPE = "pipeline/extra.py: outside this story's `files` scope"
 SECOND_OUT_OF_SCOPE = "scripts/tool.sh: outside this story's `files` scope"
 SECRET_REASON = "secret reason text"
-
-
-@pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    d = tmp_path / "plans"
-    d.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", d)
-    monkeypatch.setattr(ppers, "PLAN_DIR", d)
-    return d
 
 
 @pytest.fixture

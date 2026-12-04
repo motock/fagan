@@ -19,9 +19,14 @@ import pytest
 
 import pipeline.review_orchestrator as orch
 import pipeline.server as p
+from app import backend
 from pipeline import persistence as ppers
 from pipeline import pr as _pr_owner
 from pipeline import story_metrics
+from tests.unit._pipeline_mcp_server_test_helpers import agents_dir  # noqa: F401
+
+# Keeps the reviewer persona body out of the real ``agents/`` directory.
+pytestmark = pytest.mark.usefixtures("agents_dir")
 
 EVENT = "review_approved"
 PR_URL = "https://gh/pr/1"
@@ -29,13 +34,14 @@ _APPROVE = "Looks good.\nVERDICT: APPROVE"
 _BOUNCE = "Add a test.\nVERDICT: REQUEST_CHANGES"
 
 
-@pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    d = tmp_path / "plans"
-    d.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", d)
-    monkeypatch.setattr(ppers, "PLAN_DIR", d)
-    return d
+class _FakeReviewerDriver:
+    """The LLM boundary behind the reviewer: returns the canned verdict text."""
+
+    def __init__(self, text):
+        self._text = text
+
+    def complete(self, prompt, **kwargs):
+        return self._text
 
 
 def _git(repo, *args):
@@ -73,14 +79,13 @@ def _commit_change(repo, name="foo.py", value="x = 2\n"):
 
 def _review(plan_dir, monkeypatch, repo, *, reviewer_output, open_pr=None,
             security_output="VERDICT: APPROVE", **story_extra):
-    """Run review_story with the reviewers and the PR open stubbed.
+    """Run review_story with the reviewer backend and the PR open stubbed.
 
     Returns (notify kwargs list, the story as stored in the manifest afterwards).
     """
     calls = []
-    monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: False)
     monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: calls.append({"message": a[1], **k}))
-    monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: reviewer_output)
+    monkeypatch.setattr(backend, "get_backend", lambda role, name=None: _FakeReviewerDriver(reviewer_output))
     monkeypatch.setattr(orch, "_run_security_reviewer", lambda *a, **k: security_output)
     monkeypatch.setattr(orch, "_warn_on_pr_title_mismatch", lambda *a, **k: None)
     monkeypatch.setattr(

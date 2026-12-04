@@ -72,6 +72,19 @@ def test_persona_prompt_asks_for_drop_file_when_mode_on(file_mode):
     assert TOOL_SENTENCE not in prompt
 
 
+def test_persona_prompt_names_checkpoint_temp_file_when_mode_on(file_mode):
+    prompt = _build_dispatch_command(STORY, "K-1", plan_name="P")["prompt"]
+
+    assert ".agent_checkpoint.tmp" in prompt
+    assert DROP_SENTENCE in prompt
+
+
+def test_persona_prompt_has_no_checkpoint_temp_file_when_mode_off(tool_mode):
+    prompt = _build_dispatch_command(STORY, "K-1", plan_name="P")["prompt"]
+
+    assert ".agent_checkpoint.tmp" not in prompt
+
+
 @pytest.mark.parametrize("mode_fixture", ["tool_mode", "file_mode"])
 def test_persona_prompt_has_no_checkpoint_text_without_plan_name(mode_fixture, request):
     request.getfixturevalue(mode_fixture)

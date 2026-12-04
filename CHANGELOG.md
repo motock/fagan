@@ -119,6 +119,7 @@ in practice.
 
 ### Fixed
 
+- The overlord precedent block says a person merged a held story in words (`human merged it`), not the stored token `merge_held`, which it read as "the person held the merge" and so leaned toward parking the next merge. Other answers print unchanged, and a missing or non-text answer prints `human (not recorded)`. The stored token is unchanged.
 - A scoped run's related-test rule no longer selects an existing test that sits under a path the test command excludes with `--ignore`. Such a test is never pytest-collected in the repository's own run, so selecting it ran tests the project does not run and failed the gate on a checkout without their `.venv`. The story's own changed tests, `acceptance` tests, configured `test_scope_always` entries and named CI failures still run.
 - A held merge whose CI is red no longer writes a `story_parked` and a `story_ci_failed_after_approval` event on every scheduler tick once its triage attempts are spent. The capped sweep leaves a CI-failed or CI-not-started park alone, and when CI turns green the story keeps its original hold reason instead of the triage cap text.
 - A plan may name an OIDC principal (`<issuer>#<sub>`) as its `owner`. Such a principal is one line, at most 256 characters, and is no longer refused at ingest, so the local operator can make a person who signs in with OIDC the owner of a plan it ingests for them.

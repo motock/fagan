@@ -2385,6 +2385,10 @@ still decide what is permitted, and nothing in the block grants an action.
   environment variable.
 - **Namespace:** only the namespace bound for the ruling is read. A plan in
   another namespace never appears in a prompt.
+- **Wording:** each line names the person's answer in plain words. A
+  `merge_held` answer is shown as `human merged it` (the stored token is
+  unchanged in the decisions log); any other answer is shown as stored, and a
+  missing or non-text answer is shown as `human (not recorded)`.
 - **Cost:** the store's decision reads are per plan and take no limit, so the
   paired rulings of a namespace are read once and kept for 60 seconds. Every
   ruling inside that window reuses the one read.

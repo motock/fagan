@@ -28,6 +28,7 @@ from . import (
     forge_github,
     manifest_source,
     security_audit,
+    usage_drop,
     wake,
     worktree_files,
 )
@@ -623,6 +624,12 @@ def _blocked_by_wakes(
     return wakes
 
 
+def _scan_drops(manifest, plan_name):
+    """Ingest the checkpoint and usage drops a sandboxed run left in its worktree."""
+    checkpoint_drop.scan(manifest, plan_name)
+    usage_drop.scan(manifest, plan_name)
+
+
 def scan_all_plans(bus):
     """Scan all plan manifests and publish events.
 
@@ -679,7 +686,7 @@ def scan_all_plans(bus):
         for status, count in counts.items():
             status_counts[status] = status_counts.get(status, 0) + count
         # A checkpoint dropped just before the done marker is journalled first.
-        checkpoint_drop.scan(manifest, plan_name)
+        _scan_drops(manifest, plan_name)
         events.extend(scan_done_markers(manifest, plan_name, bus))
         # A finished detached job is visible in this manifest alone. The wake
         # is a hint: the advance re-reads the manifest and the result file.

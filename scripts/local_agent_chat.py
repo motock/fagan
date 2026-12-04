@@ -79,6 +79,7 @@ def _stream_one_turn_impl(origin, payload):
     tool_calls = None
     role = "assistant"
     prompt_eval_count = None
+    eval_count = None
     with httpx.stream(
         "POST", f"{origin['ENDPOINT']}/api/chat", json=payload,
         **origin["inference_providers"].ollama_auth_kwargs(),
@@ -109,6 +110,7 @@ def _stream_one_turn_impl(origin, payload):
                 tool_calls = tc
             if chunk.get("done"):
                 prompt_eval_count = chunk.get("prompt_eval_count")
+                eval_count = chunk.get("eval_count")
                 break
     content = "".join(content_parts)
     # Reasoning models (e.g. gpt-oss:20b) stream their chain-of-thought in a
@@ -141,7 +143,19 @@ def _stream_one_turn_impl(origin, payload):
         )
         if sent_chars > 0:
             origin["_measured_chars_per_token"] = sent_chars / prompt_eval_count
+    _record_model_call(origin, prompt_eval_count, eval_count)
     return assembled
+
+
+def _record_model_call(origin, input_tokens, output_tokens):
+    """Hand one model call's token counts to the usage drop (file mode only;
+    see pipeline.usage_drop). Imported per call so the agent loads it lazily."""
+    from pipeline import usage_drop
+
+    usage_drop.record_model_call(
+        origin["CWD"], role="dispatch", provider=origin["PROVIDER"], model=origin["MODEL"],
+        input_tokens=input_tokens or 0, output_tokens=output_tokens or 0,
+    )
 
 
 def _provider_chat_turn_impl(origin, messages):
@@ -180,6 +194,7 @@ def _provider_chat_turn_impl(origin, messages):
         )
         if sent_chars > 0:
             origin["_measured_chars_per_token"] = sent_chars / prompt_eval_count
+    _record_model_call(origin, prompt_eval_count, envelope.get("eval_count"))
     return envelope["message"]
 
 

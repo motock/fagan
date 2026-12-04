@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, checkpoint_drop, worktree_files
+from . import bound_records, checkpoint_drop, usage_drop, worktree_files
 from .git_ops import _commit_wip
 from .store_records import InvalidRecordKeyError
 
@@ -208,6 +208,16 @@ def _terminate_and_checkpoint(
     except Exception as exc:  # noqa: BLE001 - the termination must proceed
         logger.warning(
             "checkpoint drop ingest failed during termination: %s",
+            type(exc).__name__,
+            extra={"plan": plan_name, "story": story_key},
+        )
+    # Spend before the stop is still spend: a killed run's usage drop is
+    # recorded here too, under the caller's scope.
+    try:
+        usage_drop.ingest(story.get("worktree"), usage_drop.scope_for(plan_name, story_key))
+    except Exception as exc:  # noqa: BLE001 - the termination must proceed
+        logger.warning(
+            "usage drop ingest failed during termination: %s",
             type(exc).__name__,
             extra={"plan": plan_name, "story": story_key},
         )

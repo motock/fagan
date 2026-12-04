@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app import backend_ollama as _home
+from pipeline import usage_drop
 
 if TYPE_CHECKING:
     from app.backend_ollama import OllamaDriver
@@ -189,9 +190,15 @@ def _chat_turn(ctx: ReviewContext, messages: list[dict], i: int) -> dict:
             f"Local backend at {driver.endpoint} (model={ctx.resolved_model}) "
             f"is unreachable or errored during review: {e}"
         ) from e
+    provider = getattr(driver.provider, "name", "ollama")
     _home.usage_record.record_ollama_envelope(
-        envelope, model=ctx.resolved_model, role="review",
-        provider=getattr(driver.provider, "name", "ollama"))
+        envelope, model=ctx.resolved_model, role="review", provider=provider)
+    # Unscoped runs (no store in this process) drop the call beside review.log
+    # for the control plane to ingest; a scoped run already recorded it above.
+    usage_drop.record_unscoped_call(
+        ctx.cwd, role="review", provider=provider, model=ctx.resolved_model,
+        input_tokens=envelope.get("prompt_eval_count") or 0,
+        output_tokens=envelope.get("eval_count") or 0)
     if ctx.cell_dir is not None:
         driver.record_token_usage(
             {

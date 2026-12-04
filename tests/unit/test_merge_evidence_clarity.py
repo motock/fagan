@@ -25,10 +25,9 @@ import pipeline.ci as _pipeline_ci
 
 # pre-existing import cycle: pipeline.server must be imported first
 import pipeline.server  # noqa: F401
+from pipeline import bound_records, merge_local_checks, merge_reverify
 from pipeline import merge as merge_mod
-from pipeline import merge_local_checks, merge_reverify
 from pipeline import overlord as overlord_mod
-from pipeline import server as server_mod
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PASS_CHECKS = {"state": "pass", "error": ""}
@@ -93,21 +92,12 @@ def test_story_line_is_a_question_mark_when_no_key_is_known_anywhere(monkeypatch
 # ---------------------------------------------------------------------------
 
 
-class _ManifestStore:
-    def __init__(self, path):
-        self._path = path
-
-    def records(self):
-        return self
-
-    def get_manifest(self, namespace, plan_name):
-        return json.loads(self._path.read_text())
-
-
 def _run_detached_job(tmp_path, monkeypatch, *, acceptance, build):
     manifest = tmp_path / "P.manifest.json"
     manifest.write_text(json.dumps({"epics": {}, "stories": {"S-1": {}}}))
-    monkeypatch.setattr(server_mod, "_store", _ManifestStore(manifest))
+    monkeypatch.setattr(
+        bound_records, "get_manifest", lambda store, plan_name: json.loads(manifest.read_text())
+    )
     monkeypatch.setattr(
         merge_reverify.subprocess,
         "run",
@@ -202,7 +192,6 @@ def _run_inline(tmp_path, monkeypatch, *, acceptance, build):
         lambda story, path, key, settings=None: acceptance,
     )
     monkeypatch.setattr(_pipeline_ci, "_reverify_build", lambda path, settings=None: build)
-    monkeypatch.setattr(server_mod, "_run_lint_gate", lambda path, env: None)
     worktree = tmp_path / "wt"
     worktree.mkdir()
     return merge_local_checks._inline("go", "S-1", {"worktree": str(worktree)}, HEAD)

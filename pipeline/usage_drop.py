@@ -112,6 +112,30 @@ def record_model_call(worktree, *, role, provider, model, input_tokens, output_t
         logger.warning("agent usage record failed", extra={"error_type": type(exc).__name__})
 
 
+def record_unscoped_call(worktree, *, role, provider, model, input_tokens, output_tokens) -> None:
+    """Drop one call's usage only when no scope is bound and file mode is on.
+
+    For a call the caller has already recorded in-process (the review loop's
+    ``record_ollama_envelope``): a bound scope means that record stands, so
+    nothing is written here. Never raises.
+    """
+    try:
+        from . import checkpoint_drop, usage_record
+
+        if usage_record.is_recording() or not checkpoint_drop.is_file_mode():
+            return
+        write(
+            worktree,
+            role=role,
+            provider=provider,
+            model=model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
+    except Exception as exc:  # noqa: BLE001 - accounting must never fail the run
+        logger.warning("agent usage record failed", extra={"error_type": type(exc).__name__})
+
+
 def scope_for(plan_name, story_key) -> dict:
     """The control plane's own attribution for a story: the bound namespace
     plus the plan and story the caller names. Never read from a drop."""

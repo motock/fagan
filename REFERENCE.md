@@ -2982,6 +2982,16 @@ committed.
 When a usage scope is bound in the process, a model call is recorded directly
 and no drop is written, so each call is counted exactly once.
 
+The review loop follows the same rule. With file mode on and no scope bound, a
+review's model call appends a `review` line to `.agent_usage` in the review's
+working directory (the directory that holds `review.log`). The control plane
+ingests that drop in the review's result read, as soon as the review's result
+is read (a crashed or timed-out review is ingested too) and before the verdict
+is applied. A review still running is left for a later tick. Today the review
+runs as a detached control-plane job with a bound scope, so its calls are
+recorded directly and no review drop is written; the drop applies only to a
+review that runs unscoped in file mode.
+
 **Limit: under-reporting is not prevented.** The drop is written by code that
 runs beside the agent in the sandbox, so that code can omit lines or write
 smaller counts. The control plane bounds what a drop can do (it cannot raise

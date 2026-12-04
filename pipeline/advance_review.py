@@ -37,7 +37,7 @@ import subprocess
 from collections.abc import Callable
 from typing import Any
 
-from . import bound_records, review_job
+from . import bound_records, review_job, usage_drop
 from .host_state import build_host_state
 from .module_ref import _ModuleRef
 from .review_logic import is_unchanged_since_review
@@ -108,7 +108,22 @@ def review_or_collect(
         summary.setdefault("review_pending", []).append(story_key)
         return
 
+    _ingest_usage_drop(plan_name, story_key, story)
     _apply(plan_name, story_key, story, summary, result)
+
+
+def _ingest_usage_drop(plan_name: str, story_key: str, story: dict[str, Any]) -> None:
+    """Record the usage a finished review dropped in its worktree (unscoped
+    runs only; see pipeline.usage_drop). A crashed or timed-out review is
+    ingested too, since its spend already happened. Never blocks the verdict."""
+    try:
+        usage_drop.ingest(story.get("worktree"), usage_drop.scope_for(plan_name, story_key))
+    except Exception as exc:  # noqa: BLE001 - the verdict must still apply
+        log.warning(
+            "usage drop ingest failed for a review: %s",
+            type(exc).__name__,
+            extra={"plan": plan_name, "story": story_key},
+        )
 
 
 # ---------------------------------------------------------------------------

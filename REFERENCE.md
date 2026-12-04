@@ -2304,6 +2304,14 @@ That handling notifies once with the `review_changes_requested` event, for the
 gate and the LLM reviewer alike; in the story metrics it counts as one rework
 cycle and disqualifies the story from first-pass clean. `scope_gate_failed` is
 informational only and is not counted, so a gate rejection is not counted twice.
+The agent's final report may name the conflict itself: a `SCOPE-CONFLICT:` marker
+(`SCOPE-CONFLICT: <path> :: <reason>`) is recognised anywhere in the last `DONE`
+summary, including mid-line after prose and several to a line. When the markers name
+every blocked path, the gate parks the story instead of sending it back: `scope_conflict`
+is recorded, `parked_reason` is `scope conflict: <paths>`, the run notifies once with
+`story_parked`, and no rework cycle is charged. Markers that leave any blocked path
+unnamed, or no markers at all, send the branch back exactly as above. The markers never
+add a path to `files` and never approve or skip the gate.
 An approving review notifies once with the `review_approved` event, naming the reviewed commit (its first eight characters) and the pull request. The notice is informational: the story metrics do not count it, so an approval adds no rework cycle and does not make a story non-first-pass.
 The gate fails open — a git failure, `OSError` or timeout yields no violations
 — and a story that declares no `files`, or whose worktree is missing, is never

@@ -119,6 +119,7 @@ in practice.
 
 ### Fixed
 
+- The wedge scan names an `in_progress` story whose agent is gone and whose log ends with a `DONE:` line as `agent finished without being graded` (`finished_ungraded`, notification only), instead of the generic `stale_activity` text.
 - A `SCOPE-CONFLICT:` marker is found anywhere in the agent's final report, not only at the start of a line, and a scope-gate send-back whose report names every blocked path parks the story for a human instead of charging a rework cycle.
 - The overlord precedent block says a person merged a held story in words (`human merged it`), not the stored token `merge_held`, which it read as "the person held the merge" and so leaned toward parking the next merge. Other answers print unchanged, and a missing or non-text answer prints `human (not recorded)`. The stored token is unchanged.
 - A scoped run's related-test rule no longer selects an existing test that sits under a path the test command excludes with `--ignore`. Such a test is never pytest-collected in the repository's own run, so selecting it ran tests the project does not run and failed the gate on a checkout without their `.venv`. The story's own changed tests, `acceptance` tests, configured `test_scope_always` entries and named CI failures still run.

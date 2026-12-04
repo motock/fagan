@@ -2061,7 +2061,7 @@ package only. Tests that name the path or module rank before those naming only
 the file name, then by path, and the first `test_scope_related_max` are kept.
 They follow the `always` targets on the host and in the agent's
 `LOCAL_AGENT_TEST_SCOPE` (`related_max` key; absent means off). A git or file
-read failure adds none and logs one warning. `test_scope_grade` records
+read failure adds none and logs one warning. A test under a path the test command excludes with `--ignore` (`--ignore=tests/benchmark` or `--ignore tests/benchmark`) is never selected as related: it takes no place under the cap and is not counted as left out. `test_scope_grade` records
 `related` (added) and `related_capped` (left out by the cap).
 
 `get_effective_config` reports a `test_scope` block: the plan-level resolution

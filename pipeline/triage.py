@@ -44,7 +44,7 @@ from .triage_rebrief import parse_diagnosis
 from .branch_names import recorded_kwargs
 from .git_ops import _worktree_has_new_commits, _worktree_new_commits, _resolve_base_branch
 from .triage_story_actions import _MARK_DONE_UNCORROBORATED_REASON, _SUITE_PASSES_SENTINEL, _execute_mark_done, _execute_split_story  # noqa: E402,F401
-from .ci_red_after_approval import is_ci_failed_park  # noqa: E402
+from .ci_red_after_approval import is_ci_failed_park, is_ci_not_started_park  # noqa: E402
 from .triage_sweep_helpers import _exception_type_chain, _merge_hold_is_stale, _merge_sweep_changes  # noqa: E402,F401
 from .triage_repo_issue import _execute_repo_issue  # noqa: E402
 from .triage_scope_actions import _execute_amend_scope  # noqa: E402,F401
@@ -437,12 +437,14 @@ def run_triage_sweep(plan_name: str) -> dict:
         capped = [(key, reason) for key, allowed, reason in evaluated if not allowed]
         for key, reason in capped:
             story = manifest["stories"][key]
-            if story.get("status") == "parked" and str(TRIAGE_MAX_ATTEMPTS) in str(
-                story.get("parked_reason") or ""
+            if story.get("status") == "parked" and (
+                str(TRIAGE_MAX_ATTEMPTS) in str(story.get("parked_reason") or "")
+                or is_ci_failed_park(story)
+                or is_ci_not_started_park(story)
             ):
-                # Already parked AND the parked_reason already names the cap:
-                # skip silently -- no re-park, no notification, no parked_reason
-                # clobber, no manifest write.
+                # Already parked AND the parked_reason already names the cap, or
+                # is a CI park the CI watcher owns: skip silently -- no re-park,
+                # no notification, no parked_reason clobber, no manifest write.
                 skipped_cap.append(key)
                 continue
             _park(plan_name, key, story, reason)

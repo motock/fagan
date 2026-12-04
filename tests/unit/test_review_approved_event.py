@@ -91,6 +91,9 @@ def _review(plan_dir, monkeypatch, repo, *, reviewer_output, open_pr=None,
     monkeypatch.setattr(
         _pr_owner, "_open_pr", open_pr or (lambda wt, key, story: PR_URL),
     )
+    # The approving path posts the security verdict to the PR; without this stub
+    # the test would shell out to a real `gh` against the throwaway repo.
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", lambda *a, **k: None)
     story = {
         "summary": "Add thing",
         "status": "tests_passed",

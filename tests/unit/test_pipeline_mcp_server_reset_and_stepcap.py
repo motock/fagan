@@ -801,7 +801,7 @@ def test_review_story_review_fallback_to_local_after_repeated_rate_limit(plan_di
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
-    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     result1 = p.review_story("fb_local", "S1")
     assert result1.get("deferred") == "rate_limited"
@@ -840,7 +840,7 @@ def test_review_story_review_fallback_to_explicit_provider_after_repeated_rate_l
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
-    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     p.review_story("fb_lmstudio", "S1")
     result2 = p.review_story("fb_lmstudio", "S1")
@@ -948,7 +948,7 @@ def test_review_story_review_fallback_after_one_triggers_on_first_deferral(plan_
 
     monkeypatch.setattr(p, "_run_reviewer", _stub)
     monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://example.com/pr/1")
-    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a: None)
+    monkeypatch.setattr(_persistence_owner, "_notify_user", lambda *a, **k: None)
 
     result = p.review_story("fb_after_one", "S1")
 

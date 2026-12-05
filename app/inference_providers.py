@@ -119,7 +119,9 @@ class LocalInferenceProvider(Protocol):
     inference server actually serves the model. See the module docstring."""
 
     name: str
-    default_endpoint: str
+
+    @property
+    def default_endpoint(self) -> str: ...
 
     def chat(
         self, messages: list, *, model: str, num_ctx: int, temperature: float,

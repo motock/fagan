@@ -25,11 +25,14 @@ import json
 import math
 import os
 import re
+import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from app.cloud_served import endpoint_from_env, is_cloud_served
+from app.inference_providers import _PROVIDERS as _BUILT_IN_PROVIDERS
 from pipeline.strength_class import strength_class
 
 _REGISTRY_PATH_ENV = "PIPELINE_MODEL_REGISTRY_PATH"
@@ -53,6 +56,14 @@ _MASTER_REGISTRY_CACHE: dict[tuple, dict] = {}
 _PLAIN_MODEL_NAME = re.compile(
     r"[a-z0-9][a-z0-9._-]{0,63}(:[a-z0-9][a-z0-9._-]{0,31})?"
 )
+
+# An operator-declared OpenAI-compatible provider (providers.<name> with
+# "kind": "openai_compatible"). Only the operator's registry declares one.
+_OPENAI_COMPATIBLE_KIND = "openai_compatible"
+_OPENAI_COMPATIBLE_NAME = re.compile(r"[a-z][a-z0-9_]{1,30}")
+_OPENAI_COMPATIBLE_PATH = re.compile(r"(/[A-Za-z0-9._~-]+)*")
+_BASE_URL_MAX_LENGTH = 200
+_DISPLAY_NAME_MAX_LENGTH = 40
 
 
 class RoleRegistryError(ValueError):
@@ -160,6 +171,7 @@ def load_registry(path: Path | None = None) -> dict:
                 f"providers.{provider}.models)"
             )
     _validate_model_prices(providers)
+    _validate_openai_compatible(providers)
     if key is not None:
         # Keep at most one entry per path: a rewritten file's old version
         # (differing dev/ino/mtime_ns/size) is dead weight that can never be
@@ -206,6 +218,97 @@ def _validate_model_prices(providers: object) -> None:
                         f"providers.{provider}.models.{model}.{price_field} must be a "
                         f"finite number >= 0"
                     )
+
+
+def _is_display_name(value: object) -> bool:
+    """True for a 1-40 character string with no control characters."""
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= _DISPLAY_NAME_MAX_LENGTH
+        and not any(unicodedata.category(ch) == "Cc" for ch in value)
+    )
+
+
+def _check_base_url(key: str, value: object) -> None:
+    """Syntax-check an OpenAI-compatible base URL. Never echoes the value:
+    it may carry a credential, and the message names only the key and the rule."""
+    refusal = (
+        f"{key}.base_url must be an https URL with a host, no userinfo, query "
+        f"or fragment, no whitespace, a port of none or 443, and a path such "
+        f"as /api/v1 with no trailing slash, at most {_BASE_URL_MAX_LENGTH} characters"
+    )
+    if (
+        not isinstance(value, str)
+        or len(value) > _BASE_URL_MAX_LENGTH
+        or any(ch.isspace() or ch in "?#@" for ch in value)
+    ):
+        raise RoleRegistryError(refusal)
+    try:
+        parts = urlsplit(value)
+        port = parts.port
+    except ValueError:
+        raise RoleRegistryError(refusal) from None
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or port not in (None, 443)
+        or not _OPENAI_COMPATIBLE_PATH.fullmatch(parts.path)
+    ):
+        raise RoleRegistryError(refusal)
+
+
+def _validate_openai_compatible(providers: object) -> None:
+    """Reject a malformed providers.<name> entry that declares kind.
+
+    A provider without `kind` is not checked here and behaves as it always
+    has. A name must not shadow a built-in provider, because a route would
+    then be ambiguous about which driver serves it.
+    """
+    if not isinstance(providers, dict):
+        return
+    for name, cfg in providers.items():
+        if not isinstance(cfg, dict) or "kind" not in cfg:
+            continue
+        key = f"providers.{name}"
+        if cfg["kind"] != _OPENAI_COMPATIBLE_KIND:
+            raise RoleRegistryError(
+                f"{key}.kind must be {_OPENAI_COMPATIBLE_KIND!r} when present"
+            )
+        if (
+            not _OPENAI_COMPATIBLE_NAME.fullmatch(name)
+            or name in _BUILT_IN_PROVIDERS
+        ):
+            raise RoleRegistryError(
+                f"{key} is not a valid openai_compatible provider name: use "
+                f"2-31 characters from a-z, 0-9 and _, starting with a letter, "
+                f"and not a built-in provider name"
+            )
+        _check_base_url(key, cfg.get("base_url"))
+        if "display_name" in cfg and not _is_display_name(cfg["display_name"]):
+            raise RoleRegistryError(
+                f"{key}.display_name must be a 1-{_DISPLAY_NAME_MAX_LENGTH} "
+                f"character string with no control characters"
+            )
+
+
+def openai_compatible_providers(registry: dict) -> dict[str, dict]:
+    """Return {name: {base_url, display_name}} for each operator-declared
+    OpenAI-compatible provider. display_name defaults to the provider name.
+
+    Reads only what load_registry() has already validated, so it does not
+    raise on a registry load_registry accepted.
+    """
+    providers = registry.get("providers")
+    if not isinstance(providers, dict):
+        return {}
+    return {
+        name: {
+            "base_url": cfg["base_url"],
+            "display_name": cfg.get("display_name", name),
+        }
+        for name, cfg in providers.items()
+        if isinstance(cfg, dict) and cfg.get("kind") == _OPENAI_COMPATIBLE_KIND
+    }
 
 
 def declared_prices(

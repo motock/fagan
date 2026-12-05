@@ -429,30 +429,6 @@ Provider `openai` calls OpenAI's Responses API at https://api.openai.com. The ho
 - `think` maps to reasoning effort: `true` is `medium`; a string such as `high` is passed through.
 - Requests set `store: false`, so OpenAI does not keep them.
 
-## OpenAI-compatible providers (operator-declared)
-
-A provider other than the built-in ones may speak OpenAI's API. OpenRouter is the first example. Only the deployment operator declares one, in `model_registry.json` under `providers.<name>`. Nothing in a plan, story or request can declare a provider. Teams choose among the declared providers and supply their own key; the entry holds no key.
-
-```json
-"openrouter": {
-  "kind": "openai_compatible",
-  "base_url": "https://openrouter.ai/api/v1",
-  "display_name": "OpenRouter",
-  "models": {
-    "gpt-mini": {"tag": "openai/gpt-5-mini"}
-  }
-}
-```
-
-- `kind` must be `openai_compatible`. A provider without `kind` is unchanged.
-- `base_url` must be `https://<host>`, optionally with port `443` and a path such as `/api/v1`. It may not carry userinfo, a query, a fragment or whitespace, may not end in a slash, and is at most 200 characters. Loading checks the syntax only.
-- The name is 2 to 31 characters from `a`-`z`, `0`-`9` and `_`, starts with a letter, and may not be a built-in provider name (`openai`, `ollama`, `gateway` and the others).
-- `display_name` is optional: 1 to 40 characters with no control characters. It defaults to the name.
-- Models use the same entry shape as any provider, including the optional `input_usd_per_mtok` and `output_usd_per_mtok` prices and the optional strength `class`.
-- A load that breaks any rule above fails with an error that names the key. The error never repeats the value, because a URL can carry a credential.
-
-The built-in `openai` provider is unchanged. It still calls the Responses API at its own host, which `PIPELINE_OPENAI_BASE_URL` can replace for the whole deployment.
-
 ## 4. Configuration reference
 
 These variables go in `deploy/standalone/.env`. The compose file consumes them

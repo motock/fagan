@@ -75,8 +75,17 @@ _ENV_CREDENTIAL_NAMES = frozenset(
         "PIPELINE_ANTHROPIC_API_KEY",
         "CLAUDE_CODE_OAUTH_TOKEN",
         "OPENAI_API_KEY",
+        "OPENAI_COMPATIBLE_API_KEY",
     }
 )
+
+# The operator's one OpenAI-compatible provider (see
+# app.openai_compatible_provider). Its key, "<name>_api_key", is served from
+# OPENAI_COMPATIBLE_API_KEY only when this variable names that same provider.
+# Duplicated as literals here: that module imports this one.
+_OPENAI_COMPATIBLE_PROVIDER_ENV = "PIPELINE_OPENAI_COMPATIBLE_PROVIDER"
+_OPENAI_COMPATIBLE_KEY_ENV = "OPENAI_COMPATIBLE_API_KEY"
+_KEY_SUFFIX = "_api_key"
 
 _REDACTED = "<redacted>"
 
@@ -244,6 +253,23 @@ class CredentialProvider(Protocol):
         ...
 
 
+def _openai_compatible_key_variable(purpose: str, name: str, env) -> str | None:
+    """The variable holding ``<provider>_api_key``, when it is the operator's compatible provider.
+
+    Only a model-purpose ``<provider>_api_key`` whose provider equals
+    PIPELINE_OPENAI_COMPATIBLE_PROVIDER maps to OPENAI_COMPATIBLE_API_KEY. Any
+    other name, or an unset or different provider variable, maps to nothing.
+    """
+    if purpose != "model" or not name.endswith(_KEY_SUFFIX):
+        return None
+    provider = name[: -len(_KEY_SUFFIX)]
+    if not provider:
+        return None
+    if str(env.get(_OPENAI_COMPATIBLE_PROVIDER_ENV, "")).strip() != provider:
+        return None
+    return _OPENAI_COMPATIBLE_KEY_ENV
+
+
 class EnvFileProvider:
     """The open-source default: read a variable from the environment.
 
@@ -270,6 +296,8 @@ class EnvFileProvider:
             variable: str | None = ref.name
         else:
             variable = _LEGACY_ENV.get((ref.purpose, ref.name))
+            if variable is None:
+                variable = _openai_compatible_key_variable(ref.purpose, ref.name, env)
         if variable is None:
             return None
         raw = str(env.get(variable, "")).strip()

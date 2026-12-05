@@ -28,6 +28,7 @@ import logging
 import math
 import os
 import time
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import httpx
@@ -242,6 +243,7 @@ def _rate_limit_wait(resp, retry_index: int) -> float:
 
 def _post_with_rate_limit_retries(
     url: str, body: dict, headers: dict, timeout: float, model: str,
+    post: Callable[..., httpx.Response] | None = None,
 ) -> httpx.Response:
     """POST the request, retrying a real rate limit; return the first non-429.
 
@@ -250,10 +252,15 @@ def _post_with_rate_limit_retries(
     :data:`_RATE_LIMIT_MAX_RETRIES` times, unless the next wait would pass
     ``timeout`` measured from the first attempt; then it raises
     :class:`RateLimitedError`. The request is sent unchanged each time.
+
+    ``post`` is the send function: ``httpx.post`` when omitted, or a pinned
+    client's ``post`` (see :mod:`app.openai_compatible_provider`). It is looked
+    up at call time so a patched ``httpx.post`` is still honoured.
     """
     # Imported here: app.inference_providers imports this module at load time.
     from app import inference_providers
 
+    send = httpx.post if post is None else post
     started = time.monotonic()
     waited = 0.0
     attempts = 0
@@ -263,7 +270,7 @@ def _post_with_rate_limit_retries(
         while True:
             attempts += 1
             try:
-                resp = httpx.post(
+                resp = send(
                     url,
                     json=body,
                     headers=headers,

@@ -429,6 +429,26 @@ Provider `openai` calls OpenAI's Responses API at https://api.openai.com. The ho
 - `think` maps to reasoning effort: `true` is `medium`; a string such as `high` is passed through.
 - Requests set `store: false`, so OpenAI does not keep them.
 
+## OpenAI-compatible providers (operator-declared)
+
+An operator can add a provider that speaks OpenAI's Chat Completions protocol (`POST <base_url>/chat/completions`) by declaring it in `model_registry.json`:
+
+```json
+"providers": {
+  "acme": {
+    "kind": "openai_compatible",
+    "base_url": "https://gw.acme.example/api/v1",
+    "models": { "acme-chat": { "tag": "acme-chat" } }
+  }
+}
+```
+
+- The base URL is the operator's, not a team's. It must be `https://<host>[:port]<path>` with no query, fragment, userinfo or trailing slash. The path, such as `/api/v1`, is kept and `/chat/completions` is appended. It must resolve to a public address on every call, and a private, loopback, link-local or metadata address is refused before any request is sent.
+- The API key is the per-namespace credential `<name>_api_key` (purpose `model`), here `acme_api_key`. A team sets it like any other per-namespace credential. Its value is never logged or returned.
+- **Hosted jobs.** A hosted job runs with the image's own registry, so a provider the registry does not declare can be configured with two job variables: `PIPELINE_OPENAI_COMPATIBLE_PROVIDER=<name>` and `PIPELINE_OPENAI_COMPATIBLE_BASE_URL=<base url>`, with the same syntax rule. The key for the default namespace then comes from `OPENAI_COMPATIBLE_API_KEY`, and only while `PIPELINE_OPENAI_COMPATIBLE_PROVIDER` names that provider. A registry declaration always wins over the pair.
+- **The base URL never comes from a team.** A plan, story, role, request or `PIPELINE_LOCAL_ENDPOINT*` value cannot change the host. Setting a base URL for a name sends that name's key to that host, so it is an operator decision.
+- Model listing is not done here; the models a plan may use are declared under `providers.<name>.models`.
+
 ## 4. Configuration reference
 
 These variables go in `deploy/standalone/.env`. The compose file consumes them

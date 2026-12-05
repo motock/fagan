@@ -119,7 +119,9 @@ class LocalInferenceProvider(Protocol):
     inference server actually serves the model. See the module docstring."""
 
     name: str
-    default_endpoint: str
+
+    @property
+    def default_endpoint(self) -> str: ...
 
     def chat(
         self, messages: list, *, model: str, num_ctx: int, temperature: float,
@@ -600,6 +602,22 @@ _PROVIDERS: dict[str, type] = {
 }
 
 
+def _names_openai_compatible(choice: str) -> bool:
+    """True when the operator declares ``choice`` as an OpenAI-compatible provider.
+
+    The model registry declares it (providers.<name>.kind), or the environment
+    pair names it. A registry that will not load raises rather than reading as
+    "not declared".
+    """
+    # Imported here: app.role_registry imports this module at load time.
+    from app import role_registry
+
+    declared = role_registry.openai_compatible_providers(role_registry.load_registry())
+    if choice in declared:
+        return True
+    return os.environ.get("PIPELINE_OPENAI_COMPATIBLE_PROVIDER", "").strip() == choice
+
+
 def get_local_provider(name: str | None = None) -> LocalInferenceProvider:
     """Resolve the active local inference provider.
 
@@ -611,6 +629,11 @@ def get_local_provider(name: str | None = None) -> LocalInferenceProvider:
     """
     choice = (name or os.environ.get("PIPELINE_LOCAL_PROVIDER", "ollama")).strip().lower()
     provider_cls = _PROVIDERS.get(choice)
+    if provider_cls is None and _names_openai_compatible(choice):
+        # Imported here: app.role_registry imports this module at load time.
+        from app.openai_compatible_provider import OpenAICompatibleProvider
+
+        return OpenAICompatibleProvider(choice)
     if provider_cls is None:
         raise ValueError(
             f"Unknown PIPELINE_LOCAL_PROVIDER={choice!r}; expected one of "

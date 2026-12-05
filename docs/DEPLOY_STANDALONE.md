@@ -427,7 +427,7 @@ Provider `openai` calls OpenAI's Responses API at https://api.openai.com. The ho
 - List models under `providers.openai.models` in `model_registry.json`, by OpenAI's model id (for example `gpt-6.1-terra`, `gpt-6.2-sol`).
 - The API key is the per-namespace credential `openai_api_key` (purpose `model`). The default namespace falls back to `OPENAI_API_KEY`.
 - `think` maps to reasoning effort: `true` is `medium`; a string such as `high` is passed through.
-- Requests set `store: false`, so OpenAI does not keep them.
+- Requests set `store: false`, so OpenAI does not keep them. Operator-declared OpenAI-compatible providers are documented in [OPENAI_COMPATIBLE_PROVIDERS.md](OPENAI_COMPATIBLE_PROVIDERS.md).
 
 ## 4. Configuration reference
 

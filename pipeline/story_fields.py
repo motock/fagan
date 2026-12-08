@@ -29,7 +29,6 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from pipeline import bound_records
 from pipeline.manifest_revision import REVISION_FIELD
 
 logger = logging.getLogger(__name__)
@@ -113,9 +112,7 @@ def merge_into_fresh_manifest(
     caller's pre-read manifest instead loses every field another writer landed
     in between - the baseline the dispatch recorded (Path C), for one.
     """
-    # Read the bound partition, the one put_manifest writes: a store's own
-    # get_manifest reads the default partition only.
-    fresh = bound_records.get_manifest(store, plan_name)
+    fresh = store.get_manifest(plan_name)
     if not isinstance(fresh, dict):
         return None
     stories = fresh.get("stories")

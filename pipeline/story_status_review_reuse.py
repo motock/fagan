@@ -78,7 +78,8 @@ def check_no_new_commit_since_review(
     # Applies uniformly regardless of escalation/oracle status.
     rework_cap = server_bindings.server().REWORK_MAX_ATTEMPTS_NO_COMMIT
     if attempts >= rework_cap:
-        return _no_commit_budget_exhausted(plan_name, story_key, story, manifest, attempts)
+        return _no_commit_budget_exhausted(
+            plan_name, story_key, story, manifest, attempts, story_keys)
     # LD90 W6: resuming the same transcript after a round that wrote
     # nothing replays the confusion that produced it. Drop the
     # transcript so the next rework starts cold from the brief at the
@@ -106,6 +107,7 @@ def _no_commit_budget_exhausted(
     story: dict[str, Any],
     manifest: dict[str, Any],
     attempts: int,
+    story_keys: tuple[str, ...],
 ) -> dict[str, Any]:
     # Mirror review_story's own rework-cap escalation (Mode 24/28):
     # a local agent that keeps parking/crashing without writing
@@ -129,7 +131,9 @@ def _no_commit_budget_exhausted(
             f"no new commit after {attempts} rework redispatches",
         )
         story["status"] = "changes_requested"
-        bound_records.put_manifest(server_bindings.server()._store, plan_name, manifest)
+        bound_records.put_manifest(server_bindings.server()._store, plan_name,
+            merge_into_fresh_manifest(server_bindings.server()._store, plan_name, story_key, story,
+                manifest, keys_at_entry=story_keys))  # type: ignore[arg-type]
         return {
             "status": "changes_requested",
             "reason": "no_new_commit_escalated_to_claude",
@@ -139,7 +143,11 @@ def _no_commit_budget_exhausted(
         f"no new commit after {attempts} rework redispatches - "
         "agent keeps parking/crashing without writing code."
     )
-    bound_records.put_manifest(server_bindings.server()._store, plan_name, manifest)
+    # The grade this call just collected saved a newer revision: save onto a
+    # fresh copy, or the stale manifest raises StaleManifestError every tick.
+    bound_records.put_manifest(server_bindings.server()._store, plan_name,
+        merge_into_fresh_manifest(server_bindings.server()._store, plan_name, story_key, story,
+            manifest, keys_at_entry=story_keys))  # type: ignore[arg-type]
     persistence._notify_user(
         plan_name,
         f"{story_key} parked: no new commit after {attempts} rework "

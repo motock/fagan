@@ -16,7 +16,9 @@ result file, not a stubbed collector.
 import json
 from datetime import UTC, datetime
 
-from pipeline import bound_records, detached_grade
+import pytest
+
+from pipeline import bound_records, detached_grade, usage_cooldown, usage_transitions
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _clear_caches,
@@ -40,6 +42,30 @@ TRANSPORT_LOG = (
     "retrying later\n"
 )
 BASELINE_VALUE = {"cmd": "pytest -q", "returncode": 0}
+# Captured at import, before any fixture patches the latch, so a test can run the real trip.
+_REAL_COOLDOWN_TRIP = usage_cooldown.trip
+_REAL_COOLDOWN_PATH = usage_cooldown._cooldown_path()
+
+
+@pytest.fixture
+def cooldown_trips(tmp_path, monkeypatch):
+    """Keep the usage cooldown latch and its announcement off the live home.
+
+    `_isolate_usage_state` repoints only pipeline.usage.USAGE_STATE_PATH;
+    usage_cooldown holds its own copy, so an unpatched trip would write the
+    live ~/.claude/usage_cooldown.json. Repoint that copy too, and record the
+    trip and the announcement instead of performing them.
+    """
+    monkeypatch.setattr(usage_cooldown, "USAGE_STATE_PATH", tmp_path / "usage.json")
+    trips = []
+    monkeypatch.setattr(usage_cooldown, "trip", lambda *a, **k: trips.append((a, k)))
+    monkeypatch.setattr(usage_transitions, "announce", lambda *a, **k: None)
+    return trips
+
+
+@pytest.fixture(autouse=True)
+def _isolate_cooldown_latch(cooldown_trips):
+    return cooldown_trips
 
 
 def _collected_grade_setup(tmp_path, monkeypatch, *, rework_attempts=1,
@@ -177,7 +203,9 @@ def test_below_the_cap_no_new_commit_stays_changes_requested(
 
 # ---------- the other no-progress saves, after a collected grade ----------
 
-def test_capacity_wait_after_collected_grade_is_stored(tmp_path, monkeypatch):
+def test_capacity_wait_after_collected_grade_is_stored(
+    tmp_path, monkeypatch, cooldown_trips,
+):
     """_wait_for_capacity saves on a fresh copy: the wait is stored."""
     plan_dir, _worktree = _collected_grade_setup(
         tmp_path, monkeypatch, rework_attempts=0, agent_log=CAPACITY_LOG)
@@ -185,9 +213,29 @@ def test_capacity_wait_after_collected_grade_is_stored(tmp_path, monkeypatch):
     result = p.check_story_status(PLAN, KEY)
 
     assert result == {"status": "changes_requested", "reason": "usage_capacity"}
+    assert len(cooldown_trips) == 1
     stored = _stored_story(plan_dir)
     assert stored["status"] == "changes_requested"
     assert stored["capacity_waits"] == 1
+
+
+def test_capacity_wait_with_the_real_trip_writes_only_the_isolated_latch(
+    tmp_path, monkeypatch,
+):
+    """Even an unpatched trip cannot reach the live latch file: it writes the
+    isolated copy under tmp_path, and the live path is left as it was."""
+    _collected_grade_setup(tmp_path, monkeypatch, rework_attempts=0, agent_log=CAPACITY_LOG)
+    live_before = _REAL_COOLDOWN_PATH.read_bytes() if _REAL_COOLDOWN_PATH.exists() else None
+    monkeypatch.setattr(usage_cooldown, "trip", _REAL_COOLDOWN_TRIP)
+
+    result = p.check_story_status(PLAN, KEY)
+
+    assert result == {"status": "changes_requested", "reason": "usage_capacity"}
+    isolated = tmp_path / "usage_cooldown.json"
+    assert usage_cooldown._cooldown_path() == isolated
+    assert isolated.exists()
+    live_after = _REAL_COOLDOWN_PATH.read_bytes() if _REAL_COOLDOWN_PATH.exists() else None
+    assert live_after == live_before
 
 
 def test_transport_retry_after_collected_grade_is_stored(tmp_path, monkeypatch):

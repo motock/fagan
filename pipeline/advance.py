@@ -18,14 +18,7 @@ import os
 import re
 from typing import Any
 
-from . import (  # noqa: F401  (access_hooks re-exported)
-    access_hooks,
-    bound_records,
-    cross_plan,
-    plan_approval,
-    review_job,
-    stale_tick_streak,
-)
+from . import access_hooks, bound_records, cross_plan, plan_approval, review_job  # noqa: F401  (access_hooks re-exported)
 from . import merge as _merge_mod  # noqa: F401  (read by advance_merge via _ModuleRef)
 from .advance_failed_stories import poll_running_stories
 from .advance_merge import (
@@ -59,6 +52,8 @@ from .rebrief import (
 )
 from .review_gate_notice import clear_review_gate_notice, should_notify_review_gate  # noqa: F401  (re-exported for existing readers)
 from .role_routing_scope import layer_routing_for_manifest, layer_routing_kwargs
+from .stale_tick_streak import record_abandon
+from .stale_tick_streak import reset as _reset_stale_tick_streak
 from .stall_scan import run_stall_scan
 from .store_records import validate_plan_name
 from .wake import request_wake
@@ -233,7 +228,7 @@ def _abandon_stale_tick(plan_name: str, exc: StaleManifestError) -> None:
         exc.loaded_revision,
         exc.stored_revision,
     )
-    decision = stale_tick_streak.record_abandon(plan_name, exc.loaded_revision, exc.stored_revision)
+    decision = record_abandon(plan_name, exc.loaded_revision, exc.stored_revision)
     if decision.notify:
         _notify_user(
             plan_name,
@@ -270,7 +265,7 @@ def _advance_pipeline_locked(plan_name: str) -> dict[str, Any]:
             logging.getLogger("pipeline").warning("wedge scan raised; tick continues")
         _fail_open(run_stall_scan, plan_name, "stall scan")
         result = _impl_ref(plan_name)
-        stale_tick_streak.reset(plan_name)
+        _reset_stale_tick_streak(plan_name)
         return result
     except StaleManifestError as exc:
         _abandon_stale_tick(plan_name, exc)

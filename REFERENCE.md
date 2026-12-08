@@ -1192,6 +1192,14 @@ than a call for a human. To route them, add a `deliver` entry to
 `{"events": ["usage_paused", "usage_resumed"], "to": ["team-a-mail"]}` — or add
 them to `PIPELINE_NOTIFY_OUTBOX_EVENTS` for the legacy outbox.
 
+A stale-tick livelock is announced by `tick_livelock`. When one plan's ticks are
+abandoned in a row because their own save keeps finding a newer manifest, the
+`PIPELINE_STALE_TICK_NOTIFY_AFTER`-th abandon sends one warning naming the plan,
+the count and the two revisions. Retries of that plan are then slowed to one
+wake per `PIPELINE_STALE_TICK_BACKOFF_SECONDS` until a tick completes. The streak
+is kept in process memory, and nothing else changes: no story status moves and
+no tick is skipped.
+
 A third event covers the case where the gate is not the whole story:
 `story_stalled` is emitted by the stall scan (`pipeline/stall_scan.py`, run
 from every tick) for a story in `interrupted`, `changes_requested` or `todo`
@@ -3410,6 +3418,8 @@ an unconfigured deployment would 404 on every scheduled tick, burn the
 | `PIPELINE_ESCALATION_MODEL` | *(unset)* | Raw driver tag written to the escalated story's `model` (e.g. `deepseek-v4-flash:cloud`), not a registry alias. |
 | `PIPELINE_WEDGE_SCAN_ENABLED` | `1` | `0` turns off the advisory pre-tick wedge scan, which notifies about `in_progress` stories whose agent is dead or has shown no journal or `agent.log` activity for `PIPELINE_WEDGE_STALE_ACTIVITY_SECONDS` (default `1800`). Detection only: it never changes a story's status. A story whose agent is gone and whose `agent.log` ends with a `DONE:` line, but which is still `in_progress` after the stale window, gets a `finished_ungraded` notification reading `agent finished without being graded` instead of the generic stale text. |
 | `PIPELINE_WEDGE_NOTIFY_COOLDOWN_SECONDS` | `3600` | Minimum seconds between two wedge notifications for the same story. |
+| `PIPELINE_STALE_TICK_NOTIFY_AFTER` | `20` | Consecutive ticks of one plan that are abandoned because the tick's own save was stale (`StaleManifestError`) before the `tick_livelock` warning is sent once. A malformed, zero or negative value uses `20`. |
+| `PIPELINE_STALE_TICK_BACKOFF_SECONDS` | `60` | From the `PIPELINE_STALE_TICK_NOTIFY_AFTER`-th abandon on, a plan's stale-tick retry wake is requested at most once per this many seconds. A completed tick ends the streak. A malformed, zero or negative value uses `60`. |
 | `PIPELINE_RISK_THRESHOLD` | `low` | Highest risk merged unattended in `gated` |
 | `PIPELINE_DEFAULT_MODEL` | `sonnet` | Model when no story/persona model |
 | `USAGE_STATE_PATH` | `~/.claude/usage_state.json` | Where `check_usage` persists usage/paused state |

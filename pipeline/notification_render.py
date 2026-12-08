@@ -28,6 +28,7 @@ SUBJECT_LABELS = {
     "tests_failed": "story failed",
     "agent_gave_up": "story failed",
     "story_stalled": "story stalled",
+    "tick_livelock": "tick livelock",
     "merge_conflict_rework": "merge rework",
     "story_conflict_handed_to_agent": "conflict handed to agent",
     "usage_paused": "usage paused",

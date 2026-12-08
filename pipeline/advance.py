@@ -52,6 +52,8 @@ from .rebrief import (
 )
 from .review_gate_notice import clear_review_gate_notice, should_notify_review_gate  # noqa: F401  (re-exported for existing readers)
 from .role_routing_scope import layer_routing_for_manifest, layer_routing_kwargs
+from .stale_tick_streak import record_abandon
+from .stale_tick_streak import reset as _reset_stale_tick_streak
 from .stall_scan import run_stall_scan
 from .store_records import validate_plan_name
 from .wake import request_wake
@@ -216,7 +218,8 @@ def _abandon_stale_tick(plan_name: str, exc: StaleManifestError) -> None:
     """Stop a tick whose plan another writer changed; the next tick re-reads.
 
     The rest of the tick would save copies that are now out of date. No story
-    is marked failed for this.
+    is marked failed for this. A long run of these for one plan is announced
+    once and its wakes are slowed (pipeline/stale_tick_streak.py).
     """
     logging.getLogger("pipeline").warning(
         "plan %s changed during its tick (loaded revision %s, stored revision %s); "
@@ -225,7 +228,17 @@ def _abandon_stale_tick(plan_name: str, exc: StaleManifestError) -> None:
         exc.loaded_revision,
         exc.stored_revision,
     )
-    request_wake(plan_name, "manifest changed during tick")
+    decision = record_abandon(plan_name, exc.loaded_revision, exc.stored_revision)
+    if decision.notify:
+        _notify_user(
+            plan_name,
+            decision.message,
+            severity="warning",
+            event="tick_livelock",
+            dedup_key=f"tick_livelock:{plan_name}",
+        )
+    if decision.wake:
+        request_wake(plan_name, "manifest changed during tick")
 
 
 def _fail_open(sweep, plan_name: str, label: str) -> None:
@@ -251,7 +264,9 @@ def _advance_pipeline_locked(plan_name: str) -> dict[str, Any]:
         except Exception:  # noqa: BLE001 - fail-open by design; the tick must survive it
             logging.getLogger("pipeline").warning("wedge scan raised; tick continues")
         _fail_open(run_stall_scan, plan_name, "stall scan")
-        return _impl_ref(plan_name)
+        result = _impl_ref(plan_name)
+        _reset_stale_tick_streak(plan_name)
+        return result
     except StaleManifestError as exc:
         _abandon_stale_tick(plan_name, exc)
         return {"ok": True, "skipped": "plan_changed"}

@@ -106,6 +106,19 @@ def _int_env(name: str, default: int) -> int:
 
 PIPELINE_MAX_DISPATCH_PER_TICK = _int_env("PIPELINE_MAX_DISPATCH_PER_TICK", 1)
 
+# Stale-tick livelock (pipeline/stale_tick_streak.py). A tick whose own save is
+# stale is abandoned and its wake requested again; after this many abandons in a
+# row the plan is announced once and the wakes are slowed to one per backoff
+# period. A malformed, zero or negative value degrades to the default.
+def _positive_int_env(name: str, default: int) -> int:
+    """Read an int env var that must be positive; anything else is the default."""
+    value = _int_env(name, default)
+    return value if value > 0 else default
+
+
+STALE_TICK_NOTIFY_AFTER = _positive_int_env("PIPELINE_STALE_TICK_NOTIFY_AFTER", 20)
+STALE_TICK_BACKOFF_SECONDS = _positive_int_env("PIPELINE_STALE_TICK_BACKOFF_SECONDS", 60)
+
 # Error budget for the merge step. _merge_pr shells out to `gh`/`git push`,
 # any of which can fail transiently (network, a momentary GitHub 5xx). Rather
 # than crash the tick or burn the story on the first hiccup, a failed merge
@@ -366,6 +379,8 @@ __all__ = [
     "REWORK_MAX_ATTEMPTS_ORACLE",
     "SESSION_PAUSE_THRESHOLD",
     "SESSION_RESUME_THRESHOLD",
+    "STALE_TICK_BACKOFF_SECONDS",
+    "STALE_TICK_NOTIFY_AFTER",
     "STEP_CAP_FALLBACK_THRESHOLD",
     "STEP_CAP_MARKERS",
     "USAGE_BLIND_LOG_INTERVAL",

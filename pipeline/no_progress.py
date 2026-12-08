@@ -15,6 +15,7 @@ from .module_ref import _ModuleRef
 from .parsers import _RATE_LIMIT_PATTERNS
 from .scope_conflict import ScopeConflict, parse_scope_conflict
 from .service import _ServerRef
+from .story_fields import merge_into_fresh_manifest
 
 _store = _ServerRef("_store")
 _notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
@@ -66,7 +67,10 @@ def _wait_for_capacity(
         )
     else:
         story["status"] = "changes_requested"
-    bound_records.put_manifest(_store, plan_name, manifest)
+    # Save onto a fresh copy: a grade collected in this same tick may already
+    # have moved the store past the revision this caller loaded.
+    bound_records.put_manifest(_store, plan_name,
+        merge_into_fresh_manifest(_store, plan_name, story_key, story, manifest))  # type: ignore[arg-type]
     # Latch the cooldown and announce the gate so the scheduler stops
     # redispatching into the same wall. Neither may take the status change
     # down: a cooldown that cannot be recorded is not a reason to crash.
@@ -125,7 +129,8 @@ def _retry_transport(
         )
     else:
         story["status"] = "changes_requested"
-    bound_records.put_manifest(_store, plan_name, manifest)
+    bound_records.put_manifest(_store, plan_name,
+        merge_into_fresh_manifest(_store, plan_name, story_key, story, manifest))  # type: ignore[arg-type]
     if exhausted:
         _notify_user(
             plan_name,
@@ -191,7 +196,8 @@ def park_for_scope_conflict(
     }
     story["status"] = "parked"
     story["parked_reason"] = f"scope conflict: {', '.join(paths)}"
-    bound_records.put_manifest(_store, plan_name, manifest)
+    bound_records.put_manifest(_store, plan_name,
+        merge_into_fresh_manifest(_store, plan_name, story_key, story, manifest))  # type: ignore[arg-type]
     _notify_user(
         plan_name,
         f"{story_key} parked: agent reported a scope conflict ({', '.join(paths)}) "

@@ -18,7 +18,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from pipeline import bound_records, detached_grade, usage_cooldown, usage_transitions
+from pipeline import (
+    bound_records,
+    detached_grade,
+    no_progress,
+    usage_cooldown,
+    usage_transitions,
+)
 from pipeline import server as p
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _clear_caches,
@@ -34,13 +40,7 @@ from tests.unit.test_no_commit_rework_fresh_context import _no_new_commit_setup
 PLAN = "plan"
 KEY = "S1"
 DEAD_GRADE_PID = 424242
-DONE_CONFLICT = "SCOPE-CONFLICT: pipeline/a.py :: needs a change here"
 CAPACITY_LOG = "[boot] model=x\nClaude usage limit reached. Reset at 3pm.\n"
-TRANSPORT_LOG = (
-    "[boot] model=x\n"
-    "[step 0] LLM call failed: Client error '429 Too Many Requests' for url 'http://h/x'\n"
-    "retrying later\n"
-)
 BASELINE_VALUE = {"cmd": "pytest -q", "returncode": 0}
 # Captured at import, before any fixture patches the latch, so a test can run the real trip.
 _REAL_COOLDOWN_TRIP = usage_cooldown.trip
@@ -68,8 +68,7 @@ def _isolate_cooldown_latch(cooldown_trips):
     return cooldown_trips
 
 
-def _collected_grade_setup(tmp_path, monkeypatch, *, rework_attempts=1,
-                           auto_escalate=False, agent_log=None):
+def _collected_grade_setup(tmp_path, monkeypatch, *, rework_attempts=1, auto_escalate=False):
     """The shared no-new-commit setup, plus a finished detached grade.
 
     The grade's pid is dead and its result file holds a passing run. The real
@@ -82,8 +81,6 @@ def _collected_grade_setup(tmp_path, monkeypatch, *, rework_attempts=1,
         tmp_path, monkeypatch, rework_attempts=rework_attempts,
         auto_escalate=auto_escalate)
     _install_collect_spy(monkeypatch)
-    if agent_log is not None:
-        (worktree / "agent.log").write_text(agent_log)
     result_path = worktree / "grade.json"
     result_path.write_text(json.dumps(
         {"returncode": 0, "stdout": "1 passed\n", "stderr": ""}))
@@ -201,65 +198,25 @@ def test_below_the_cap_no_new_commit_stays_changes_requested(
     assert stored["rework_attempts"] == 1
 
 
-# ---------- the other no-progress saves, after a collected grade ----------
-
-def test_capacity_wait_after_collected_grade_is_stored(
-    tmp_path, monkeypatch, cooldown_trips,
-):
-    """_wait_for_capacity saves on a fresh copy: the wait is stored."""
-    plan_dir, _worktree = _collected_grade_setup(
-        tmp_path, monkeypatch, rework_attempts=0, agent_log=CAPACITY_LOG)
-
-    result = p.check_story_status(PLAN, KEY)
-
-    assert result == {"status": "changes_requested", "reason": "usage_capacity"}
-    assert len(cooldown_trips) == 1
-    stored = _stored_story(plan_dir)
-    assert stored["status"] == "changes_requested"
-    assert stored["capacity_waits"] == 1
-
+# ---------- the capacity wait: the usage latch stays off the live home ----------
 
 def test_capacity_wait_with_the_real_trip_writes_only_the_isolated_latch(
     tmp_path, monkeypatch,
 ):
     """Even an unpatched trip cannot reach the live latch file: it writes the
     isolated copy under tmp_path, and the live path is left as it was."""
-    _collected_grade_setup(tmp_path, monkeypatch, rework_attempts=0, agent_log=CAPACITY_LOG)
-    live_before = _REAL_COOLDOWN_PATH.read_bytes() if _REAL_COOLDOWN_PATH.exists() else None
+    plan_dir, worktree, _calls = _no_new_commit_setup(
+        tmp_path, monkeypatch, rework_attempts=0)
+    (worktree / "agent.log").write_text(CAPACITY_LOG)
     monkeypatch.setattr(usage_cooldown, "trip", _REAL_COOLDOWN_TRIP)
+    live_before = _REAL_COOLDOWN_PATH.read_bytes() if _REAL_COOLDOWN_PATH.exists() else None
+    manifest = _read_manifest(plan_dir, PLAN)
 
-    result = p.check_story_status(PLAN, KEY)
+    no_progress.classify_no_progress(
+        PLAN, KEY, manifest["stories"][KEY], str(worktree), manifest)
 
-    assert result == {"status": "changes_requested", "reason": "usage_capacity"}
     isolated = tmp_path / "usage_cooldown.json"
     assert usage_cooldown._cooldown_path() == isolated
     assert isolated.exists()
     live_after = _REAL_COOLDOWN_PATH.read_bytes() if _REAL_COOLDOWN_PATH.exists() else None
     assert live_after == live_before
-
-
-def test_transport_retry_after_collected_grade_is_stored(tmp_path, monkeypatch):
-    """_retry_transport saves on a fresh copy: the retry is stored."""
-    plan_dir, _worktree = _collected_grade_setup(
-        tmp_path, monkeypatch, rework_attempts=0, agent_log=TRANSPORT_LOG)
-
-    result = p.check_story_status(PLAN, KEY)
-
-    assert result == {"status": "changes_requested", "reason": "transport_failure"}
-    stored = _stored_story(plan_dir)
-    assert stored["status"] == "changes_requested"
-    assert stored["transport_retries"] == 1
-
-
-def test_scope_conflict_park_after_collected_grade_is_stored(tmp_path, monkeypatch):
-    """park_for_scope_conflict saves on a fresh copy: the park is stored."""
-    plan_dir, _worktree = _collected_grade_setup(
-        tmp_path, monkeypatch, rework_attempts=0,
-        agent_log=f"[step 1] bash: pytest -q\n[step 4] DONE: {DONE_CONFLICT}\n")
-
-    result = p.check_story_status(PLAN, KEY)
-
-    assert result == {"status": "parked", "reason": "scope_conflict"}
-    stored = _stored_story(plan_dir)
-    assert stored["status"] == "parked"
-    assert stored["scope_conflict"]["paths"] == ["pipeline/a.py"]

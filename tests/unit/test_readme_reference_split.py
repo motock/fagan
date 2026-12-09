@@ -257,6 +257,21 @@ _FORCE_REVIEW_PARAGRAPH = (
     "  `force` cannot be used to loop past `PIPELINE_REWORK_MAX_ATTEMPTS`."
 )
 
+# A resumed dispatch restores a removed worktree from its branch, and refuses
+# the dispatch when the restore fails (see pipeline/dispatch_restore_worktree.py).
+# That paragraph was added to the dispatch text inside this section after the
+# README split, so the pre-split README cannot contain it. Require it to be
+# present and then normalize it away — the presence assertion means the
+# normalization can never mask its removal.
+_WORKTREE_RESTORE_PARAGRAPH = (
+    "  If a resumed story's worktree directory was removed while `agent/<key>` still\n"
+    "  exists (locally, or only on origin), dispatch restores the worktree from that\n"
+    "  branch first; a resumed dispatch that cannot restore it is refused with\n"
+    "  `dispatch_block_reason` set (outcome `worktree_restore_failed`), so the agent\n"
+    "  never starts in an empty directory. A fresh dispatch whose local branch already\n"
+    "  exists is still refused by `git worktree add -b` and is not restored."
+)
+
 
 # ---------------------------------------------------------------------------
 # REFERENCE.md existence & title
@@ -946,6 +961,17 @@ def test_moved_section_body_is_verbatim(title):
                 )
                 reference_body = reference_body.replace(
                     "\n" + _FORCE_REVIEW_PARAGRAPH, ""
+                )
+                # The resumed-dispatch restore paragraph (see
+                # _WORKTREE_RESTORE_PARAGRAPH) postdates the README split, so
+                # require it to be present and then normalize it away for the
+                # byte comparison.
+                assert _WORKTREE_RESTORE_PARAGRAPH in reference_body, (
+                    f"Section body for {title!r} in REFERENCE.md must document "
+                    f"the worktree restore for a resumed dispatch and its refusal."
+                )
+                reference_body = reference_body.replace(
+                    "\n" + _WORKTREE_RESTORE_PARAGRAPH, ""
                 )
         if title == "Monitoring dashboard":
             assert _STORY_DIFF_PARAGRAPH in reference_body

@@ -15,6 +15,7 @@ from .build_detect import (
     detect_test_command,
     failed_node_ids,
 )
+from .pytest_temproot import with_temproot
 from .test_scope_run import host_tests_skipped, is_scoped
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ _BASELINE_CACHE_KEY_CHARS = 32
 _GIT_HEAD_TIMEOUT_S = 15
 
 
-def _baseline_test_env() -> dict[str, str]:
+def _baseline_test_env(worktree_path: Path) -> dict[str, str]:
     """The dispatch process's env minus the operational overrides that
     false-fail a suite in a repo that vendors the pipeline's own tests.
 
@@ -43,13 +44,14 @@ def _baseline_test_env() -> dict[str, str]:
     developer default - either one surviving into the run false-fails the
     suite for every story in the pipeline repo itself.
     """
-    return {
+    env = {
         k: v
         for k, v in os.environ.items()
         if not k.startswith("PIPELINE_")
         and not k.startswith("LOCAL_AGENT_")
         and k != "REPO_ROOT"
     }
+    return with_temproot(env, worktree_path)
 
 
 def _cache_dir() -> Path:
@@ -208,7 +210,7 @@ def _run_baseline_test_snapshot_uncached(worktree_path: Path) -> dict | None:
         r = subprocess.run(
             tenant_exec.wrap(test_cmd, cwd=str(test_dir), kind="test"),
             check=False, cwd=test_dir, capture_output=True, text=True,
-            env=_baseline_test_env(), timeout=_BASELINE_TEST_TIMEOUT_S,
+            env=_baseline_test_env(worktree_path), timeout=_BASELINE_TEST_TIMEOUT_S,
         )
     except subprocess.TimeoutExpired:
         # Fail open: a suite that outruns the bound tells us nothing about
@@ -313,7 +315,7 @@ def baseline_snapshot_for(story: dict, full_snapshot):
             r = subprocess.run(
                 tenant_exec.wrap(scoped_cmd, cwd=str(test_dir), kind="test"),
                 check=False, cwd=test_dir, capture_output=True, text=True,
-                env=_baseline_test_env(), timeout=_BASELINE_TEST_TIMEOUT_S,
+                env=_baseline_test_env(worktree_path), timeout=_BASELINE_TEST_TIMEOUT_S,
             )
         except subprocess.TimeoutExpired:
             return None

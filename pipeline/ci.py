@@ -61,6 +61,7 @@ from .forge import (
 from .live_ref import LiveRef as _ServerRef
 from .persistence import _plan_role_config
 from .persona import _persona_default_model
+from .pytest_temproot import with_temproot
 from .repo_clone import parse_repo_url
 
 if TYPE_CHECKING:
@@ -497,13 +498,13 @@ def _reverify_acceptance(
                 test_cmd = [*test_cmd,
                             *(str(Path(worktree) / p) for p in own_test_paths)]
 
-    test_env = {
+    test_env = with_temproot({
         k: v
         for k, v in os.environ.items()
         if not k.startswith("PIPELINE_")
         and not k.startswith("LOCAL_AGENT_")
         and k != "REPO_ROOT"
-    }
+    }, Path(worktree))
     # Resolve the worktree's HEAD *before* the test run: the diagnostic
     # snapshot below records the commit that was actually graded, and keeping
     # this probe ahead of the test command leaves the gate's own test command

@@ -44,7 +44,8 @@ def _put_manifest(plan_name, manifest) -> None:
     bound_records.put_manifest(_store, plan_name, manifest)
 
 
-def _fresh_manifest(plan_name, story_key, story, manifest, keys_at_entry=()):
+def _fresh_manifest(plan_name, story_key, story, manifest, keys_at_entry=(),
+                    story_at_entry=None):
     """The manifest to persist: a FRESH read with this story's fields merged in.
 
     Writing the caller's pre-read ``manifest`` back replaces the whole plan with
@@ -54,7 +55,9 @@ def _fresh_manifest(plan_name, story_key, story, manifest, keys_at_entry=()):
     loss. Only the story this grade owns is merged, field by field, onto the
     copy read inside the same lock scope. ``keys_at_entry`` names the fields the
     grade CONSUMED (popped) so the merge drops them too instead of resurrecting
-    them from the fresh read.
+    them from the fresh read. ``story_at_entry`` is the story as the tick read
+    it: only the fields the tick changed are written, so an operator command
+    that landed while the grade ran is kept.
     """
     from .server import _store
     from .story_fields import merge_into_fresh_manifest
@@ -68,6 +71,7 @@ def _fresh_manifest(plan_name, story_key, story, manifest, keys_at_entry=()):
             story,
             manifest,
             drop=drop,
+            story_at_entry=story_at_entry,
         )
     except Exception as exc:  # noqa: BLE001 - a merge failure must not fail the grade
         logger.warning("grade manifest merge failed: %s", type(exc).__name__)
@@ -393,13 +397,14 @@ class _GradeInputs:
     write_manifest: Callable
     fresh: Callable
     keys_at_entry: frozenset
+    story_at_entry: dict | None = None
 
 
 def _grade_persist(inp: _GradeInputs) -> None:
     inp.write_manifest(
         inp.plan_name,
         inp.fresh(inp.plan_name, inp.story_key, inp.story, inp.manifest,
-                  inp.keys_at_entry),
+                  inp.keys_at_entry, story_at_entry=inp.story_at_entry),
     )
 
 
@@ -590,7 +595,8 @@ def _detached_grade_lifecycle(story, story_key, pid, worktree, manifest,
                               _apply_xdist=_with_xdist_workers,
                               _persist=_put_manifest,
                               _fresh=_fresh_manifest,
-                              _exports=None):
+                              _exports=None,
+                              story_at_entry=None):
     """Run check_story_status's detached-grade lifecycle.
 
     The optional exports (start_detached_grade, collect_detached_grade,
@@ -600,6 +606,9 @@ def _detached_grade_lifecycle(story, story_key, pid, worktree, manifest,
     from this module, where the tests patch them directly. The SA-19 helpers
     arrive as default arguments; the detached-grade write helper travels the
     same way.
+    ``story_at_entry`` is the copy check_story_status took when it read the
+    story; the writes then carry only what this tick changed. Without it the
+    whole story is written, as before.
 
     Returns (early_result, test_result): early_result is the dict
     check_story_status must return immediately, else None; test_result is None
@@ -620,6 +629,7 @@ def _detached_grade_lifecycle(story, story_key, pid, worktree, manifest,
         write_manifest=globals().get("_put_manifest") or _persist,
         fresh=_fresh,
         keys_at_entry=frozenset(story),
+        story_at_entry=story_at_entry,
     )
     grading_pid = story.get("grading_pid")
     grading_alive = False

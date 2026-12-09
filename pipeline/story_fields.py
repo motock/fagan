@@ -38,6 +38,11 @@ logger = logging.getLogger(__name__)
 # below takes the marker path the dispatch built, so there is exactly one
 # source of truth for it.
 
+# Plan-level keys a tick's stale copy must never write back: the story map and
+# the revision are the store's own, and ``approval`` is an operator decision
+# that a tick's older copy would otherwise undo.
+_NEVER_COPIED_PLAN_FIELDS = frozenset({"stories", REVISION_FIELD, "approval"})
+
 
 def apply_story_fields(
     store: Any,
@@ -102,6 +107,8 @@ def merge_into_fresh_manifest(
     manifest: dict[str, Any] | None = None,
     drop: tuple[str, ...] = (),
     keys_at_entry: tuple[str, ...] = (),
+    story_at_entry: dict[str, Any] | None = None,
+    plan_fields: tuple[str, ...] = (),
 ) -> dict[str, Any] | None:
     """Re-read the manifest and merge ONE story's fields onto the fresh copy.
 
@@ -111,6 +118,16 @@ def merge_into_fresh_manifest(
     story is the FRESH one with the caller's fields merged in. Saving the
     caller's pre-read manifest instead loses every field another writer landed
     in between - the baseline the dispatch recorded (Path C), for one.
+
+    ``story_at_entry`` is a deep copy of the story as the caller read it. With
+    it, only the caller's CHANGES are written: a field whose value differs from
+    the entry copy (or is new) is written, a field present at entry and absent
+    now is deleted, and every other field keeps the fresh value. Without it the
+    whole caller story is merged over the fresh one, as before, so a caller
+    that has not taken a snapshot still behaves as it did. Plan-level keys are
+    copied only with ``story_at_entry``, and only the ones named in
+    ``plan_fields``; ``approval`` is never copied, since it is an operator's
+    decision and not the caller's to restore.
     """
     fresh = store.get_manifest(plan_name)
     if not isinstance(fresh, dict):
@@ -121,13 +138,25 @@ def merge_into_fresh_manifest(
     target = stories.get(story_key)
     if not isinstance(target, dict):
         return None
-    if isinstance(manifest, dict):
-        # Plan-level fields (role_config, escalation, ...) are the caller's;
-        # only the story is merged field-by-field.
-        for key, value in manifest.items():
-            if key not in ("stories", REVISION_FIELD):
-                fresh[key] = value
-    target.update(story)
+    if story_at_entry is None:
+        if isinstance(manifest, dict):
+            # Plan-level fields (role_config, escalation, ...) are the caller's;
+            # only the story is merged field-by-field.
+            for key, value in manifest.items():
+                if key not in ("stories", REVISION_FIELD):
+                    fresh[key] = value
+        target.update(story)
+    else:
+        if isinstance(manifest, dict):
+            for key in plan_fields:
+                if key in manifest and key not in _NEVER_COPIED_PLAN_FIELDS:
+                    fresh[key] = manifest[key]
+        for key, value in story.items():
+            if key not in story_at_entry or story_at_entry[key] != value:
+                target[key] = value
+        for key in story_at_entry:
+            if key not in story:
+                target.pop(key, None)
     for key in drop:
         if key not in story:
             target.pop(key, None)

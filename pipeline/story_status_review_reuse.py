@@ -40,6 +40,7 @@ def check_no_new_commit_since_review(
     manifest: dict[str, Any],
     worktree: Path,
     story_keys: tuple[str, ...],
+    story_at_entry: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     # Mode 27 guard: the story is about to land on tests_passed (via either
     # path above — a genuine pass, or the PIPELINE_REVIEW_ON_ACCEPTANCE_FAIL
@@ -79,7 +80,8 @@ def check_no_new_commit_since_review(
     rework_cap = server_bindings.server().REWORK_MAX_ATTEMPTS_NO_COMMIT
     if attempts >= rework_cap:
         return _no_commit_budget_exhausted(
-            plan_name, story_key, story, manifest, attempts, story_keys)
+            plan_name, story_key, story, manifest, attempts, story_keys,
+            story_at_entry=story_at_entry)
     # LD90 W6: resuming the same transcript after a round that wrote
     # nothing replays the confusion that produced it. Drop the
     # transcript so the next rework starts cold from the brief at the
@@ -94,7 +96,8 @@ def check_no_new_commit_since_review(
     # the put then receives it unchanged, as it did before this move.
     bound_records.put_manifest(server_bindings.server()._store, plan_name,
         merge_into_fresh_manifest(server_bindings.server()._store, plan_name, story_key, story,
-            manifest, keys_at_entry=story_keys))  # type: ignore[arg-type]
+            manifest, keys_at_entry=story_keys,
+            story_at_entry=story_at_entry))  # type: ignore[arg-type]
     return {
         "status": "changes_requested",
         "reason": "no_new_commit_since_last_review",
@@ -108,6 +111,7 @@ def _no_commit_budget_exhausted(
     manifest: dict[str, Any],
     attempts: int,
     story_keys: tuple[str, ...],
+    story_at_entry: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     # Mirror review_story's own rework-cap escalation (Mode 24/28):
     # a local agent that keeps parking/crashing without writing
@@ -133,7 +137,8 @@ def _no_commit_budget_exhausted(
         story["status"] = "changes_requested"
         bound_records.put_manifest(server_bindings.server()._store, plan_name,
             merge_into_fresh_manifest(server_bindings.server()._store, plan_name, story_key, story,
-                manifest, keys_at_entry=story_keys))  # type: ignore[arg-type]
+                manifest, keys_at_entry=story_keys,
+                story_at_entry=story_at_entry))  # type: ignore[arg-type]
         return {
             "status": "changes_requested",
             "reason": "no_new_commit_escalated_to_claude",
@@ -147,7 +152,8 @@ def _no_commit_budget_exhausted(
     # fresh copy, or the stale manifest raises StaleManifestError every tick.
     bound_records.put_manifest(server_bindings.server()._store, plan_name,
         merge_into_fresh_manifest(server_bindings.server()._store, plan_name, story_key, story,
-            manifest, keys_at_entry=story_keys))  # type: ignore[arg-type]
+            manifest, keys_at_entry=story_keys,
+            story_at_entry=story_at_entry))  # type: ignore[arg-type]
     persistence._notify_user(
         plan_name,
         f"{story_key} parked: no new commit after {attempts} rework "

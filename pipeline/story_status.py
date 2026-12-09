@@ -5,6 +5,7 @@ worktree, and report pass/fail without auto-merging.
 Extracted verbatim from pipeline/server.py (behavior-preserving file move).
 """
 
+import copy
 import json  # noqa: F401
 import os  # noqa: F401
 import subprocess  # noqa: F401
@@ -70,15 +71,19 @@ from .wedge_io import collect_story_wedge_signals  # noqa: F401
 DETACHED_GRADE_WATCHDOG_SECONDS = DISPATCH_WATCHDOG_SECONDS
 
 
-def _save_story_on_fresh_copy(plan_name, story_key, story, manifest, keys_at_entry):
+def _save_story_on_fresh_copy(plan_name, story_key, story, manifest, keys_at_entry,
+                              story_at_entry=None):
     """Save one story's fields onto a fresh read of the plan, not the stale copy.
 
     An earlier step of this check may already have saved a newer copy (the
     detached grade does); saving the pre-read manifest would refuse, or drop
-    the fields that copy landed.
+    the fields that copy landed. ``story_at_entry`` is the copy taken when the
+    story was read: only the fields this check changed are written, so an
+    operator command that landed in between is not undone.
     """
     bound_records.put_manifest(server_bindings.server()._store, plan_name, merge_into_fresh_manifest(
-        server_bindings.server()._store, plan_name, story_key, story, manifest, keys_at_entry=keys_at_entry))
+        server_bindings.server()._store, plan_name, story_key, story, manifest, keys_at_entry=keys_at_entry,
+        story_at_entry=story_at_entry))
 
 
 def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
@@ -93,6 +98,7 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
         return {"ok": False, "error": "Plan not found"}
     story = manifest["stories"].get(story_key)
     _story_keys = tuple(story) if isinstance(story, dict) else ()
+    _story_at_entry = copy.deepcopy(story) if isinstance(story, dict) else None  # merges diff against this
     if not story or "pid" not in story:
         return {"ok": False, "error": "Story not dispatched"}
     if story["status"] == "interrupted":
@@ -152,9 +158,7 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
     #                        starts clean.
     _early, test_result = server_bindings.server()._detached_grade_lifecycle(
         story, story_key, pid, worktree, manifest, plan_name,
-        test_cmd, test_dir, test_env,
-        _exports=server_bindings.server(),
-    )
+        test_cmd, test_dir, test_env, _exports=server_bindings.server(), story_at_entry=_story_at_entry)
     if _early is not None:
         return _early
     test_result = resolve_test_result(test_result, test_cmd, test_dir, test_env)
@@ -211,7 +215,7 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
             "agent likely parked without writing code."
             + auth_failure_hint(story.get("log"))
         )
-        _save_story_on_fresh_copy(plan_name, story_key, story, manifest, _story_keys)
+        _save_story_on_fresh_copy(plan_name, story_key, story, manifest, _story_keys, _story_at_entry)
         return {"status": "failed", "reason": "empty_agent_branch"}
 
     story["status"] = "tests_passed" if passed else "failed"
@@ -231,7 +235,7 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
             story["failure_reason"] = tests_failed_reason(returncode)
 
     result = check_no_new_commit_since_review(
-        plan_name, story_key, story, manifest, worktree, _story_keys)
+        plan_name, story_key, story, manifest, worktree, _story_keys, story_at_entry=_story_at_entry)
     if result is not None:
         return result
 
@@ -247,7 +251,7 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
 
     bound_records.put_manifest(server_bindings.server()._store, plan_name,
         merge_into_fresh_manifest(server_bindings.server()._store, plan_name, story_key, story,
-            manifest, drop=("failure_kind",), keys_at_entry=_story_keys))  # type: ignore[arg-type]
+            manifest, drop=("failure_kind",), keys_at_entry=_story_keys, story_at_entry=_story_at_entry))  # type: ignore[arg-type]
 
     result = {
         "status": story["status"],

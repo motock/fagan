@@ -53,6 +53,12 @@ This is a detailed reference for Fagan's quickstart guide (README.md). It contai
   run), it **reuses** the existing worktree/branch instead of recreating them
   and seeds the prompt with the checkpoint journal so the agent continues
   rather than starting over.
+  If a resumed story's worktree directory was removed while `agent/<key>` still
+  exists (locally, or only on origin), dispatch restores the worktree from that
+  branch first; a resumed dispatch that cannot restore it is refused with
+  `dispatch_block_reason` set (outcome `worktree_restore_failed`), so the agent
+  never starts in an empty directory. A fresh dispatch whose local branch already
+  exists is still refused by `git worktree add -b` and is not restored.
 - `check_story_status(plan_name, story_key)` — has the agent finished? If so,
   runs the detected test suite and sets `tests_passed`/`failed`. An
   `interrupted` story is reported as-is without running tests against its

@@ -14,6 +14,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from .dispatch_restore_worktree import FAILED, RESTORED, log_restore, restore_worktree
+
 
 def prepare_worktree(
     plan_name: str,
@@ -38,6 +40,12 @@ def prepare_worktree(
         return _home._create_fresh_worktree(
             plan_name, branch, worktree_path, story_key=story_key
         )
+    # Resumed dispatch: a worktree directory removed while the story was
+    # unfinished is restored from its branch first; a failed restore refuses
+    # the dispatch so the agent never starts in an empty directory.
+    early = _restore_for_resume(plan_name, story_key, story, manifest, branch, worktree_path)
+    if early is not None:
+        return early
     # Resumed dispatch (interrupted / changes_requested / existing
     # worktree): the worktree was branched from origin/<default> at
     # some prior point. If origin's default branch has moved since
@@ -58,6 +66,59 @@ def prepare_worktree(
             plan_name, story_key, story, manifest, branch, worktree_path
         )
     return None
+
+
+def _restore_for_resume(
+    plan_name: str,
+    story_key: str,
+    story: dict[str, Any],
+    manifest: dict[str, Any],
+    branch: str,
+    worktree_path: Path,
+) -> dict[str, Any] | None:
+    """Restore a removed worktree from its branch; return the refusal if that failed."""
+    from . import dispatch as _home
+
+    with _home._scoped_repo_root(plan_name) as repo_root:
+        result = restore_worktree(Path(repo_root), branch, worktree_path)
+    log_restore(plan_name, story_key, branch, result)
+    if result.outcome == FAILED:
+        return _refuse_failed_restore(
+            plan_name, story_key, story, manifest, branch, result.reason
+        )
+    if result.outcome == RESTORED:
+        story.pop("dispatch_block_reason", None)
+    return None
+
+
+def _refuse_failed_restore(
+    plan_name: str,
+    story_key: str,
+    story: dict[str, Any],
+    manifest: dict[str, Any],
+    branch: str,
+    code: str | None,
+) -> dict[str, Any]:
+    """Refuse a resumed dispatch whose worktree could not be restored; the story keeps its status."""
+    from . import dispatch as _home
+
+    reason = (
+        f"{branch}: could not restore the story worktree from its branch "
+        f"({code}); dispatch refused so the agent does not start in an empty "
+        "directory"
+    )
+    story["dispatch_block_reason"] = reason
+    _home.bound_records.put_manifest(_home._store, plan_name, manifest)
+    _home._notify_user(
+        plan_name,
+        reason,
+        story_key=story_key,
+        severity="warning",
+        event="worktree_restore_failed",
+        dedup_key=f"worktree_restore_failed:{story_key}",
+    )
+    return {"ok": False, "error": reason, "story_key": story_key,
+            "branch": branch, "outcome": "worktree_restore_failed"}
 
 
 def _check_resumed_staleness(

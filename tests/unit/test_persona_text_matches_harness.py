@@ -17,7 +17,7 @@ _IMPLEMENTER_PERSONAS = [
 
 
 def _read(name: str) -> str:
-    return (_AGENTS_DIR / name).read_text()
+    return (_AGENTS_DIR / name).read_text(encoding="utf-8")
 
 
 def test_implementer_personas_do_not_tell_the_agent_to_call_request_decision():

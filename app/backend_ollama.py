@@ -45,6 +45,7 @@ from app.ollama_resources import (  # noqa: F401 (re-exported: resource_status()
     _total_memory_mb,
 )
 from pipeline import execution, usage_record
+from pipeline.pytest_temproot import with_temproot
 
 # Rough chars-per-token estimate for sizing the review-loop trim budget below
 # (no tokenizer available here) - deliberately NOT dynamically calibrated
@@ -537,6 +538,7 @@ class OllamaDriver:
             env["LOCAL_AGENT_RESUME_TRANSCRIPT_PATH"] = str(resume_transcript_path)
         if resume_append_content is not None:
             env["LOCAL_AGENT_RESUME_APPEND_CONTENT"] = resume_append_content
+        env = with_temproot(env, Path(cwd))
         argv = command.argv
         handle = execution.spawn_harness(
             argv, cwd=cwd, log_path=log_path, append=append, env=env,

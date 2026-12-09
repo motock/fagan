@@ -137,7 +137,7 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
 
     test_dir, test_cmd = detected = server_bindings.server().detect_test_command(worktree)
     test_cmd = scope_test_command(story, story_key, worktree, test_dir, test_cmd, detected[1])
-    test_env = story_test_env()
+    test_env = story_test_env(worktree)
     # Dead-pid recovery (2026-09-02 live incident): a dispatch whose process
     # is gone used to be re-graded SYNCHRONOUSLY here, inside the scheduler
     # tick - advance.py calls check_story_status for every in_progress story,

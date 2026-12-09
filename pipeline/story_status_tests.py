@@ -15,6 +15,7 @@ from . import bound_records, persistence, server_bindings, tenant_exec
 from . import ci as _ci
 from .build_detect import _acceptance_rel_paths, _is_pytest_cmd
 from .detached_grade import _baseline_exempted_failures
+from .pytest_temproot import with_temproot
 from .story_status_records import _record_test_check
 from .test_scope_run import grade_test_cmd
 
@@ -100,8 +101,8 @@ def scope_test_command(
     return grade_test_cmd(story, story_key, worktree, test_dir, original_cmd, test_cmd)
 
 
-def story_test_env() -> dict[str, str]:
-    """The environment the graded test run sees."""
+def story_test_env(worktree: Path) -> dict[str, str]:
+    """The environment the graded test run sees, with its own pytest temp root."""
     # Grade in a clean dev env, not the MCP server's operational one. The
     # server carries PIPELINE_* (pause/resume thresholds, backend dispatch,
     # model defaults) so advance_pipeline/check_usage see the real config —
@@ -119,13 +120,14 @@ def story_test_env() -> dict[str, str]:
     # tests (the dashboard worktree is the pipeline repo, so its full suite
     # includes test_local_agent.py). REPO_ROOT is a per-plan sentinel
     # (/nonexistent-...) that likewise isn't a developer default.
-    return {
+    env = {
         k: v
         for k, v in os.environ.items()
         if not k.startswith("PIPELINE_")
         and not k.startswith("LOCAL_AGENT_")
         and k != "REPO_ROOT"
     }
+    return with_temproot(env, worktree)
 
 
 def resolve_test_result(

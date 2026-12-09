@@ -5,6 +5,10 @@ session starts, deletes all but the three newest. Every story on a host runs
 as the same user, so a fourth concurrent session deletes a folder a still
 running session is using. ``PYTEST_DEBUG_TEMPROOT`` moves that root; this
 module gives each worktree its own root so sessions never share one.
+
+In docker sandbox mode the variable is not forwarded (only the explicit env is
+passed in) and the container has its own /tmp, so the shared-root race does not
+apply there.
 """
 
 import logging

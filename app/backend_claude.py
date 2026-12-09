@@ -27,6 +27,7 @@ from pipeline import (
     worktree_files,
 )
 from pipeline.actor import current_namespace
+from pipeline.pytest_temproot import with_temproot
 
 # Vars that can redirect the `claude` CLI off the first-party Anthropic API
 # (Bedrock/Vertex, a custom ANTHROPIC_BASE_URL, or an injected auth token/key)
@@ -372,7 +373,7 @@ class ClaudeCliDriver:
             command = get_harness(name).build_agent_command(request)
             handle = execution.spawn_harness(
                 command.argv, cwd=cwd, log_path=log_path, append=append,
-                env={**os.environ, **command.env},
+                env=with_temproot({**os.environ, **command.env}, cwd),
             )
             handle.model = model
             return handle
@@ -420,7 +421,7 @@ class ClaudeCliDriver:
 
         handle = execution.spawn_harness(
             cmd, cwd=cwd, log_path=log_path, append=append,
-            env=_first_party_claude_env(),
+            env=with_temproot(_first_party_claude_env(), cwd),
             line_filter=_capture_raw_and_translate,
         )
         handle.model = model

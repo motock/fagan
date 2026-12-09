@@ -23,6 +23,8 @@ import logging
 import subprocess
 from pathlib import Path
 
+from .pytest_temproot import remove_temproot
+
 logger = logging.getLogger("pipeline")
 
 # The one tracked path that never counts as "work" worth keeping: the
@@ -146,6 +148,7 @@ def _remove_finished_worktree(
         )
         return "failed"
 
+    remove_temproot(path, story_key=story_key)
     # The branch may already be gone (merged outside the pipeline, or a
     # previous partial cleanup): that is still a successful cleanup.
     try:

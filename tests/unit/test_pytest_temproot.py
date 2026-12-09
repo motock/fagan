@@ -11,6 +11,7 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -115,6 +116,10 @@ _PROBE_TEST = textwrap.dedent(
 )
 
 
+# Reproduction note: only the per-worktree half runs here. The shared-root
+# failure (a fourth session pruning a folder an older one still uses) depends
+# on the timing of pytest's prune at session start, so it cannot be asserted in
+# under ten seconds without making this suite flaky; it was reproduced by hand.
 def _run_four(temp_root_for_session, tmp_path):
     procs = []
     for n in range(4):
@@ -137,3 +142,138 @@ def test_four_sessions_with_per_worktree_roots_all_pass(tmp_path):
         r.mkdir()
     _outs, codes = _run_four(lambda n: roots[n], tmp_path)
     assert codes == [0, 0, 0, 0]
+
+
+def _capture_agent_env(monkeypatch, captured):
+    """Replace ``execution.spawn_harness`` with a recorder of the child env."""
+    from pipeline import execution
+
+    def fake_spawn(cmd, cwd=None, log_path=None, append=False, env=None, **kwargs):
+        captured.setdefault("envs", []).append(dict(env))
+        return SimpleNamespace(pid=4242, model=None)
+
+    monkeypatch.setattr(execution, "spawn_harness", fake_spawn)
+
+
+def _claude_agent_env(monkeypatch, tmp_path, worktree_name):
+    from app import backend as b
+
+    captured = {}
+    monkeypatch.delenv("PIPELINE_AGENT_HARNESS", raising=False)
+    monkeypatch.delenv(ENV_VAR, raising=False)
+    _capture_agent_env(monkeypatch, captured)
+    worktree = tmp_path / worktree_name
+    worktree.mkdir()
+    b.ClaudeCliDriver().dispatch(
+        "implement the story", system=None, model="sonnet",
+        allowed_tools="Bash,Edit,Write,Read",
+        cwd=worktree, log_path=worktree / "agent.log", append=False,
+    )
+    return captured["envs"][0]
+
+
+def _ollama_agent_env(monkeypatch, tmp_path, worktree_name):
+    from app import backend as b
+
+    captured = {}
+    monkeypatch.delenv(ENV_VAR, raising=False)
+    _capture_agent_env(monkeypatch, captured)
+    worktree = tmp_path / worktree_name
+    worktree.mkdir()
+    b.OllamaDriver().dispatch(
+        "fix the bug", system=None, model="opus",
+        allowed_tools="Bash,Edit,Write,Read",
+        cwd=worktree, log_path=worktree / "agent.log", append=False,
+    )
+    return captured["envs"][0]
+
+
+def test_claude_agent_env_carries_temproot_for_its_worktree(tmp_tempdir, monkeypatch, tmp_path):
+    env = _claude_agent_env(monkeypatch, tmp_path, "alpha")
+    assert env[ENV_VAR] == str(pytest_temproot.temproot_for(tmp_path / "alpha"))
+
+
+def test_two_claude_stories_get_different_agent_temproots(tmp_tempdir, monkeypatch, tmp_path):
+    alpha = _claude_agent_env(monkeypatch, tmp_path, "alpha")
+    beta = _claude_agent_env(monkeypatch, tmp_path, "beta")
+    assert alpha[ENV_VAR] != beta[ENV_VAR]
+
+
+def test_ollama_agent_env_carries_temproot_for_its_worktree(tmp_tempdir, monkeypatch, tmp_path):
+    env = _ollama_agent_env(monkeypatch, tmp_path, "alpha")
+    assert env[ENV_VAR] == str(pytest_temproot.temproot_for(tmp_path / "alpha"))
+
+
+def test_two_ollama_stories_get_different_agent_temproots(tmp_tempdir, monkeypatch, tmp_path):
+    alpha = _ollama_agent_env(monkeypatch, tmp_path, "alpha")
+    beta = _ollama_agent_env(monkeypatch, tmp_path, "beta")
+    assert alpha[ENV_VAR] != beta[ENV_VAR]
+
+
+def test_ci_reverify_env_carries_temproot_for_its_worktree(tmp_tempdir, monkeypatch, tmp_path):
+    from pipeline import ci
+
+    worktree = tmp_path / "alpha"
+    worktree.mkdir()
+    (worktree / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+    captured = {}
+
+    class _Settings:
+        def value(self, key):
+            return True if key == "reverify_full_suite" else ""
+
+    def fake_run(argv, **kwargs):
+        captured.setdefault("envs", []).append(kwargs.get("env"))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(ci.subprocess, "run", fake_run)
+    monkeypatch.setattr(ci, "detect_test_command", lambda _path: (worktree, ["pytest", "-q"]))
+    monkeypatch.delenv(ENV_VAR, raising=False)
+    ci._reverify_acceptance({}, str(worktree), "", settings=_Settings())
+    assert captured["envs"][-1][ENV_VAR] == str(pytest_temproot.temproot_for(worktree))
+
+
+def test_finished_worktree_removal_removes_its_temproot(tmp_tempdir, monkeypatch, tmp_path):
+    from pipeline import worktree_cleanup as wc
+
+    worktrees = tmp_path / "worktrees"
+    worktree = worktrees / "alpha"
+    worktree.mkdir(parents=True)
+    root = pytest_temproot.temproot_for(worktree)
+    monkeypatch.setattr(wc, "_status_paths", lambda _path: [])
+    monkeypatch.setattr(wc, "_branch_for", lambda *_args, **_kwargs: "agent/ptr-01")
+    monkeypatch.setattr(
+        wc.subprocess, "run",
+        lambda *_a, **_k: SimpleNamespace(returncode=0, stdout="", stderr=""),
+    )
+    outcome = wc.remove_finished_worktree(
+        tmp_path, str(worktree), "ptr-01", worktree_root=worktrees,
+    )
+    assert outcome == "removed"
+    assert not root.exists()
+
+
+def test_failed_temproot_removal_does_not_fail_worktree_removal(
+    tmp_tempdir, monkeypatch, tmp_path,
+):
+    from pipeline import worktree_cleanup as wc
+
+    worktrees = tmp_path / "worktrees"
+    worktree = worktrees / "alpha"
+    worktree.mkdir(parents=True)
+    pytest_temproot.temproot_for(worktree)
+    monkeypatch.setattr(wc, "_status_paths", lambda _path: [])
+    monkeypatch.setattr(wc, "_branch_for", lambda *_args, **_kwargs: "agent/ptr-01")
+    monkeypatch.setattr(
+        wc.subprocess, "run",
+        lambda *_a, **_k: SimpleNamespace(returncode=0, stdout="", stderr=""),
+    )
+
+    def refuse(*_args, **_kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(pytest_temproot.shutil, "rmtree", refuse)
+    outcome = wc.remove_finished_worktree(
+        tmp_path, str(worktree), "ptr-01", worktree_root=worktrees,
+    )
+    assert outcome == "removed"

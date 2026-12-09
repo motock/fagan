@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 
 import pytest
 
@@ -111,7 +112,13 @@ def test_dispatch_spawns_aider_when_available(tmp_path, monkeypatch):
     # addition (computed from the same AiderHarness path dispatch uses, so
     # provider keys supplied by a future caller are covered too).
     command = get_harness("aider").build_agent_command(_aider_request(tmp_path))
-    assert captured["env"] == {**os.environ, **command.env}
+    assert captured["env"] == {
+        **os.environ,
+        **command.env,
+        "PYTEST_DEBUG_TEMPROOT": os.path.join(
+            tempfile.gettempdir(), "pipeline-pytest", tmp_path.name
+        ),
+    }
 
 
 def test_should_not_pass_gh_token_to_the_aider_child(tmp_path, monkeypatch):
@@ -165,7 +172,13 @@ def test_dispatch_fails_closed_when_unavailable(tmp_path, monkeypatch):
     assert calls[0]["env"]["PATH"] == os.environ["PATH"]
     assert calls[0]["env"]["HOME"] == os.environ["HOME"]
     command = get_harness("aider").build_agent_command(_aider_request(tmp_path))
-    assert calls[0]["env"] == {**os.environ, **command.env}
+    assert calls[0]["env"] == {
+        **os.environ,
+        **command.env,
+        "PYTEST_DEBUG_TEMPROOT": os.path.join(
+            tempfile.gettempdir(), "pipeline-pytest", tmp_path.name
+        ),
+    }
     assert handle.pid == 302
 
 

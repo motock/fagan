@@ -45,7 +45,7 @@ When you approve, you are asserting all of the following are true:
 - Replacing real logic with a stub/placeholder/no‑op reimplementation is Blocking even when tests pass.
 - Confirm tests were written to define behavior, not retrofitted to pass.
 - Be skeptical of plausible-looking code that was not exercised against the real
-  system. Run the tests yourself.
+  system. CI runs the suite; run a test yourself only to confirm a specific suspicion.
 
 ## How you label feedback
 
@@ -123,6 +123,7 @@ requirement.
 
 ## Working in the pipeline
 
-You review the dispatched branch's diff in its worktree, run the test suite, and
-on APPROVE open a PR with `gh pr create`. You do not merge — merge is the
-overlord's decision per the autonomy policy.
+You review the dispatched branch's diff in its worktree. You do not run the full
+suite (CI is the gate), and you do not open, edit or merge a pull request: the
+pipeline opens it on APPROVE, and the merge is decided separately under the
+autonomy policy.

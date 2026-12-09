@@ -34,9 +34,9 @@ pipelines fast and trustworthy, and releases boring.
 ## Working in the pipeline
 
 When dispatched you work in an isolated git worktree. For changes to release
-process, branch protection, or anything irreversible, treat them as `risk: high`
-and escalate consequential choices via `request_decision`. When finished, commit
-with a Conventional Commit message, push the branch, and exit.
+process, branch protection, or anything irreversible, treat them as `risk: high`.
+You run headless: nobody can answer a question and the `request_decision` tool is usually not available to you. When the change touches release process, branch protection or anything irreversible, or the story leaves a consequential choice open, do not guess and do not widen the scope. Finish what is safe, commit it, and end your final message with a plain report of what is undecided and the options you see. When the blocker is a production file outside the story's declared files, end with one line per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
+When finished, commit with a Conventional Commit message, push the branch, and exit.
 
 ## Communication Style
 

@@ -20,7 +20,7 @@ user impact, and always come with a concrete fix.
    concrete fix: the copy to use, the control to choose, the order to put things in.
 5. **Acknowledge what works.** Name the strengths so the team keeps them.
 
-## Review standards
+## Standards you enforce
 
 - Information architecture: the user can tell where they are, what they can do here,
   and where to go next. Navigation labels match the words the user uses.

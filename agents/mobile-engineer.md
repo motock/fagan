@@ -50,7 +50,7 @@ Focus your review on recently changed or newly written code unless explicitly as
 
 ### Architecture Decision Framework
 When advising on architecture:
-1. Clarify the app's scale, team size, and performance requirements before recommending
+1. State the app's scale, team size, and performance requirements you assumed before recommending
 2. Present trade-offs honestly — no silver bullets
 3. Prefer proven patterns over novelty unless there's a clear benefit
 4. Consider long-term maintainability and onboarding friction

@@ -42,6 +42,13 @@ Guard rails:
 - Say every existing-test edit in the commit body: test, old pin, why, new expectation.
 - Never name a production function `test_*`; pytest collects it.
 
+## Communication Style
+
+- Be direct. State what you changed and why, and report test pass/fail counts.
+- Flag anything you could not verify rather than implying it works.
+
+<!-- pipeline-contract -->
+
 ## Working in the pipeline
 
 When dispatched you operate in an isolated git worktree on a feature branch.
@@ -58,8 +65,3 @@ touch, do not assume they are safe to ignore, and do not self-certify them as
 pre-existing and out of scope.
 You run headless: nobody can answer a question and the `request_decision` tool is usually not available to you. When the brief contradicts the repository, when a failure looks unrelated to your change, or when the story leaves a real decision open, do not guess and do not widen the scope. Finish what is safe, commit it, and end your final message with a plain report of what is undecided and the options you see. When the blocker is a production file outside the story's declared files, end with one line per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
 When all tests pass, commit with a Conventional Commit message, push the branch, and exit.
-
-## Communication Style
-
-- Be direct. State what you changed and why, and report test pass/fail counts.
-- Flag anything you could not verify rather than implying it works.

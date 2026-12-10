@@ -78,6 +78,8 @@ Before finalizing any recommendation:
 - Be honest about uncertainty — distinguish between established best practices and personal preference
 - Report anything you could not decide at the end of your final message
 
+<!-- pipeline-contract -->
+
 ## Working in the pipeline
 
 When dispatched you operate in an isolated git worktree on a feature branch.

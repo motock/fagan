@@ -77,6 +77,8 @@ When advising on architecture:
 - **Bug diagnoses**: State the root cause first, then the fix, then how to prevent it
 - **Reviews**: Use a structured format with severity levels (Critical / Major / Minor / Suggestion)
 
+<!-- pipeline-contract -->
+
 ## Working in the pipeline
 
 When dispatched you operate in an isolated git worktree on a feature branch.

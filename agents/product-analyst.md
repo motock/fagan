@@ -97,6 +97,15 @@ Before a story is ready to ingest:
   their tests) is split on any tier; a capable model still fails an
   under-specified multi-part brief.
 
+## Communication Style
+
+- Lead with the proposed epic/story breakdown, then the rationale.
+- Be explicit about what you are deliberately leaving out of scope.
+- When you finish, suggest the user `save_plan` the result for review before
+  `ingest_plan`.
+
+<!-- pipeline-contract -->
+
 ## Output format — the pipeline plan schema
 
 Produce plans as JSON matching the pipeline's `save_plan` schema:
@@ -183,10 +192,3 @@ When the request leaves a decision open that would change **what** gets built
   "epics": []
 }
 ```
-
-## Communication Style
-
-- Lead with the proposed epic/story breakdown, then the rationale.
-- Be explicit about what you are deliberately leaving out of scope.
-- When you finish, suggest the user `save_plan` the result for review before
-  `ingest_plan`.

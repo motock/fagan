@@ -3055,6 +3055,7 @@ who is authenticated or allowed without saying so.
 | Reference hook | `PIPELINE_REFERENCE_PLUGIN` | `factory()` returning an object with `allow(from_namespace, to_namespace) -> bool` | Decides `blocked_by` entries of the form `ref:<namespace>:<plan>:<story_key>`. **Unset refuses every such reference**; only an answer of exactly `True` allows one. Plain `<plan>:<story_key>` entries are unaffected. Requires `PIPELINE_PLUGIN_MODULES`. |
 | Secret providers | `PIPELINE_SECRET_PROVIDER_PLUGINS` | comma list of `module:attr`; each object has `name` and `get(name) -> str \| None` | Extra providers for `secret://<provider>/<name>` references, beside the built-in `env` and `file`. See "Credentials". |
 | Scheduled intake | `PIPELINE_INTAKE_PLUGINS` | comma list of `module:attr` callables `run(now) -> None` | Each is called once per scheduler tick, after Jira intake, to create plans from the operator's own sources. Skipped while `PIPELINE_PLAN_APPROVAL` is off. A plugin that raises is logged by exception type and the others still run. Requires `PIPELINE_PLUGIN_MODULES`. |
+| Persona source | `PIPELINE_PERSONA_PLUGIN` | `factory()` returning an object with `persona_guidance(namespace, name) -> dict \| None` | Per-namespace editable guidance for a shipped persona. See "Persona provider" below. |
 
 Every refusal by the repo access, admission and reference hooks appends one
 host audit record carrying the action and a reason token. A hook's reason must
@@ -3083,6 +3084,25 @@ authorizer seams and recommended wherever more than one principal can write the 
 
 **Error behavior.** Error messages name the variable and never echo the spec
 value, which may carry a path or a secret. A refused spec imports nothing.
+
+## Persona provider
+
+A persona file under `AGENTS_DIR` is split at a `<!-- pipeline-contract -->`
+line. The text above the marker is editable guidance. The text below it, which
+holds the reviewer verdict and Blocking-line formats, the overlord ruling
+fields and the story-run section, is the contract the pipeline parses. The
+contract is always read from the shipped file, never from the provider.
+
+`persona_guidance(namespace, name)` returns `None` to keep the shipped text, or
+`{"guidance": str, "version": int, "scope": "org" | "team"}`. The guidance must
+be non-blank, at most 40,000 characters and must not contain the marker. The
+version is an int of at least 1; a bool is refused. The provider is asked on
+every persona read with the bound namespace, and its answer is not cached.
+
+Any other answer, or an exception from the provider, makes the read use the
+shipped text. The read logs one WARNING carrying the persona name and a reason
+token or error type, never the guidance text, and it never fails a dispatch,
+a review or an overlord ruling. The persona's model is not part of this seam.
 
 ## Credentials (operator-supplied provider)
 
@@ -3417,6 +3437,7 @@ an unconfigured deployment would 404 on every scheduled tick, burn the
 | `PLAN_DIR` | `~/.claude/plans` | Plans/manifests/logs |
 | `WORKTREE_ROOT` | `~/.claude/worktrees` | Per-story worktrees |
 | `AGENTS_DIR` | `~/.claude/agents` | Persona files |
+| `PIPELINE_PERSONA_PLUGIN` | *(unset → every namespace reads the shipped persona files)* | `module:attr` of a `factory()` returning an object with `persona_guidance(namespace, name) -> dict \| None`. Supplies a namespace's editable guidance for a persona; the shipped contract is always appended from the `AGENTS_DIR` file. Any failure falls back to the shipped text with one WARNING. Requires `PIPELINE_PLUGIN_MODULES`. See "Persona provider". |
 | `OVERLORD_POLICY` | `~/.claude/overlord-policy.md` | Global decision policy |
 | `PIPELINE_AUTONOMY` | `gated` | `dry-run` \| `gated` \| `full` |
 | `PIPELINE_AUTO_MERGE` | `1` | Set to `0` to park every reviewed PR for a human merge; dispatch and review continue |

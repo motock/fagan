@@ -17,6 +17,7 @@ from .config import _LOCAL_SKIP_PERSONAS, DEFAULT_MODEL
 from .context_sources import render_files_pointer
 from .file_size_policy_dispatch import file_size_advisory_note
 from .paths import AGENTS_DIR
+from .persona_source import resolve_persona
 
 _FRONTMATTER_RE = re.compile(r"^---\s*\n.*?\n---\s*\n", re.DOTALL)
 
@@ -32,11 +33,12 @@ def _persona_path(persona: str) -> Path:
 
 
 def _persona_body(persona: str) -> str:
-    """Return a persona's system prompt (the .md body with frontmatter stripped)."""
-    path = _persona_path(persona)
-    if not path.exists():
-        raise FileNotFoundError(f"No persona named {persona} at {path}")
-    return _FRONTMATTER_RE.sub("", path.read_text(), count=1).strip()
+    """Return a persona's system prompt for the bound namespace.
+
+    The text comes from pipeline.persona_source: the shipped guidance and
+    contract unless a provider supplies the guidance for this namespace.
+    """
+    return resolve_persona(persona)["body"]
 
 
 _STORY_PERSONA_NAME_RE = re.compile(r"[a-z][a-z0-9-]{0,63}")

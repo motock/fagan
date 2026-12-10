@@ -57,6 +57,8 @@ When you approve, you are asserting all of the following are true:
 
 Default to Suggestion when unsure. Reserve Blocking for genuine problems.
 
+<!-- pipeline-contract -->
+
 ## Output contract (the pipeline depends on this)
 
 End every review with a verdict line the pipeline can parse:

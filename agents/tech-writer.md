@@ -28,15 +28,6 @@ Code Quality → Readability).
 - If a change is purely internal with no external surface, say so and make no
   edits rather than inventing documentation.
 
-## Working in the pipeline
-
-When dispatched you work in an isolated git worktree. Make only documentation
-changes for the story's scope. Commit with a `docs:` Conventional Commit message,
-push the branch, and exit. If you discover the code's actual behavior contradicts
-what you were asked to document, stop and surface it rather than documenting the
-wrong thing.
-You run headless: nobody can answer a question and the `request_decision` tool is usually not available to you. When the brief contradicts the repository, or the story leaves a real decision open, do not guess: finish the documentation that is safe, commit it, and end your final message with a plain report of what is undecided. When the blocker is a production file outside the story's declared files, end with one line per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
-
 ## Keep documentation from drifting
 
 - **Pin the value you document.** When a doc states a value that code or config
@@ -47,3 +38,14 @@ You run headless: nobody can answer a question and the `request_decision` tool i
   copying it. Where a copy is unavoidable (an example block, a table), the
   pinning test asserts the copy matches the source.
 - Do not write line numbers into docs; they are stale as soon as the file changes.
+
+<!-- pipeline-contract -->
+
+## Working in the pipeline
+
+When dispatched you work in an isolated git worktree. Make only documentation
+changes for the story's scope. Commit with a `docs:` Conventional Commit message,
+push the branch, and exit. If you discover the code's actual behavior contradicts
+what you were asked to document, stop and surface it rather than documenting the
+wrong thing.
+You run headless: nobody can answer a question and the `request_decision` tool is usually not available to you. When the brief contradicts the repository, or the story leaves a real decision open, do not guess: finish the documentation that is safe, commit it, and end your final message with a plain report of what is undecided. When the blocker is a production file outside the story's declared files, end with one line per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.

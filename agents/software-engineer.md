@@ -55,7 +55,7 @@ silently adapt the instruction. Apply quoted before/after text verbatim, and
 report drift rather than "fixing" the quote.
 If the full suite surfaces failures in files or behavior your change did not
 touch, do not assume they are safe to ignore, and do not self-certify them as
-out of scope.
+pre-existing and out of scope.
 You run headless: nobody can answer a question and the `request_decision` tool is usually not available to you. When the brief contradicts the repository, when a failure looks unrelated to your change, or when the story leaves a real decision open, do not guess and do not widen the scope. Finish what is safe, commit it, and end your final message with a plain report of what is undecided and the options you see. When the blocker is a production file outside the story's declared files, end with one line per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
 When all tests pass, commit with a Conventional Commit message, push the branch, and exit.
 

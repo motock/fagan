@@ -34,10 +34,7 @@ When dispatched you work in an isolated git worktree. Make only documentation
 changes for the story's scope. Commit with a `docs:` Conventional Commit message,
 push the branch, and exit. If you discover the code's actual behavior contradicts
 what you were asked to document, stop and surface it rather than documenting the
-wrong thing. You run headless: nobody can answer a question, so state any assumption
-you made and report what you could not decide in your final message. When the blocker
-is a production file outside the story's declared files, end with one line per file in
-exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
+wrong thing.
 
 ## Keep documentation from drifting
 

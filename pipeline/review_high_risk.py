@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .persona_source import provenance as persona_provenance
+
 
 def run_security_review(
     verdict, reviewer_output, *, plan_name, story_key, story, worktree, branch,
@@ -22,6 +24,8 @@ def run_security_review(
     """Run the security pass; both reviewers must APPROVE to keep the verdict."""
     from . import review_orchestrator as _home
 
+    # Resolved just before the security reviewer runs (see review_orchestrator).
+    security_provenance = persona_provenance("security-engineer")
     try:
         security_output = _home._run_security_reviewer(
             worktree, branch, since_sha=story.get("last_reviewed_sha"),
@@ -99,6 +103,7 @@ def run_security_review(
         return {"ok": True, "status": story["status"], "deferred": deferred_reason}
 
     story["security_review_verdict"] = security_verdict
+    story["security_review_persona_provenance"] = security_provenance
     if security_verdict != "APPROVE":
         verdict = security_verdict
         reviewer_output = security_output  # use security feedback for rework

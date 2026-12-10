@@ -26,6 +26,7 @@ _LAUNCH_FIELDS = (
     "worktree",
     "log",
     "dispatched_model",
+    "persona_provenance",
     "_dispatched_agent_instructions",
 )
 _LAUNCH_SAVE_ATTEMPTS = 3
@@ -92,6 +93,7 @@ def spawn_agent(
     dispatch_kwargs: dict[str, Any],
     *,
     spec_model: str,
+    persona_provenance: dict[str, Any] | None,
     executor_is_resume: bool,
 ) -> dict[str, Any]:
     """Launch the agent, record the dispatch and return the result dictionary."""
@@ -147,6 +149,10 @@ def spawn_agent(
     # declared tier is left untouched (it's a routing hint).
     if getattr(handle, "model", None):
         story["dispatched_model"] = handle.model
+    # The persona text this agent was given (shipped or a provider's version,
+    # see persona_source.provenance_of). Taken from the dispatch spec the agent
+    # was built from, never re-resolved here; None clears an older value.
+    story["persona_provenance"] = persona_provenance
     # Snapshot the agent_instructions this dispatch actually handed the
     # agent, so the next rework redispatch can diff against it to detect
     # an operator's patch_story edit (see revised_instructions_note

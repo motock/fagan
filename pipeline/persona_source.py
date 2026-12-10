@@ -125,6 +125,26 @@ def resolve_persona(name: str, namespace: str | None = None) -> dict[str, Any]:
     }
 
 
+def provenance(name: str) -> dict[str, Any]:
+    """Return where persona *name*'s text comes from, for the bound namespace.
+
+    Shaped for the story record: ``name``, ``source``, ``scope``, ``version``
+    and ``sha``. The body and the shipped digest are left out.
+    """
+    return provenance_of(name, resolve_persona(name))
+
+
+def provenance_of(name: str, resolved: dict[str, Any]) -> dict[str, Any]:
+    """Return the story-record shape of an already resolved persona *resolved*."""
+    return {
+        "name": name.lower(),
+        "source": resolved["source"],
+        "scope": resolved["scope"],
+        "version": resolved["version"],
+        "sha": resolved["sha"],
+    }
+
+
 def _ask_provider(namespace: str, name: str) -> Any:
     require_allowlist(_SEAM)
     # plugin_spec() is not None in the caller, so load_plugin returns a factory.

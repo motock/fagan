@@ -235,5 +235,6 @@ def _dispatch_story_impl(plan_name: str, story_key: str) -> dict[str, Any]:
             plan_name, story_key, story, manifest, branch, worktree_path,
             built.log_path, built.dispatch_backend, built.dispatch_kwargs,
             spec_model=built.spec["model"],
+            persona_provenance=built.spec["persona_provenance"],
             executor_is_resume=built.executor_is_resume,
         )

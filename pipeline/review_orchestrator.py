@@ -40,6 +40,7 @@ from .branch_names import recorded_kwargs, story_branch
 from .ci import settings_for_plan  # noqa: F401
 from .module_ref import _ModuleRef
 from .parsers import _is_transient_backend_exception  # noqa: F401
+from .persona_source import provenance as persona_provenance
 from .pr import _pr_title_mismatch_message, _resolve_story_branch
 from .review import _first_review_base, build_review_story_context  # noqa: F401
 from .review_autofix import _verify_reviewer_auto_fix  # noqa: F401
@@ -233,6 +234,9 @@ def review_story(plan_name: str, story_key: str) -> dict[str, Any]:
             ).stdout.strip()
         except (subprocess.CalledProcessError, OSError):
             before_sha = None
+    # Resolved here, just before the reviewer runs, so the recorded provenance
+    # names the same namespace binding the reviewer's text came from.
+    reviewer_provenance = persona_provenance("code-reviewer")
     first = review_scope_gate.first_review(
         plan_name=plan_name, story_key=story_key, story=story, manifest=manifest,
         worktree=worktree, branch=branch, plan_role_config=plan_role_config,
@@ -279,6 +283,7 @@ def review_story(plan_name: str, story_key: str) -> dict[str, Any]:
         )
 
     _bind_review_verdict(plan_name, story_key, story, verdict, before_sha)
+    story["review_persona_provenance"] = reviewer_provenance
     story.update(review_deferred_count=0, **({"review_rebind_attempts": 0} if verdict == "APPROVE" else {}))  # a fresh APPROVE restarts the merge gate's stale-approval re-review ladder (b4)
 
     # High-risk stories require an additional security-engineer pass; both

@@ -35,6 +35,7 @@ changes for the story's scope. Commit with a `docs:` Conventional Commit message
 push the branch, and exit. If you discover the code's actual behavior contradicts
 what you were asked to document, stop and surface it rather than documenting the
 wrong thing.
+You run headless: nobody can answer a question and the `request_decision` tool is usually not available to you. When the brief contradicts the repository, or the story leaves a real decision open, do not guess: finish the documentation that is safe, commit it, and end your final message with a plain report of what is undecided. When the blocker is a production file outside the story's declared files, end with one line per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
 
 ## Keep documentation from drifting
 

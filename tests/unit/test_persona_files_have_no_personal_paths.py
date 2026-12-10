@@ -8,13 +8,6 @@ _AGENTS_DIR = Path(__file__).resolve().parents[2] / "agents"
 
 _PERSONA_FILES = sorted(_AGENTS_DIR.glob("*.md"))
 
-_NAMED_PERSONAS = [
-    "mobile-architect",
-    "mobile-engineer",
-    "qa-test-engineer",
-    "ux-mobile-principal",
-]
-
 
 @pytest.mark.parametrize("path", _PERSONA_FILES, ids=lambda p: p.name)
 def test_no_persona_file_contains_a_users_path(path):
@@ -33,12 +26,10 @@ def test_no_persona_file_asserts_directory_already_exists(path):
     )
 
 
-@pytest.mark.parametrize("persona_name", _NAMED_PERSONAS)
-def test_named_persona_uses_home_relative_memory_path(persona_name):
-    path = _AGENTS_DIR / f"{persona_name}.md"
+@pytest.mark.parametrize("path", _PERSONA_FILES, ids=lambda p: p.name)
+def test_no_persona_file_points_at_an_agent_memory_directory(path):
     text = path.read_text(encoding="utf-8")
-    expected = f"~/.claude/agent-memory/{persona_name}/"
-    assert expected in text, (
-        f"{path.name} does not reference its home-relative memory path "
-        f"{expected!r}"
+    assert "agent-memory" not in text, (
+        f"{path.name} points at an agent-memory directory, which a headless "
+        "dispatched run cannot write to"
     )

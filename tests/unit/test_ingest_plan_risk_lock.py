@@ -305,7 +305,7 @@ def test_reingest_still_refreshes_other_authored_fields_on_dispatched_story(
         "agent_instructions": (
             "Preflight: test fixture — not a real plan\nBuild v2, with edge cases."
         ),  # must refresh
-        "persona": "code-reviewer",  # must refresh
+        "persona": "security-engineer",  # must refresh
         "backend": "ollama",  # must refresh
     })
     (plan_dir / "fields.json").write_text(json.dumps(plan))
@@ -319,7 +319,7 @@ def test_reingest_still_refreshes_other_authored_fields_on_dispatched_story(
     assert merged["stories"]["S1"]["agent_instructions"] == (
         "Preflight: test fixture — not a real plan\nBuild v2, with edge cases."
     )
-    assert merged["stories"]["S1"]["persona"] == "code-reviewer"
+    assert merged["stories"]["S1"]["persona"] == "security-engineer"
     assert merged["stories"]["S1"]["backend"] == "ollama"
     # runtime state untouched.
     assert merged["stories"]["S1"]["status"] == "pr_open"

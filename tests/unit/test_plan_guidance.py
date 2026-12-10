@@ -44,7 +44,7 @@ def _manifest(**overrides):
                 "summary": "do the thing",
                 "agent_instructions": "instructions",
                 "dependencies": [],
-                "persona": "engineer",
+                "persona": "software-engineer",
                 "model": None,
                 "acceptance": ["it works"],
                 "risk": "low",

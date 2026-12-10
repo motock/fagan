@@ -158,6 +158,41 @@ def description_refusal(
     return validate_story_descriptions(plan, only_epics)
 
 
+def persona_refusal(
+    plan: dict[str, Any], only_epics: list[str] | None
+) -> dict[str, Any] | None:
+    # A story whose persona names no persona file fails only at dispatch, deep
+    # inside _build_dispatch_command. Refuse it here, before any write, so the
+    # author fixes the plan instead of a parked story.
+    from .persona import is_story_persona, story_persona_names
+
+    for epic in plan.get("epics", []):
+        if only_epics and epic.get("summary") not in only_epics:
+            continue
+        for story in epic.get("stories", []):
+            persona = story.get("persona")
+            if is_story_persona(persona):
+                continue
+            allowed = ", ".join(story_persona_names())
+            return {
+                "ok": False,
+                "error": (
+                    f"Story {story.get('summary')!r} names persona {persona!r}, "
+                    f"which is not a story persona: must be one of {allowed} "
+                    "(or omitted)"
+                ),
+            }
+    return None
+
+
+def story_field_refusal(
+    plan: dict[str, Any], only_epics: list[str] | None
+) -> dict[str, Any] | None:
+    # Per-story field checks, run in order: the authored description, then the
+    # persona (a persona with no file would otherwise fail at dispatch).
+    return description_refusal(plan, only_epics) or persona_refusal(plan, only_epics)
+
+
 def keyless_reingest_refusal(
     plan: dict[str, Any],
     only_epics: list[str] | None,

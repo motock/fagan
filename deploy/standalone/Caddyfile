@@ -17,22 +17,36 @@
 	# imported as nothing.
 	import /etc/caddy/extra-routes/*.caddy
 
+	# Each upstream is retried for 60 seconds when it cannot be connected to, so a
+	# request made while a container is being replaced waits instead of failing.
+	# No request_buffers: retried bodies are delivered correctly without it from
+	# Caddy 2.11, and on 2.8 that option mixed up the bodies of concurrent requests.
+
 	# The MCP transport and its RFC 9728 protected-resource metadata.
 	# The pipeline's MCP port is 8080; the dashboard is on 8000.
 	@mcp path /mcp* /.well-known/oauth-protected-resource*
 	handle @mcp {
-		reverse_proxy pipeline:8080
+		reverse_proxy pipeline:8080 {
+			lb_try_duration 60s
+			lb_try_interval 250ms
+		}
 	}
 
 	# Keycloak: the realm endpoints and its static resources.
 	@identity path /realms/* /resources/*
 	handle @identity {
-		reverse_proxy keycloak:8080
+		reverse_proxy keycloak:8080 {
+			lb_try_duration 60s
+			lb_try_interval 250ms
+		}
 	}
 
 	# Everything else is the dashboard.
 	handle {
-		reverse_proxy pipeline:8000
+		reverse_proxy pipeline:8000 {
+			lb_try_duration 60s
+			lb_try_interval 250ms
+		}
 	}
 }
 

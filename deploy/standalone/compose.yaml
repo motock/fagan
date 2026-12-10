@@ -176,7 +176,7 @@ services:
   # private keys) stays in caddy-data and is never mounted into another service.
   # ---------------------------------------------------------------------------
   proxy:
-    image: caddy:2.8.4-alpine
+    image: caddy:2.11.9-alpine
     command:
       - sh
       - -c

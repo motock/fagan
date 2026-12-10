@@ -14,7 +14,7 @@ one.
 House rules: this is a membership probe over a persona system-prompt (an LLM
 prompt, not executable code) that later stories may extend -- assertions are
 membership/ordering based against fixed anchors, never on the file's total
-contents or a hash. Only ``product-analyst.md`` is pinned; the other 11
+contents or a hash. Only ``product-analyst.md`` is pinned; the other 14
 persona files are only probed for EXISTENCE (loudly), never for contents.
 """
 

@@ -30,6 +30,8 @@ _AGENTS_DIR = _REPO_ROOT / "agents"
 # cannot drift away from what dispatch can actually load.
 _CLOSED_PERSONAS = (
     "software-engineer",
+    "frontend-engineer",
+    "data-engineer",
     "solution-architect",
     "mobile-engineer",
     "mobile-architect",
@@ -38,7 +40,7 @@ _CLOSED_PERSONAS = (
     "tech-writer",
     "devops-release-engineer",
     "ux-mobile-principal",
-    "code-reviewer",
+    "ux-web-principal",
 )
 
 # The old, open-ended wording this story removes (the exact block it replaces).

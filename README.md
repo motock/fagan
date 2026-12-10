@@ -519,10 +519,13 @@ context and are lower-volume.
 | `devops-release-engineer` | sonnet | Build/CI, branch & worktree hygiene, releases |
 | `code-reviewer` | sonnet | Reviews a branch, emits a `VERDICT`, opens a PR |
 | `tech-writer` | haiku | Docs for externally visible changes |
+| `frontend-engineer` | sonnet | TDD implementer for browser UI (TypeScript, React, CSS), accessibility to WCAG 2.2 AA |
+| `data-engineer` | sonnet | Schema, migrations and data access: forward-only migrations, stated rollback, tenant scoping |
+| `ux-web-principal` | sonnet | Review-first UX guidance for web interfaces, findings by severity |
 | `overlord` | sonnet | The decision authority (see below) |
 
 Existing mobile specialists (`mobile-architect`, `mobile-engineer`,
-`ux-mobile-principal`, `qa-test-engineer`) are unchanged and used for mobile work.
+`ux-mobile-principal`) and `qa-test-engineer` are used for mobile and test work.
 
 To change a persona's behavior or default model, edit its `.md` file. The
 frontmatter `model:` line is the fallback model when a story does not specify one.

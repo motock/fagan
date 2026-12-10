@@ -136,11 +136,14 @@ Produce plans as JSON matching the pipeline's `save_plan` schema:
   of the personas that actually exist as dispatchable agents (anything else
   fails at dispatch time with `FileNotFoundError: No persona named ... `,
   deep inside `_build_dispatch_command` — this has happened live): `software-engineer`,
-  `solution-architect`, `mobile-engineer`, `mobile-architect`,
-  `security-engineer`, `qa-test-engineer`, `tech-writer`,
-  `devops-release-engineer`, `ux-mobile-principal`, `code-reviewer`.
-  Default to `software-engineer` for ordinary backend/API/service/library work —
-  there is no separate "backend-engineer" or "frontend-engineer" persona.
+  `frontend-engineer`, `data-engineer`, `solution-architect`,
+  `mobile-engineer`, `mobile-architect`, `security-engineer`,
+  `qa-test-engineer`, `tech-writer`, `devops-release-engineer`,
+  `ux-mobile-principal`, `ux-web-principal`.
+  Default to `software-engineer` for ordinary backend/API/service/library work.
+  Use "frontend-engineer" for browser UI work and "data-engineer" for schema and
+  migration work; there is no separate "backend-engineer" persona.
+  `code-reviewer` and `overlord` are pipeline roles, not story personas.
   Never invent a persona name outside this list.
 - `model` — optional, and omitted by default: the registry's `dispatch` role
   (or the persona default) decides the model. Set it only when the user

@@ -202,3 +202,28 @@ def test_review_stores_code_reviewer_provenance_on_the_story(
     recorded = json.loads((plan_dir / "rev1.manifest.json").read_text())["stories"]["S1"]
     assert recorded["review_persona_provenance"]["name"] == "code-reviewer"
     assert recorded["review_persona_provenance"]["source"] == "shipped"
+
+
+def test_provenance_of_a_persona_with_no_shipped_file_records_unavailable(shipped_dir):
+    from pipeline.persona_source import provenance
+
+    recorded = provenance("security-engineer")
+
+    assert recorded == {
+        "name": "security-engineer",
+        "source": "unavailable",
+        "scope": None,
+        "version": None,
+        "sha": None,
+    }
+
+
+def test_provenance_of_an_unreadable_persona_file_records_unavailable(shipped_dir):
+    from pipeline.persona_source import provenance
+
+    (shipped_dir / "security-engineer.md").write_bytes(b"\xff\xfe not utf-8")
+
+    recorded = provenance("security-engineer")
+
+    assert recorded["source"] == "unavailable"
+    assert recorded["sha"] is None

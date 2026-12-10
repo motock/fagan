@@ -129,9 +129,25 @@ def provenance(name: str) -> dict[str, Any]:
     """Return where persona *name*'s text comes from, for the bound namespace.
 
     Shaped for the story record: ``name``, ``source``, ``scope``, ``version``
-    and ``sha``. The body and the shipped digest are left out.
+    and ``sha``. The body and the shipped digest are left out. Recording is
+    observation only, so a persona file that is missing or unreadable records
+    ``source`` ``unavailable`` with no digest instead of failing the review.
     """
-    return provenance_of(name, resolve_persona(name))
+    try:
+        resolved = resolve_persona(name)
+    except (OSError, ValueError) as exc:
+        logger.warning(
+            "persona file unavailable; recording no provenance",
+            extra={"persona": name.lower(), "error_type": type(exc).__name__},
+        )
+        return {
+            "name": name.lower(),
+            "source": "unavailable",
+            "scope": None,
+            "version": None,
+            "sha": None,
+        }
+    return provenance_of(name, resolved)
 
 
 def provenance_of(name: str, resolved: dict[str, Any]) -> dict[str, Any]:

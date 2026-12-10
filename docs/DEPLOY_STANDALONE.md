@@ -1,13 +1,11 @@
 # Deploying the pipeline as a standalone server
 
 `deploy/install.sh` takes a clean machine with Docker to a running, TLS-fronted
-pipeline that several people can reach from their own Claude Code or OpenCode.
-This guide is the same installation by hand: for operators who cannot or will not
-run the script, and for debugging a stack the script has already built.
+pipeline that several people can reach from Claude Code or OpenCode. This guide is
+the same installation by hand, for operators who cannot run the script.
 
 The stack it installs is `deploy/standalone/compose.yaml`. That file, not this
-one, is the contract — where the two disagree, the compose file wins and this
-guide is the bug.
+one, is the contract: where they disagree, this guide is the bug.
 
 `deploy/compose.yaml` is a *different* file: the throwaway smoke stack (dev-mode
 Keycloak, a scripted model, throwaway volumes). Do not deploy it.
@@ -19,21 +17,23 @@ Only one of them publishes a port on the host.
 
 | Service | Image | Listens (inside) | Published on the host | Persistent state |
 | --- | --- | --- | --- | --- |
-| `proxy` | `caddy:2.8.4-alpine` | `8443` (TLS), plus the in-network site `proxy:8443` | `${PUBLIC_PORT}` → `8443` | `caddy-data` (internal CA and its private keys), `ca-public` (CA bundle, public material: with `CADDY_TLS=internal` the system roots plus Caddy's local root; with an ACME email the bundle starts as the system roots and gains Caddy's local root once Caddy creates it, within 60 s, which in-network clients of `https://proxy:8443` need) |
+| `proxy` | `caddy:2.11.9-alpine` | `8443` (TLS), plus the in-network site `proxy:8443` | `${PUBLIC_PORT}` → `8443` | `caddy-data` (internal CA and its private keys), `ca-public` (CA bundle, public material: with `CADDY_TLS=internal` the system roots plus Caddy's local root; with an ACME email the bundle starts as the system roots and gains Caddy's local root once Caddy creates it, within 60 s, which in-network clients of `https://proxy:8443` need) |
 | `keycloak` | `quay.io/keycloak/keycloak:26.0.7` | `8080` | none | `keycloak-data` (users, sessions, realm) |
 | `pipeline` | built from `deploy/Dockerfile`, tag `${PIPELINE_IMAGE:-pipeline-standalone:local}` | `8000` (dashboard and OIDC login), `8080` (remote MCP) | none | `pipeline-state` at `/var/lib/pipeline` (plans, manifests, worktrees, the audit chain) |
 | `nats` | `nats:2.10.22` | `4222` (JetStream) | none — it shares the `pipeline` container's network namespace, so the broker is loopback-only | `nats-data` (streams and consumer state) |
 
 The `pipeline` container runs three processes as children of one entrypoint
 (`deploy/entrypoint.sh`): the dashboard (`python -m uvicorn app.dashboard:app`),
-the remote MCP transport (`streamable-http`), and the scheduler daemon. The
-entrypoint stays in the foreground until one of them exits, so a container that
-has lost half its service is restarted rather than left looking healthy.
+the remote MCP transport (`streamable-http`) and the scheduler daemon. The
+entrypoint stays in the foreground until one exits, so a broken container is
+restarted rather than left looking healthy.
 
-The Caddyfile routes by path: `/mcp*` and `/.well-known/oauth-protected-resource*`
-go to the pipeline's MCP port (8080); `/realms/*` and `/resources/*` go to
-Keycloak; everything else is the dashboard on 8000. That is why the MCP endpoint
-and the dashboard can share one origin and one certificate.
+The Caddyfile routes `/mcp*` and `/.well-known/oauth-protected-resource*` to the
+MCP port (8080), `/realms/*` and `/resources/*` to Keycloak, and everything else to
+the dashboard on 8000, so the MCP endpoint and the dashboard share one origin. Each
+upstream is retried for 60 seconds when the proxy cannot connect, so a request made
+during a restart waits instead of getting a 502. A request in flight when the
+container stopped is not replayed; a longer outage still gives 502.
 
 Volumes you must back up are `pipeline-state` and `keycloak-data`; see §7.
 

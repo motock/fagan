@@ -70,7 +70,7 @@ def _handle_target(caddyfile: str, fragment: str | None) -> str | None:
 
     ``fragment=None`` selects the matcher-less catch-all ``handle {``.
     """
-    for header, body in re.findall(r"(handle[^\n{]*)\{([^{}]*)\}", caddyfile):
+    for header, body in re.findall(r"(handle[^\n{]*)\{((?:[^{}]|\{[^{}]*\})*)\}", caddyfile):
         header = header.strip()
         if header.startswith("handle @") or " @" in header:
             name = header.split("@", 1)[1].split()[0]

@@ -245,7 +245,7 @@ services:
   # mounted file would only add a piece of state to keep in sync.
   # ---------------------------------------------------------------------------
   proxy:
-    image: caddy:2.8.4-alpine
+    image: caddy:2.11.9-alpine
     command:
       - sh
       - -c

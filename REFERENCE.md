@@ -1957,7 +1957,7 @@ on the same base SHA and a fourth attempt ever. A refused attempt is not recorde
 `agent_instructions` and `files` are never written by these executors. See
 `overlord-policy.md` ("retry_transient and rebrief").
 
-The persona text a story ran with is runtime state too, written as a `{name, source, scope, version, sha}` record (never the text itself; `source` is `shipped`, `tenant` or `shipped_fallback`):
+The persona text a story ran with is runtime state too, written as a `{name, source, scope, version, sha}` record (never the text itself; `source` is `shipped`, `tenant` or `shipped_fallback`, or `unavailable` when the persona file is missing or unreadable, in which case `scope`, `version` and `sha` are `null` and the review still runs):
 - `persona_provenance`: the persona the agent was launched with, set when the dispatch starts and cleared to `null` for a story with no persona.
 - `review_persona_provenance`: the `code-reviewer` text the latest verdict was reached with, stored beside `review_verdict`.
 - `security_review_persona_provenance`: the `security-engineer` text behind `security_review_verdict`, set when the security pass ran.

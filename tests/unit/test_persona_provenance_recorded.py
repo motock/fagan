@@ -227,3 +227,41 @@ def test_provenance_of_an_unreadable_persona_file_records_unavailable(shipped_di
 
     assert recorded["source"] == "unavailable"
     assert recorded["sha"] is None
+
+
+def test_high_risk_security_pass_stores_security_engineer_provenance(
+    plan_dir, agents_dir, monkeypatch, tmp_path,
+):
+    from app import backend
+    from pipeline import pr as _pr_owner
+    from pipeline import review_orchestrator as orch
+    from pipeline import server as p
+
+    class _Driver:
+        def complete(self, prompt, **kw):
+            return "VERDICT: APPROVE"
+
+    (agents_dir / "code-reviewer.md").write_text(
+        '---\nname: "code-reviewer"\nmodel: sonnet\n---\n\nReviewer body.\n'
+    )
+    (agents_dir / "security-engineer.md").write_text(
+        '---\nname: "security-engineer"\nmodel: sonnet\n---\n\nSecurity body.\n'
+    )
+    monkeypatch.setattr(backend, "get_backend", lambda role, name=None: _Driver())
+    monkeypatch.setattr(orch, "_run_security_reviewer", lambda *a, **k: "VERDICT: APPROVE")
+    monkeypatch.setattr(orch, "_warn_on_pr_title_mismatch", lambda *a, **k: None)
+    monkeypatch.setattr(_pr_owner, "_open_pr", lambda *a, **k: "https://gh/pr/1")
+    monkeypatch.setattr(_pr_owner, "_post_pr_comment", lambda *a, **k: None)
+    story = {
+        "summary": "Add thing",
+        "status": "tests_passed",
+        "worktree": str(tmp_path / "wt"),
+        "risk": "high",
+    }
+    _write_manifest(plan_dir, "sec1", {"S1": story})
+
+    p.review_story("sec1", "S1")
+
+    recorded = json.loads((plan_dir / "sec1.manifest.json").read_text())["stories"]["S1"]
+    assert recorded["security_review_persona_provenance"]["name"] == "security-engineer"
+    assert recorded["security_review_persona_provenance"]["source"] == "shipped"

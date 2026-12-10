@@ -163,6 +163,8 @@ def _patch_story_impl(
     _validate_key(plan_name)
     _validate_key(story_key)
     from .authorization import authorize
+    from .persona import is_story_persona, story_persona_names
+
     refusal = authorize("story:patch", plan_name=plan_name, story_key=story_key)
     if refusal is not None:
         return refusal
@@ -181,6 +183,15 @@ def _patch_story_impl(
             "error": (
                 f"invalid backend {fields['backend']!r}: must be one of "
                 f"{sorted(_VALID_STORY_BACKENDS)}"
+            ),
+        }
+
+    if "persona" in fields and not is_story_persona(fields["persona"]):
+        return {
+            "ok": False,
+            "error": (
+                f"invalid persona {fields['persona']!r}: must be one of "
+                f"{', '.join(story_persona_names())} (or empty)"
             ),
         }
 

@@ -627,6 +627,9 @@ def _ingest_plan_impl(
     refusal = ingest_validate.description_refusal(plan, only_epics)
     if refusal is not None:
         return refusal
+    refusal = ingest_validate.persona_refusal(plan, only_epics)
+    if refusal is not None:
+        return refusal
 
     already_ingested = plan_name in _store.records().list_plans(current_namespace())
     refusal = ingest_validate.keyless_reingest_refusal(

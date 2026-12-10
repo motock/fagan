@@ -39,6 +39,39 @@ def _persona_body(persona: str) -> str:
     return _FRONTMATTER_RE.sub("", path.read_text(), count=1).strip()
 
 
+_STORY_PERSONA_NAME_RE = re.compile(r"[a-z][a-z0-9-]{0,63}")
+
+# Pipeline roles that are not story personas: code-reviewer is a read-only
+# review gate, overlord and product-analyst are roles the pipeline runs itself.
+_NON_STORY_PERSONAS = frozenset({"code-reviewer", "overlord", "product-analyst"})
+
+
+def story_persona_names() -> tuple[str, ...]:
+    """Sorted names a story's ``persona`` may take: the installed persona files,
+    minus the pipeline roles. Empty when no persona files are installed."""
+    if not AGENTS_DIR.is_dir():
+        return ()
+    names = {
+        path.stem
+        for path in AGENTS_DIR.glob("*.md")
+        if path.is_file() and _STORY_PERSONA_NAME_RE.fullmatch(path.stem)
+    }
+    return tuple(sorted(names - _NON_STORY_PERSONAS))
+
+
+def is_story_persona(persona: object) -> bool:
+    """Whether a story's ``persona`` value is acceptable at ingest and patch time.
+
+    Absent, None and "" mean a generic agent. Any other value must be a string
+    whose lowercase form is a story persona name. With no persona files
+    installed the check is skipped.
+    """
+    allowed = story_persona_names()
+    if not allowed or persona is None or persona == "":
+        return True
+    return isinstance(persona, str) and persona.lower() in allowed
+
+
 def _persona_default_model(persona: str) -> str | None:
     """Return the model declared in a persona's frontmatter, or None if unknown."""
     path = _persona_path(persona)
@@ -291,4 +324,6 @@ __all__ = [
     "_persona_requires_claude",
     "_story_has_unwinnable_local_scope",
     "_with_files_pointers",
+    "is_story_persona",
+    "story_persona_names",
 ]

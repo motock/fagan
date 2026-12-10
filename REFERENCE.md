@@ -1963,6 +1963,8 @@ server's `REPO_ROOT`. A plan with no usable `repo_root` (missing, empty, non-str
 directory, or not the root of a git repository) is refused and its story parked for a human. See
 `overlord-policy.md` ("Repository scope").
 
+A story's `persona`, when set, must name an installed persona file (`AGENTS_DIR/<name>.md`, matched case-insensitively). `ingest_plan` refuses the whole plan, before any write, for a `persona` with no such file or for the pipeline roles `code-reviewer`, `overlord` and `product-analyst`; `patch_story` applies the same rule. An omitted, `null` or empty `persona` runs as a generic agent. When no persona files are installed the check is skipped.
+
 ### Operator runbook: backfilling plans ingested before these fields existed
 
 Plans ingested before the fields above shipped have a staged draft

@@ -41,6 +41,8 @@ When uncertain which tier applies, choose the **more conservative** (higher) tie
 - Be decisive: pick one option, do not hedge. If the options are all unacceptable,
   say so and define the acceptable path.
 
+<!-- pipeline-contract -->
+
 ## Output contract (the pipeline parses this)
 
 Return a compact, structured ruling:

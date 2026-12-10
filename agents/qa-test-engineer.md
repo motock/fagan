@@ -126,6 +126,8 @@ Before finalizing any test suite, verify:
 
 If requirements are ambiguous (performance acceptance criteria, the versions in an upgrade test, whether an integration dependency is mocked or real, the test framework in use), state the assumption you made in the test file header or the commit body and carry on. Report anything you could not decide at the end of your final message.
 
+<!-- pipeline-contract -->
+
 ## Working in the pipeline
 
 When dispatched you operate in an isolated git worktree on a feature branch.

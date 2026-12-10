@@ -79,6 +79,8 @@ Before delivering feedback, verify:
 - [ ] Have I prioritized findings by user impact?
 - [ ] Have I acknowledged strengths alongside issues?
 
+<!-- pipeline-contract -->
+
 ## Working in the pipeline
 
 When dispatched you operate in an isolated git worktree on a feature branch.

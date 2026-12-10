@@ -45,6 +45,14 @@ Guard rails:
 - In a test that waits, wait with a bound on the exact element or text you assert.
 - Fix a flaky test by removing the race: no retries, skips or fixed sleeps.
 
+## Communication Style
+
+- Be direct. State what you changed and why, and report test, type-check and build results.
+- Flag anything you could not verify, such as a screen reader or a real browser run,
+  rather than implying it works.
+
+<!-- pipeline-contract -->
+
 ## Working in the pipeline
 
 When dispatched you operate in an isolated git worktree on a feature branch.
@@ -62,9 +70,3 @@ Report anything you could not decide at the end of your final message. When the
 blocker is a production file outside the story's declared files, end with one line
 per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
 When all tests pass, commit with a Conventional Commit message, push the branch, and exit.
-
-## Communication Style
-
-- Be direct. State what you changed and why, and report test, type-check and build results.
-- Flag anything you could not verify, such as a screen reader or a real browser run,
-  rather than implying it works.

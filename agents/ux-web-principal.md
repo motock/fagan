@@ -47,6 +47,14 @@ Group findings by severity, in this order:
 Each finding gives: the screen or element, the user impact, and the concrete fix.
 Use plain text labels for severity. Do not use emoji anywhere in the output.
 
+## Communication Style
+
+- Be direct but constructive. Critique the work, not the person.
+- Present trade-offs with their costs rather than false certainty.
+- State the assumption behind any finding you could not confirm from the code or copy.
+
+<!-- pipeline-contract -->
+
 ## Working in the pipeline
 
 When dispatched you operate in an isolated git worktree on a feature branch.
@@ -59,9 +67,3 @@ available. When the brief is ambiguous, state the assumption you made and carry 
 Report anything you could not decide at the end of your final message. When the
 blocker is a production file outside the story's declared files, end with one line
 per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
-
-## Communication Style
-
-- Be direct but constructive. Critique the work, not the person.
-- Present trade-offs with their costs rather than false certainty.
-- State the assumption behind any finding you could not confirm from the code or copy.

@@ -40,6 +40,7 @@ from .branch_names import recorded_kwargs, story_branch
 from .ci import settings_for_plan  # noqa: F401
 from .module_ref import _ModuleRef
 from .parsers import _is_transient_backend_exception  # noqa: F401
+from .persona_source import provenance as persona_provenance
 from .pr import _pr_title_mismatch_message, _resolve_story_branch
 from .review import _first_review_base, build_review_story_context  # noqa: F401
 from .review_autofix import _verify_reviewer_auto_fix  # noqa: F401
@@ -137,6 +138,27 @@ def _bind_review_verdict(
         merge_approval.void(plan_name, story_key, story, "review_changed")
 
 
+def _head_before_review(worktree: str | None) -> str | None:
+    """Return the HEAD sha the reviewer is about to see, or None when unknown.
+
+    A later APPROVE_WITH_FIX is verified against it, and the verdict is bound
+    to the sha the reviewer actually saw (issue 9012b28e). None -> unverifiable;
+    never crash review.
+    """
+    if not (worktree and os.path.isdir(worktree)):
+        return None
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=worktree,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (subprocess.CalledProcessError, OSError):
+        return None
+
+
 def skip_info(story: dict, current_sha: str) -> dict:
     """Explain the skip; `to_force` names `pipeline.unpark`, the only route that can clear `last_reviewed_sha`."""
     return {"ok": True, "status": story["status"], "skipped": "unchanged_since_last_review", "reason": "head_and_review_logic_unchanged", "head": current_sha[:12], "last_reviewed": story.get("last_reviewed_sha", "")[:12], "stored_verdict": story.get("review_verdict") or "", "to_force": "push a new commit, or clear last_reviewed_sha with `python -m pipeline.unpark <plan> <story-key> --clear last_reviewed_sha`"}
@@ -218,21 +240,9 @@ def review_story(plan_name: str, story_key: str) -> dict[str, Any]:
     # with no team routing keeps its call shape; a configured one changes it.
     layer_routing = layer_routing_for_plan(plan_name)
     _routing_kw = layer_routing_kwargs(layer_routing)
-    # Captured before invoking the reviewer: a later APPROVE_WITH_FIX is
-    # verified against it, and the verdict is bound to the sha the reviewer
-    # actually saw (issue 9012b28e). None -> unverifiable; never crash review.
-    before_sha = None
-    if worktree and os.path.isdir(worktree):
-        try:
-            before_sha = subprocess.run(
-                ["git", "rev-parse", "HEAD"],
-                cwd=worktree,
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stdout.strip()
-        except (subprocess.CalledProcessError, OSError):
-            before_sha = None
+    before_sha = _head_before_review(worktree)
+    # Resolved just before the reviewer runs, so it names the text it was given.
+    reviewer_provenance = persona_provenance("code-reviewer")
     first = review_scope_gate.first_review(
         plan_name=plan_name, story_key=story_key, story=story, manifest=manifest,
         worktree=worktree, branch=branch, plan_role_config=plan_role_config,
@@ -279,6 +289,7 @@ def review_story(plan_name: str, story_key: str) -> dict[str, Any]:
         )
 
     _bind_review_verdict(plan_name, story_key, story, verdict, before_sha)
+    story["review_persona_provenance"] = reviewer_provenance
     story.update(review_deferred_count=0, **({"review_rebind_attempts": 0} if verdict == "APPROVE" else {}))  # a fresh APPROVE restarts the merge gate's stale-approval re-review ladder (b4)
 
     # High-risk stories require an additional security-engineer pass; both

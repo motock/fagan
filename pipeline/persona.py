@@ -17,7 +17,7 @@ from .config import _LOCAL_SKIP_PERSONAS, DEFAULT_MODEL
 from .context_sources import render_files_pointer
 from .file_size_policy_dispatch import file_size_advisory_note
 from .paths import AGENTS_DIR
-from .persona_source import resolve_persona
+from .persona_source import provenance_of, resolve_persona
 
 _FRONTMATTER_RE = re.compile(r"^---\s*\n.*?\n---\s*\n", re.DOTALL)
 
@@ -152,6 +152,9 @@ def _build_dispatch_command(
     checkpoint tool after each idempotent step, so a kill (e.g. the usage
     gate interrupting it) leaves it resumable rather than losing the run.
 
+    persona_provenance records which text the persona ran with (see
+    persona_source.provenance_of); it is None when the story names no persona.
+
     Raises FileNotFoundError if the story names a persona that does not exist.
     """
     persona = story.get("persona")
@@ -243,11 +246,13 @@ def _build_dispatch_command(
         or (_persona_default_model(persona) if persona else None)
         or DEFAULT_MODEL
     )
+    resolved = resolve_persona(persona) if persona else None
     return {
         "prompt": prompt,
-        "system": _persona_body(persona) if persona else None,
+        "system": resolved["body"] if resolved else None,
         "model": model,
         "allowed_tools": _allowed_tools_for(persona),
+        "persona_provenance": provenance_of(persona, resolved) if persona and resolved else None,
     }
 
 

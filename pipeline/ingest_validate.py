@@ -185,6 +185,14 @@ def persona_refusal(
     return None
 
 
+def story_field_refusal(
+    plan: dict[str, Any], only_epics: list[str] | None
+) -> dict[str, Any] | None:
+    # Per-story field checks, run in order: the authored description, then the
+    # persona (a persona with no file would otherwise fail at dispatch).
+    return description_refusal(plan, only_epics) or persona_refusal(plan, only_epics)
+
+
 def keyless_reingest_refusal(
     plan: dict[str, Any],
     only_epics: list[str] | None,

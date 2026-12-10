@@ -13,10 +13,10 @@ import json
 import pytest
 
 import pipeline.server  # noqa: F401
-from pipeline import persistence as ppers
 from pipeline import persona as pper
 from pipeline import server as p
 from pipeline import ticketing as pt
+from tests.unit import _pipeline_mcp_server_test_helpers as _shared_helpers
 
 _PREFLIGHT = "Preflight: test fixture — not a real plan"
 _INSTALLED = (
@@ -42,14 +42,12 @@ def agents_dir(tmp_path, monkeypatch):
     return d
 
 
-@pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    d = tmp_path / "plans"
-    d.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", d)
-    monkeypatch.setattr(ppers, "PLAN_DIR", d)
+plan_dir = _shared_helpers.plan_dir
+
+
+@pytest.fixture(autouse=True)
+def _no_plane(monkeypatch):
     monkeypatch.setattr(pt, "plane_request", _explode_plane)
-    return d
 
 
 def _story(summary="Do the thing", **extra):

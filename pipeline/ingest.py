@@ -624,10 +624,7 @@ def _ingest_plan_impl(
     if refusal is not None:
         return refusal
 
-    refusal = ingest_validate.description_refusal(plan, only_epics)
-    if refusal is not None:
-        return refusal
-    refusal = ingest_validate.persona_refusal(plan, only_epics)
+    refusal = ingest_validate.story_field_refusal(plan, only_epics)
     if refusal is not None:
         return refusal
 

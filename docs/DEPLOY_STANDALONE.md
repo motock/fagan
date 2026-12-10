@@ -1,13 +1,11 @@
 # Deploying the pipeline as a standalone server
 
 `deploy/install.sh` takes a clean machine with Docker to a running, TLS-fronted
-pipeline that several people can reach from their own Claude Code or OpenCode.
-This guide is the same installation by hand: for operators who cannot or will not
-run the script, and for debugging a stack the script has already built.
+pipeline that several people can reach from Claude Code or OpenCode. This guide is
+the same installation by hand, for operators who cannot run the script.
 
 The stack it installs is `deploy/standalone/compose.yaml`. That file, not this
-one, is the contract — where the two disagree, the compose file wins and this
-guide is the bug.
+one, is the contract: where they disagree, this guide is the bug.
 
 `deploy/compose.yaml` is a *different* file: the throwaway smoke stack (dev-mode
 Keycloak, a scripted model, throwaway volumes). Do not deploy it.
@@ -26,20 +24,16 @@ Only one of them publishes a port on the host.
 
 The `pipeline` container runs three processes as children of one entrypoint
 (`deploy/entrypoint.sh`): the dashboard (`python -m uvicorn app.dashboard:app`),
-the remote MCP transport (`streamable-http`), and the scheduler daemon. The
-entrypoint stays in the foreground until one of them exits, so a container that
-has lost half its service is restarted rather than left looking healthy.
+the remote MCP transport (`streamable-http`) and the scheduler daemon. The
+entrypoint stays in the foreground until one exits, so a broken container is
+restarted rather than left looking healthy.
 
-The Caddyfile routes by path: `/mcp*` and `/.well-known/oauth-protected-resource*`
-go to the pipeline's MCP port (8080); `/realms/*` and `/resources/*` go to
-Keycloak; everything else is the dashboard on 8000. That is why the MCP endpoint
-and the dashboard can share one origin and one certificate.
-
-Each upstream is retried for 60 seconds when the proxy cannot connect to it. A
-request made while the pipeline or Keycloak container is being replaced therefore
-waits and then succeeds, where it used to get a 502 at once. A request that was
-already being answered when the container stopped is not replayed, and an
-upstream that stays away for longer than 60 seconds still answers 502.
+The Caddyfile routes `/mcp*` and `/.well-known/oauth-protected-resource*` to the
+MCP port (8080), `/realms/*` and `/resources/*` to Keycloak, and everything else to
+the dashboard on 8000, so the MCP endpoint and the dashboard share one origin. Each
+upstream is retried for 60 seconds when the proxy cannot connect, so a request made
+during a restart waits instead of getting a 502. A request in flight when the
+container stopped is not replayed; a longer outage still gives 502.
 
 Volumes you must back up are `pipeline-state` and `keycloak-data`; see §7.
 

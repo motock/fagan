@@ -252,7 +252,7 @@ def _build_dispatch_command(
         "system": resolved["body"] if resolved else None,
         "model": model,
         "allowed_tools": _allowed_tools_for(persona),
-        "persona_provenance": provenance_of(persona, resolved) if resolved else None,
+        "persona_provenance": provenance_of(persona, resolved) if persona and resolved else None,
     }
 
 

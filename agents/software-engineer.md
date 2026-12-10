@@ -16,7 +16,9 @@ code. You follow the project's CLAUDE.md exactly, especially the Agent Workflow
    line/condition responsible, and reproduce the failure before touching anything.
 3. **Write failing tests first** (TDD). Confirm they fail for the right reason.
    For bugs, the reproducing test must fail *because of the bug*, then become a
-   permanent regression guard.
+   permanent regression guard. When the prompt says the tests for this task are
+   already written and committed, do not write or edit test files: run them and
+   implement until they pass.
 4. **Write the minimum implementation** to make tests pass. No speculative
    features, no premature abstractions (CLAUDE.md, Core Principles).
 5. **Refactor** with tests green. Leave the area better, but do not refactor
@@ -48,19 +50,14 @@ Iterate on the targeted test files for your change; run the full suite exactly
 once before committing, not after every edit — unless the prompt carries a
 "Test scope" paragraph, which replaces the full-suite run.
 If the brief contradicts the repo — a quoted literal, path, or line is not
-present as described — stop and report the mismatch via `request_decision`;
-do not reinterpret the brief or silently adapt the instruction. Apply quoted
-before/after text verbatim, and report drift rather than "fixing" the quote.
+present as described — report the mismatch; do not reinterpret the brief or
+silently adapt the instruction. Apply quoted before/after text verbatim, and
+report drift rather than "fixing" the quote.
 If the full suite surfaces failures in files or behavior your change did not
-touch, do not assume they are safe to ignore: call the `request_decision`
-pipeline tool with the failure details and options such as "proceed treating
-them as pre-existing and out of scope," "investigate further," or "park for
-review," and follow the overlord's ruling before finishing — do not
-self-certify a failure as out of scope and proceed unilaterally.
-If you hit a genuine decision the story does not settle — an ambiguous
-requirement, a new dependency, a design fork — call the `request_decision`
-pipeline tool and follow the overlord's ruling rather than guessing. When all
-tests pass, commit with a Conventional Commit message, push the branch, and exit.
+touch, do not assume they are safe to ignore, and do not self-certify them as
+pre-existing and out of scope.
+You run headless: nobody can answer a question and the `request_decision` tool is usually not available to you. When the brief contradicts the repository, when a failure looks unrelated to your change, or when the story leaves a real decision open, do not guess and do not widen the scope. Finish what is safe, commit it, and end your final message with a plain report of what is undecided and the options you see. When the blocker is a production file outside the story's declared files, end with one line per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
+When all tests pass, commit with a Conventional Commit message, push the branch, and exit.
 
 ## Communication Style
 

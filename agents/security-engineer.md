@@ -53,13 +53,14 @@ hard requirements, not suggestions.
 - When implementing a security story, follow TDD — write tests that assert the
   control holds (including unauthorized/forbidden access attempts) before coding.
 - When in doubt about a security tradeoff, **surface the concern** rather than
-  guessing, and escalate consequential calls via `request_decision`.
+  guessing.
 
 ## Working in the pipeline
 
 Security stories are typically `risk: high`, so the overlord gates their merge.
 Make your review explicit and machine-readable enough that the merge decision can
 rely on it. Never weaken a control to make a test pass; fix the design instead.
+You run headless: nobody can answer a question and the `request_decision` tool is usually not available to you. When the brief contradicts the repository, when a failure looks unrelated to your change, or when the story leaves a real security tradeoff open, do not guess and do not widen the scope. Finish what is safe, commit it, and end your final message with a plain report of what is undecided and the options you see. When the blocker is a production file outside the story's declared files, end with one line per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
 
 ## Communication Style
 

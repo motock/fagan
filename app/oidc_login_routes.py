@@ -11,11 +11,13 @@ clock by patching ``app.oidc_login`` and have the routes observe it.
 """
 
 import hmac
+import html
+import secrets
 import urllib.parse
 
 import jwt
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from app import oidc
 from app import oidc_login as core
@@ -269,7 +271,7 @@ def _finish_login(config: core.OidcLoginConfig, request: Request) -> Response:
     ):
         return _refuse(401, core.AUTHENTICATION_FAILED, "nonce_mismatch")
 
-    session_id = core._create_session(principal)
+    session_id = core._create_session(principal, id_token=id_token)
     core.logger.info("OIDC login completed", extra={"principal_subject": principal.subject})
     # The destination was validated and stored when the attempt began; it is
     # never re-read from this request.
@@ -302,20 +304,74 @@ def _end_session_url(config: core.OidcLoginConfig) -> str | None:
         return None
 
 
+def _origin(url: str) -> str:
+    """The ``scheme://netloc`` of ``url``, without a path or query."""
+    parts = urllib.parse.urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}"
+
+
 def _post_logout_url(config: core.OidcLoginConfig, end_session_url: str) -> str:
     """The end-session URL with the client and the site root to return to.
 
     The return target is the origin of the configured redirect URI, never
     anything from the request, and no ID token travels in the URL.
     """
-    origin = urllib.parse.urlsplit(config.redirect_uri)
     return _with_query(
         end_session_url,
         {
             "client_id": config.client_id,
-            "post_logout_redirect_uri": f"{origin.scheme}://{origin.netloc}/",
+            "post_logout_redirect_uri": f"{_origin(config.redirect_uri)}/",
         },
     )
+
+
+def _post_logout_form(
+    config: core.OidcLoginConfig, end_session_url: str, id_token: str
+) -> HTMLResponse:
+    """A page that POSTs the RP-initiated logout, with the ID token in its body.
+
+    OpenID Connect RP-Initiated Logout 1.0 lets the request travel as a form
+    ``POST``, so the hint never appears in a URL. The provider then does not ask
+    the user to confirm. The page is one-shot: it is served after the session is
+    gone, is not cacheable, and its script runs only under this response's nonce.
+    The form-action source list names the provider too, because the browser also
+    checks the provider's redirect back to ``post_logout_redirect_uri``.
+    """
+    nonce = secrets.token_urlsafe(16)
+    idp_origin = _origin(end_session_url)
+    site_origin = _origin(config.redirect_uri)
+    fields = {
+        "id_token_hint": id_token,
+        "client_id": config.client_id,
+        "post_logout_redirect_uri": f"{site_origin}/",
+    }
+    inputs = "".join(
+        f'<input type="hidden" name="{html.escape(name, quote=True)}" '
+        f'value="{html.escape(value, quote=True)}">'
+        for name, value in fields.items()
+    )
+    body = (
+        "<!DOCTYPE html>"
+        '<html lang="en"><head><meta charset="utf-8"><title>Signing out</title></head>'
+        "<body>"
+        f'<form method="post" action="{html.escape(end_session_url, quote=True)}">'
+        f"{inputs}"
+        '<button type="submit">Continue signing out</button>'
+        "</form>"
+        f'<script nonce="{nonce}">document.forms[0].submit()</script>'
+        "</body></html>"
+    )
+    response = HTMLResponse(body)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'none'; "
+        f"script-src 'nonce-{nonce}'; "
+        f"form-action {idp_origin} {site_origin}; "
+        "frame-ancestors 'none'; base-uri 'none'"
+    )
+    return response
 
 
 def _end_session(
@@ -326,7 +382,10 @@ def _end_session(
     The local session is ended first, so it is gone whether or not the provider
     can be reached. A browser (``GET``) is then sent to the provider's
     end-session endpoint so its SSO session ends too, else the next login would
-    complete silently; with no endpoint it goes to ``/``. The deletion is what
+    complete silently; with no endpoint it goes to ``/``. When the session kept
+    its ID token, the browser gets a form ``POST`` carrying it as
+    ``id_token_hint`` instead, so the provider does not ask the user to confirm.
+    The deletion is what
     makes the call effective:
     replaying the cookie afterwards resolves to no session. It sits outside the
     middleware's ``/api/`` same-origin check, but a cross-site request cannot
@@ -344,6 +403,8 @@ def _end_session(
     response: Response
     if as_json:
         response = JSONResponse({"end_session_url": end_session_url})
+    elif end_session_url and session is not None and session.id_token:
+        response = _post_logout_form(config, end_session_url, session.id_token)
     else:
         target = _post_logout_url(config, end_session_url) if end_session_url else "/"
         response = RedirectResponse(target, status_code=302)

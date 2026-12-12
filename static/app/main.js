@@ -501,22 +501,9 @@ async function wireSignOut() {
   button.type = "button";
   button.className = "theme-toggle";
   button.textContent = "Sign out";
-  button.addEventListener("click", async () => {
-    let body = null;
-    try {
-      const res = await fetch("/auth/logout", {
-        method: "POST",
-        headers: { Accept: "application/json" },
-      });
-      body = await res.json();
-    } catch {
-      body = null;
-    }
-    // A null, missing or empty end_session_url means the provider offers no
-    // RP-initiated logout: go home rather than to the relative path "/null".
-    const target =
-      typeof body?.end_session_url === "string" ? body.end_session_url : "";
-    window.location.assign(target === "" ? "/" : target);
+  button.addEventListener("click", () => {
+    // GET /auth/logout ends this session and the provider's in one navigation.
+    window.location.assign("/auth/logout");
   });
   toolbar.appendChild(button);
 }

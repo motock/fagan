@@ -4279,13 +4279,19 @@ Revoking the session at the identity provider does not reach a live dashboard
 session, so these local deadlines and re-authentication are what bound it.
 `POST /auth/logout` deletes the server-side session and clears the cookie, so
 replaying the old cookie afterwards is a `401`; when discovery advertises an
-`end_session_endpoint` the JSON response carries it as `end_session_url` for the
-UI to follow. `GET /auth/logout` ends the local session the same way and then
-redirects to the provider's end-session endpoint with `client_id` and
+`end_session_endpoint` the JSON response carries it as `end_session_url` for a
+client to follow; the dashboard's Sign out uses `GET /auth/logout`. `GET
+/auth/logout` ends the local session the same way and then ends the provider's
+own SSO session too. When the session kept the ID token from its login, the
+answer is a small page that submits a form by `POST` to the provider's
+end-session endpoint with `id_token_hint`, `client_id` and
 `post_logout_redirect_uri` (the site root, derived from the configured redirect
-URI, never from the request) so the provider's own SSO session ends too; no ID
-token is sent. It redirects to `/` instead when no end-session endpoint is
-discovered. Logout succeeds even when the provider is unreachable — the POST
+URI, never from the request), so the provider signs the user out without asking
+to confirm. The token travels only in that form body, never in a URL, and the
+page is sent with `Cache-Control: no-store` and its own Content-Security-Policy.
+Otherwise it redirects to the end-session endpoint with `client_id` and
+`post_logout_redirect_uri` only, and the provider may ask the user to confirm.
+It redirects to `/` instead when no end-session endpoint is discovered. Logout succeeds even when the provider is unreachable — the POST
 end-session URL is then simply `null` and the GET redirects to `/`.
 
 **Telling the UI that login exists, and where to come back to.** A browser that

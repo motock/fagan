@@ -169,6 +169,7 @@ browser's session.
 `POST /auth/logout` deletes the session server-side and clears the cookie, so a
 replayed cookie is a `401`; when the provider advertises an
 `end_session_endpoint`, the response carries it as `end_session_url`.
+`GET /auth/logout` ends the provider session with a form `POST` carrying `id_token_hint` when the session kept its ID token, never putting the token in a URL, and otherwise redirects with `client_id` and `post_logout_redirect_uri` only.
 
 The chat-stream `k-` pass-through that exists in shared-secret mode does not
 exist under OIDC: every `/api/` request, `/api/chat/stream` included, requires a

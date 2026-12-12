@@ -753,6 +753,22 @@ def test_logout_ends_the_session_and_clears_the_cookie(client, idp, clock):
     assert value.strip('"') == "", "logout must empty the session cookie"
 
 
+def test_callback_keeps_the_id_token_in_the_session_and_out_of_the_response(
+    client, idp, clock
+):
+    params = _login_params(client)
+    idp.nonce = params["nonce"]
+    idp.custom_token = idp.id_token()
+
+    response = _callback(client, params["state"])
+
+    session = oidc_login.load_session(_session_cookie(response))
+    assert session is not None
+    assert session.id_token == idp.custom_token
+    assert idp.custom_token not in response.text
+    assert all(idp.custom_token not in value for value in response.headers.values())
+
+
 def test_logout_is_harmless_without_a_session(client):
     response = client.get("/auth/logout", follow_redirects=False)
 

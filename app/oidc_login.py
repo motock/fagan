@@ -239,6 +239,9 @@ class Session:
     principal: Principal
     created_at: float
     last_seen: float
+    #: The ID token from the login that opened this session, kept so sign-out
+    #: can send it to the provider as ``id_token_hint``. Never in a repr or log.
+    id_token: str = field(default="", repr=False)
 
 
 _PENDING: dict[str, _PendingLogin] = {}
@@ -575,7 +578,7 @@ def _prune_sessions(now: float) -> None:
         _SESSIONS.pop(stale, None)
 
 
-def _create_session(principal: Principal) -> str:
+def _create_session(principal: Principal, id_token: str = "") -> str:
     """Store a session for ``principal`` and return its identifier."""
     now = _now()
     session_id = _new_token()
@@ -586,6 +589,7 @@ def _create_session(principal: Principal) -> str:
             principal=principal,
             created_at=now,
             last_seen=now,
+            id_token=id_token,
         )
     return session_id
 

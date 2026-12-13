@@ -15,6 +15,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # opentelemetry-sdk and opentelemetry-exporter-otlp-proto-http pin each
+    # other with ~=, so a bump of one alone cannot install; update them in one
+    # pull request.
+    groups:
+      opentelemetry:
+        patterns:
+          - "opentelemetry-*"
 
   # Refreshes the pinned python:3.12-slim digest in Dockerfile and
   # deploy/Dockerfile by pull request. deploy/compose.yaml is not scanned by

@@ -705,6 +705,37 @@ class RecordStore(Protocol):
         """
         ...
 
+    def remove_purged_audit(self, namespace: str, now: datetime) -> dict:
+        """Remove every audit record of a purged namespace once its retention has ended.
+
+        ADR 0015, decision 7. Removes every record of every audit chain of
+        ``namespace`` in one transaction, and only when the namespace was purged
+        and its retention date is on or before ``now``'s UTC date. The store
+        decides due-ness from the moment it recorded the namespace's first purge;
+        the in-tree stores keep audit for twelve calendar months
+        (:data:`pipeline.store_purge.AUDIT_RETENTION_MONTHS`), and a plugin may
+        keep it longer, never shorter. The caller passes ``now`` and never the
+        due date.
+
+        Returns ``{'chains': [{'chain', 'count', 'first_seq', 'last_seq',
+        'last_hash'}, ...]}``, sorted by chain, describing the records removed. A
+        repeat call returns ``{'chains': []}``. Nothing is removed by a refused
+        call: the default namespace raises
+        :class:`pipeline.store_purge.DefaultNamespacePurgeError`, a malformed one
+        :class:`InvalidRecordKeyError`, a namespace the store does not serve
+        :class:`UnknownNamespaceError`, a namespace never purged
+        :class:`pipeline.store_purge.AuditRemovalNotPurgedError`, one purged but
+        not yet due :class:`pipeline.store_purge.AuditRemovalNotDueError` (the
+        message carries the due date), and a naive ``now``
+        :class:`pipeline.store_prune.NaiveCutoffError`.
+
+        This is the only operation that deletes audit records.
+        :meth:`prune_namespace` still refuses ``audit`` with
+        :class:`pipeline.store_prune.AuditPruneRefusedError`, and
+        :meth:`purge_namespace` keeps audit and only counts it.
+        """
+        ...
+
     def export_namespace(self, namespace: str) -> NamespaceExport:
         """Stream every record ``namespace`` holds, kind by kind (ADR 0009, decision 6).
 
@@ -768,6 +799,7 @@ RECORD_STORE_METHODS = (
     'purge_namespace',
     'export_namespace',
     'prune_namespace',
+    'remove_purged_audit',
     'transaction',
 )
 

@@ -11,17 +11,26 @@ fail part way.
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from pipeline.store_purge import (
     NamespaceBusyError,
+    chain_removal_summary,
+    check_audit_removal_due,
     empty_purge_result,
+    validate_audit_removal,
     validate_purge_namespace,
 )
 
 #: How long a purge waits for a plan lock another writer holds. Zero: a purge
 #: that meets a busy plan stops and reports it, and the caller repeats the call.
 _PLAN_LOCK_WAIT_SECONDS = 0.0
+
+
+def utc_now() -> datetime:
+    """Return the moment a purge is recorded; a module-level function so a test can replace it."""
+    return datetime.now(UTC)
 
 
 class MemoryPurgeMixin:
@@ -50,6 +59,7 @@ class MemoryPurgeMixin:
     _journal_updated_at: dict
     _outboxes: dict
     _refuse_default_purge: Callable[[str], None]
+    _purged_at: dict[str, datetime]
 
     def purge_namespace(self, namespace: str) -> dict:
         """Delete every record of ``namespace`` and return the counts."""
@@ -66,7 +76,28 @@ class MemoryPurgeMixin:
             for kind, count in self._purge_namespace_rows(namespace).items():
                 result['deleted'][kind] += count
             result['retained']['audit'] = self._audit_record_count(namespace)
+            self._purged_at.setdefault(namespace, utc_now())
         return result
+
+    def remove_purged_audit(self, namespace: str, now: datetime) -> dict:
+        """Remove every audit chain of a purged namespace whose retention has ended.
+
+        The store lock is held from the check to the removal, so the removal is
+        one step. A namespace never purged, or purged less than the retention
+        period ago, is refused and keeps its audit.
+        """
+        validate_audit_removal(namespace, now)
+        self._refuse_default_purge(namespace)
+        with self._lock:
+            check_audit_removal_due(self._purged_at.get(namespace), now)
+            # Private on purpose: the audit log's public surface has no mutator
+            # (tests/unit/test_audit_log_protocol.py); only the store removes chains.
+            removed = self._audit_log._pop_namespace(namespace)
+        return {
+            'chains': [
+                chain_removal_summary(chain, removed[chain]) for chain in sorted(removed)
+            ],
+        }
 
     def _purge_plan_names(self, namespace: str) -> list[str]:
         """Return the sorted plan names that hold any record in ``namespace``."""

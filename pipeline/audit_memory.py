@@ -58,6 +58,17 @@ class InMemoryAuditLog:
             entries = self._chains.get(namespace, {}).get(chain, [])
             return copy.deepcopy(entries[-1]) if entries else None
 
+    def _pop_namespace(self, namespace: str) -> dict[str, list[dict[str, Any]]]:
+        """Remove every chain of ``namespace`` in one step; return them by chain name.
+
+        Used by the record store's audit removal (ADR 0015, decision 7), which
+        holds the chains' own lock for the whole removal, so no append lands
+        between reading a chain and removing it.
+        """
+        validate_namespace(namespace)
+        with self._lock:
+            return self._chains.pop(namespace, {})
+
     def list_chains(self, namespace: str) -> list[str]:
         """Return the plan chains sorted, then the host chain when present."""
         validate_namespace(namespace)

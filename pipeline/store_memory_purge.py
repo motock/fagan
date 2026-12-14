@@ -90,7 +90,9 @@ class MemoryPurgeMixin:
         self._refuse_default_purge(namespace)
         with self._lock:
             check_audit_removal_due(self._purged_at.get(namespace), now)
-            removed = self._audit_log.pop_namespace(namespace)
+            # Private on purpose: the audit log's public surface has no mutator
+            # (tests/unit/test_audit_log_protocol.py); only the store removes chains.
+            removed = self._audit_log._pop_namespace(namespace)
         return {
             'chains': [
                 chain_removal_summary(chain, removed[chain]) for chain in sorted(removed)

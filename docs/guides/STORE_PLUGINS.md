@@ -59,6 +59,22 @@ with `InvalidRecordKeyError` and a namespace the store does not serve with
 `UnknownNamespaceError`; the default namespace may be exported. The conformance
 suite grades it in `pipeline/testing/store_conformance_export.py`.
 
+**Contract change (ADR 0015, decision 7):** the record surface also includes
+`remove_purged_audit(namespace, now)`, so a plugin must implement it. It removes
+every audit record of a purged namespace, across all its chains, in one
+transaction, once the namespace's retention has ended: the store records when it
+first purged the namespace, and the retention runs twelve calendar months from
+that date (`AUDIT_RETENTION_MONTHS`). A plugin may keep audit longer, never
+shorter. `now` must be timezone-aware and the caller passes it; the store never
+takes the due date from the caller. It returns `{'chains': [...]}` describing
+each removed chain, sorted by chain, and a repeat call returns no chains. A
+never-purged namespace raises `AuditRemovalNotPurgedError`, a purged one not yet
+due raises `AuditRemovalNotDueError`, and the default namespace, a malformed
+one and a foreign one are refused as the other namespace operations refuse
+them. A backend that serves audit removal must provide the `purge_clock`
+fixture the conformance cases use to set the purge moment; the suite grades it
+in `pipeline/testing/store_conformance_audit_removal.py`.
+
 ```python
 # mystore/store.py
 class PostgresRecordStore:

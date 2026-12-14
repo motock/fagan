@@ -50,7 +50,11 @@ from pipeline.manifest_revision import (
 )
 from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
 from pipeline.store_prune import DEFAULT_PRUNE_LIMIT, validate_prune
-from pipeline.store_purge import DefaultNamespacePurgeError, validate_purge_namespace
+from pipeline.store_purge import (
+    DefaultNamespacePurgeError,
+    validate_audit_removal,
+    validate_purge_namespace,
+)
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
     InvalidRecordKeyError,
@@ -405,6 +409,15 @@ class SqliteRecords(
         A namespace this store does not serve has no records here to delete.
         """
         validate_purge_namespace(namespace)
+        self._namespace(namespace)
+        raise DefaultNamespacePurgeError('the default namespace cannot be purged')
+
+    def remove_purged_audit(self, namespace: str, now) -> dict:
+        """Refuse: this view serves only the default namespace, whose audit is never removed.
+
+        A namespace this store does not serve has no audit chains here to remove.
+        """
+        validate_audit_removal(namespace, now)
         self._namespace(namespace)
         raise DefaultNamespacePurgeError('the default namespace cannot be purged')
 

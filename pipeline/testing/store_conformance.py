@@ -868,6 +868,7 @@ NAMESPACE_CHECKS = (
 # are loaded last. Keeping them there
 # holds this file under the 1000-line gate; the star imports re-export them to
 # every consumer.
+from pipeline.testing.store_conformance_audit_removal import *
 from pipeline.testing.store_conformance_export import *
 from pipeline.testing.store_conformance_prune import *
 from pipeline.testing.store_conformance_purge import *

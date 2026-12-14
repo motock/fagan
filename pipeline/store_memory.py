@@ -17,6 +17,7 @@ import json
 import math
 import threading
 import time
+from datetime import datetime
 
 from pipeline.audit_memory import InMemoryAuditLog
 from pipeline.concurrency import PLAN_LOCK_RETRY_INTERVAL_SECONDS
@@ -116,6 +117,9 @@ class InMemoryRecordStore(
         self._plan_locks: dict[tuple[str, str], threading.RLock] = {}
         # One audit chain per store, so every call to audit_log() sees one log.
         self._audit_log = InMemoryAuditLog()
+        # The moment each namespace was first purged (ADR 0015, decision 7); the
+        # audit removal's retention period runs from it.
+        self._purged_at: dict[str, datetime] = {}
 
     def audit_log(self) -> InMemoryAuditLog:
         """Return this store's audit log: the same object on every call."""

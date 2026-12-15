@@ -4,8 +4,9 @@ Reads the Store layers (deployment, org, team, team_repo) and hands them to the
 pure resolver in ``pipeline.settings_resolve``. When ``PIPELINE_SETTINGS_PLUGIN``
 selects a provider, its org and team layers replace the Store's for those two
 scopes; the deployment and team_repo layers always come from the Store. The
-deployment layer is always the default namespace's record, whatever namespace
-the caller is in.
+deployment and org layers are always the default namespace's records, whatever
+namespace the caller is in; the team and team_repo layers come from the
+caller's namespace.
 
 Never raises into the caller. A failure reading the Store resolves every key to
 its safe value with source ``settings_error``; the warning names the exception
@@ -33,6 +34,8 @@ _store = LiveRef("_store")
 STORE_READ_ERROR = "settings_store_read_failed"
 # The deployment layer is one record, held in the default namespace.
 DEPLOYMENT_NAMESPACE = DEFAULT_NAMESPACE
+# One record per organization, keyed by its id, held in the default namespace.
+ORG_NAMESPACE = DEFAULT_NAMESPACE
 
 
 def _store_layer(records, namespace: str, scope: str, scope_id: str, repo: str):
@@ -59,7 +62,7 @@ def _read_layers(namespace: str, *, org: str, team: str, repo: str) -> dict:
     records = _store.records()
     if not provider:
         if org:
-            _add(layers, "org", _store_layer(records, namespace, "org", org, ""))
+            _add(layers, "org", _store_layer(records, ORG_NAMESPACE, "org", org, ""))
         _add(layers, "team", _store_layer(records, namespace, "team", team, ""))
     # One record for the whole deployment: every namespace reads the default one.
     _add(

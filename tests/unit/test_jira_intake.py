@@ -980,15 +980,8 @@ def _use_listing(monkeypatch, records, **capabilities) -> None:
 
 
 def _team_namespace_settings() -> list[dict]:
-    """The org site and a team board of TEAM_NAMESPACE, and no plan."""
+    """A team board of TEAM_NAMESPACE, and no plan. The org site is in the default namespace."""
     return [
-        {
-            "scope": "org",
-            "scope_id": "acme",
-            "repo": "",
-            "values": {"jira_site": _site()},
-            "allow_loosen": [],
-        },
         {
             "scope": "team",
             "scope_id": "beta",
@@ -1007,6 +1000,7 @@ def test_team_namespace_holding_only_settings_has_its_board_polled(
     intake_env, monkeypatch
 ):
     records = intake_env["records"]
+    _seed_org(records)
     _use_listing(
         monkeypatch,
         records,

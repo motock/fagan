@@ -4731,7 +4731,7 @@ These keys are tenant settings (ADR 0015). Each is stored in the settings Store 
 
 `host_tests_skipped` is a deployment-only lock for hosts whose CI gates every merge. When the deployment layer sets it to `true` and a story resolves `scoped`, the pipeline host runs no test command for that story: its `test_scope_resolution` records `host_tests: skipped`, the grade is recorded with `no_tests: true` and `host_tests: skipped`, and the pre-dispatch baseline is not run. It applies only to a story that resolved `scoped`. A story degraded to `full` (for example because merge CI is off or the repo has no CI config) still runs its tests on the host, and gets no `host_tests` field. Any other value, including a non-boolean, leaves the host tests running.
 
-The deployment layer is a single record for the whole deployment. `set_setting` at `deployment` writes it, and every team in every namespace reads it. Org, team and team-repo records belong to the team's own namespace.
+The deployment layer is a single record for the whole deployment. `set_setting` at `deployment` writes it, and every team in every namespace reads it. An org record is one record per organization in the default namespace, read by every team of that organization. Team and team-repo records belong to the team's own namespace.
 
 `autonomy`, `auto_merge` and `triage_mode` keep their environment variables
 (`PIPELINE_AUTONOMY`, `PIPELINE_AUTO_MERGE`, `PIPELINE_TRIAGE_MODE`). Until the

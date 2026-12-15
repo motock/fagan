@@ -30,12 +30,13 @@ from pipeline.intake_guidance import (
 )
 from pipeline.jira_client import JiraClient, JiraError, adf_to_text
 from pipeline.live_ref import LiveRef
+from pipeline.namespace_names import is_segmented_namespace
 from pipeline.plan_approval import approval_enabled
 from pipeline.plan_guidance import raise_guidance
 from pipeline.secret_refs import SecretRefError, parse_ref
 from pipeline.service import PipelineService
 from pipeline.settings_registry import PROJECT_KEY_RE, SITE_RE
-from pipeline.settings_store import effective_setting
+from pipeline.settings_store import ORG_NAMESPACE, effective_setting
 from pipeline.store_namespaces import namespaces_with_plans, namespaces_with_settings
 
 logger = logging.getLogger("pipeline.jira_intake")
@@ -127,7 +128,7 @@ def _allowed_sites() -> frozenset[str]:
 def _run_namespace(namespace: str, now: float, counts: dict[str, int]) -> None:
     records = _store.records()
     settings = records.list_settings(namespace)
-    org_id = _single_org(settings)
+    org_id = _org_for_namespace(namespace, settings, records)
     if org_id is None:
         logger.warning(
             "jira intake skipped: more than one org holds a jira_site",
@@ -161,13 +162,40 @@ def _run_namespace(namespace: str, now: float, counts: dict[str, int]) -> None:
             )
 
 
+def _has_site(record: dict) -> bool:
+    return bool((record.get("values") or {}).get("jira_site"))
+
+
+def _org_for_namespace(namespace: str, settings: list[dict], records) -> str | None:
+    """The org whose ``jira_site`` a namespace's teams poll with.
+
+    Org records live in ``ORG_NAMESPACE``, not in the polled namespace. The
+    default namespace keeps its own rule: the one org holding a site there.
+    A team namespace ``<org>/<team>`` takes its org from the first segment,
+    and only when that org holds a site in ``ORG_NAMESPACE``. Anything else is
+    ``""``, so no other org's site is ever used.
+    """
+    if namespace == ORG_NAMESPACE:
+        return _single_org(settings)
+    if not is_segmented_namespace(namespace):
+        return ""
+    candidate = namespace.split("/", 1)[0]
+    for record in records.list_settings(ORG_NAMESPACE):
+        if (
+            record.get("scope") == "org"
+            and record.get("scope_id") == candidate
+            and _has_site(record)
+        ):
+            return candidate
+    return ""
+
+
 def _single_org(settings: list[dict]) -> str | None:
     """Return the one org that holds a ``jira_site``, ``""`` for none, ``None`` for many."""
     orgs = [
         record["scope_id"]
         for record in settings
-        if record.get("scope") == "org"
-        and (record.get("values") or {}).get("jira_site")
+        if record.get("scope") == "org" and _has_site(record)
     ]
     if len(orgs) > 1:
         return None

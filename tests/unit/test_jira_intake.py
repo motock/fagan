@@ -1054,6 +1054,99 @@ def test_store_without_settings_listing_still_polls_bound_and_plan_namespaces(
     assert len(_search_calls(fake)) == 2
 
 
+def _seed_named_org(records, org, values):
+    records.put_settings("default", "org", org, "", values, [], "ops", None)
+
+
+def test_team_namespace_polls_with_its_org_site_held_only_in_default(
+    intake_env, monkeypatch
+):
+    records = intake_env["records"]
+    _seed_org(records)
+    _use_listing(
+        monkeypatch,
+        records,
+        extra_settings={TEAM_NAMESPACE: _team_namespace_settings()},
+        settings_namespaces=[TEAM_NAMESPACE],
+    )
+    fake = FakeJira({"ABC": [_issue("ABC-123")]})
+    _use_fake(monkeypatch, fake)
+
+    jira_intake.run_jira_intake(1000.0)
+
+    searches = _search_calls(fake)
+    assert len(searches) == 1
+    assert searches[0].url.host == "acme.atlassian.net"
+
+
+def test_team_namespace_never_polls_with_another_orgs_site_in_default(
+    intake_env, monkeypatch
+):
+    records = intake_env["records"]
+    _seed_named_org(
+        records,
+        "globex",
+        {"jira_site": {**_site(), "site": "https://globex.atlassian.net"}},
+    )
+    _use_listing(
+        monkeypatch,
+        records,
+        extra_settings={TEAM_NAMESPACE: _team_namespace_settings()},
+        settings_namespaces=[TEAM_NAMESPACE],
+    )
+    fake = FakeJira({"ABC": [_issue("ABC-123")]})
+    _use_fake(monkeypatch, fake)
+
+    jira_intake.run_jira_intake(1000.0)
+
+    assert fake.requests == []
+
+
+def test_team_namespace_with_org_row_lacking_a_site_is_not_polled(
+    intake_env, monkeypatch
+):
+    records = intake_env["records"]
+    _seed_named_org(records, "acme", {"other_key": "value"})
+    _use_listing(
+        monkeypatch,
+        records,
+        extra_settings={TEAM_NAMESPACE: _team_namespace_settings()},
+        settings_namespaces=[TEAM_NAMESPACE],
+    )
+    fake = FakeJira({"ABC": [_issue("ABC-123")]})
+    _use_fake(monkeypatch, fake)
+
+    jira_intake.run_jira_intake(1000.0)
+
+    assert fake.requests == []
+
+
+def test_default_namespace_with_two_orgs_sites_polls_nothing_but_team_namespaces_still_poll(
+    intake_env, monkeypatch
+):
+    records = intake_env["records"]
+    _seed_org(records)
+    _seed_named_org(
+        records,
+        "globex",
+        {"jira_site": {**_site(), "site": "https://globex.atlassian.net"}},
+    )
+    _seed_team(records, "alpha")
+    _use_listing(
+        monkeypatch,
+        records,
+        extra_settings={TEAM_NAMESPACE: _team_namespace_settings()},
+        settings_namespaces=[DEFAULT_NAMESPACE, TEAM_NAMESPACE],
+    )
+    fake = FakeJira({"ABC": [_issue("ABC-123")]})
+    _use_fake(monkeypatch, fake)
+
+    jira_intake.run_jira_intake(1000.0)
+
+    # alpha (default namespace) is skipped: two orgs hold a site there. beta polls.
+    assert len(_search_calls(fake)) == 1
+
+
 @pytest.mark.parametrize("value", [None, "0"])
 def test_disabled_intake_never_lists_settings_namespaces(
     intake_env, monkeypatch, value

@@ -1340,6 +1340,8 @@ Each record has the following keys:
 
   `story_merge_approved` is written once when a person's merge approval is recorded for a held story (`approve_merge`), never for a repeat call on a still-valid approval or a refused one; it carries no approver identity. `review_changes_requested` carries `role` naming the gate that sent the story back: `scope_gate` (the file-scope gate), `security` (the high-risk security review) or `review` (the reviewer). Records written before this change have no `role`; readers treat a missing role as `review`.
 
+  `pipeline.story_outcomes.story_outcomes(records)` reduces one plan's records to a payload per story key (merged, first-pass clean, rework cycles, escalations, dispatch failures, person interventions and the catches of each gate in `GATES`), using the same collapse as the plan completion report; `gate_of(record)` names the gate a record sent back. The enterprise console's Insights page reads them.
+
   Three advisory events are attributed to a story but never disqualify its first
   pass: `triage_ruling` (triage's note of the action it ruled, sent alongside
   the `story_parked` notice), `sizing_risk` (ingest's story-sizing warning), and

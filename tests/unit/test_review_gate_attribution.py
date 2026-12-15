@@ -15,8 +15,12 @@ import subprocess
 import pytest
 
 import pipeline.server as p
+from app import backend as app_backend
 from pipeline import persistence as ppers
-from tests.unit._pipeline_mcp_server_test_helpers import agents_dir  # noqa: F401
+from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
+    agents_dir,
+    plan_dir,
+)
 
 EVENT = "review_changes_requested"
 _BOUNCE = "Add a test.\nVERDICT: REQUEST_CHANGES"
@@ -25,12 +29,26 @@ _NO_VERDICT = "Looks plausible, no verdict given."
 
 
 @pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    d = tmp_path / "plans"
-    d.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", d)
-    monkeypatch.setattr(ppers, "PLAN_DIR", d)
-    return d
+def security_persona(agents_dir):  # noqa: F811
+    """The security pass reads its persona from the agents directory."""
+    (agents_dir / "security-engineer.md").write_text(
+        '---\nname: "security-engineer"\nmodel: sonnet\n---\n\nSecurity body.\n'
+    )
+
+
+class _ReviewerBackend:
+    """Stands in for the model backend, the external boundary of both reviewers.
+
+    The security prompt is the only one that carries "OWASP", so it is told
+    apart from the ordinary reviewer prompt by its text.
+    """
+
+    def __init__(self, main_output, security_output):
+        self._main_output = main_output
+        self._security_output = security_output
+
+    def complete(self, prompt, **_kwargs):
+        return self._security_output if "OWASP" in prompt else self._main_output
 
 
 def _git(repo, *args):
@@ -61,13 +79,13 @@ def _commit_change(repo, *, out_of_scope):
 
 
 def _install(monkeypatch, calls, *, main_output, security_output=_APPROVE):
-    monkeypatch.setattr(p, "_auto_escalation_enabled", lambda: False)
+    monkeypatch.setenv("PIPELINE_AUTO_ESCALATE", "off")
     monkeypatch.setattr(ppers, "_notify_user", lambda *a, **k: calls.append(k))
-    monkeypatch.setattr(p, "_run_reviewer", lambda *a, **k: main_output)
-    monkeypatch.setattr(p, "_run_security_reviewer", lambda *a, **k: security_output)
+    reviewer = _ReviewerBackend(main_output, security_output)
+    monkeypatch.setattr(app_backend, "get_backend", lambda *a, **k: reviewer)
 
 
-def _run(plan_dir, story):
+def _run(plan_dir, story):  # noqa: F811
     """Store ``story`` as S1, run review_story, and return the stored story."""
     (plan_dir / "ga.manifest.json").write_text(
         json.dumps({"epics": {}, "stories": {"S1": story}})
@@ -92,7 +110,7 @@ def _bounces(calls):
     return [c for c in calls if c.get("event") == EVENT]
 
 
-def test_llm_reviewer_rejection_records_role_review(plan_dir, monkeypatch, tmp_path):
+def test_llm_reviewer_rejection_records_role_review(plan_dir, monkeypatch, tmp_path):  # noqa: F811
     repo = _init_repo(tmp_path)
     _commit_change(repo, out_of_scope=False)
     calls = []
@@ -105,7 +123,7 @@ def test_llm_reviewer_rejection_records_role_review(plan_dir, monkeypatch, tmp_p
     assert bounces[0]["role"] == "review"
 
 
-def test_scope_gate_rejection_records_role_scope_gate(plan_dir, monkeypatch, tmp_path):
+def test_scope_gate_rejection_records_role_scope_gate(plan_dir, monkeypatch, tmp_path):  # noqa: F811
     repo = _init_repo(tmp_path)
     _commit_change(repo, out_of_scope=True)
     calls = []
@@ -119,7 +137,7 @@ def test_scope_gate_rejection_records_role_scope_gate(plan_dir, monkeypatch, tmp
 
 
 def test_security_rejection_records_role_security(
-    plan_dir, agents_dir, monkeypatch, tmp_path  # noqa: F811
+    plan_dir, security_persona, monkeypatch, tmp_path  # noqa: F811
 ):
     repo = _init_repo(tmp_path)
     _commit_change(repo, out_of_scope=False)
@@ -134,7 +152,7 @@ def test_security_rejection_records_role_security(
 
 
 def test_main_rejection_after_security_approval_records_role_review(
-    plan_dir, agents_dir, monkeypatch, tmp_path  # noqa: F811
+    plan_dir, security_persona, monkeypatch, tmp_path  # noqa: F811
 ):
     repo = _init_repo(tmp_path)
     _commit_change(repo, out_of_scope=False)
@@ -149,7 +167,7 @@ def test_main_rejection_after_security_approval_records_role_review(
 
 
 def test_security_rejection_marker_is_consumed_before_the_next_cycle(
-    plan_dir, agents_dir, monkeypatch, tmp_path  # noqa: F811
+    plan_dir, security_persona, monkeypatch, tmp_path  # noqa: F811
 ):
     repo = _init_repo(tmp_path)
     _commit_change(repo, out_of_scope=False)
@@ -171,7 +189,7 @@ def test_security_rejection_marker_is_consumed_before_the_next_cycle(
 
 
 def test_security_deferral_without_verdict_leaves_no_rejection_marker(
-    plan_dir, agents_dir, monkeypatch, tmp_path  # noqa: F811
+    plan_dir, security_persona, monkeypatch, tmp_path  # noqa: F811
 ):
     repo = _init_repo(tmp_path)
     _commit_change(repo, out_of_scope=False)

@@ -1337,6 +1337,9 @@ Each record has the following keys:
   is written to the audit log as `story.merge_approval_voided`. Pending CI never
   voids an approval, and a voided approval does not merge on its own: a new
   `approve_merge` is needed.
+
+  `story_merge_approved` is written once when a person's merge approval is recorded for a held story (`approve_merge`), never for a repeat call on a still-valid approval or a refused one; it carries no approver identity. `review_changes_requested` carries `role` naming the gate that sent the story back: `scope_gate` (the file-scope gate), `security` (the high-risk security review) or `review` (the reviewer). Records written before this change have no `role`; readers treat a missing role as `review`.
+
   Three advisory events are attributed to a story but never disqualify its first
   pass: `triage_ruling` (triage's note of the action it ruled, sent alongside
   the `story_parked` notice), `sizing_risk` (ingest's story-sizing warning), and
@@ -2323,7 +2326,7 @@ the normal REQUEST_CHANGES handling (the `rework_attempts` increment and the
 `REWORK_MAX_ATTEMPTS` check) applies exactly as for an LLM REQUEST_CHANGES.
 That handling notifies once with the `review_changes_requested` event, for the
 gate and the LLM reviewer alike; in the story metrics it counts as one rework
-cycle and disqualifies the story from first-pass clean. `scope_gate_failed` is
+cycle and disqualifies the story from first-pass clean. The scope gate's record carries `role` `scope_gate`. `scope_gate_failed` is
 informational only and is not counted, so a gate rejection is not counted twice.
 The agent's final report may name the conflict itself: a `SCOPE-CONFLICT:` marker
 (`SCOPE-CONFLICT: <path> :: <reason>`) is recognised anywhere in the last `DONE`

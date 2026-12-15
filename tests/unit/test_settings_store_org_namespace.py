@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from pipeline import server
+from pipeline import settings_store
 from pipeline.policy_settings import reset_policy_settings_cache
 from pipeline.settings_store import (
     effective_setting,
@@ -70,7 +70,7 @@ def _no_provider(monkeypatch):
 @pytest.fixture
 def records(monkeypatch):
     settings = _NamespacedSettings()
-    monkeypatch.setattr(server, "_store", _FakeStore(settings))
+    monkeypatch.setattr(settings_store, "_store", _FakeStore(settings))
     return settings
 
 

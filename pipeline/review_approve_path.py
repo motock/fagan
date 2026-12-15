@@ -360,6 +360,10 @@ def finish_rework(
     """Record the feedback and rework cycle for a verdict that is not APPROVE."""
     from . import review_orchestrator as _home
 
+    # Consume the security marker on every path, so it never leaks into a
+    # later cycle (see review_high_risk.run_security_review).
+    last_rejection_gate = story.pop("last_rejection_gate", None)
+
     # Persist the reviewer's reasoning (not just the verdict) so the
     # redispatched agent knows what to fix, and count the cycle against
     # the rework budget so a perpetually-rejected story eventually parks
@@ -398,11 +402,18 @@ def finish_rework(
         return amended
     attempts = story.get("rework_attempts", 0) + 1
     story["rework_attempts"] = attempts
+    if reviewer_output.startswith(_home.SCOPE_GATE_HEADER):
+        gate = "scope_gate"
+    elif last_rejection_gate == "security":
+        gate = "security"
+    else:
+        gate = "review"
     _home._notify_user(
         plan_name,
         f"{story_key} sent back by review: changes requested (rework cycle {attempts}).",
         event="review_changes_requested",
         story_key=story_key,
+        role=gate,
         **rework_kwargs,
     )
     route_by_rework_cap(

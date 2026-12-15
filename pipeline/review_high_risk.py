@@ -105,6 +105,7 @@ def run_security_review(
     story["security_review_verdict"] = security_verdict
     story["security_review_persona_provenance"] = security_provenance
     if security_verdict != "APPROVE":
+        story["last_rejection_gate"] = "security"
         verdict = security_verdict
         reviewer_output = security_output  # use security feedback for rework
     return verdict, reviewer_output, security_output

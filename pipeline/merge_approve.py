@@ -207,6 +207,17 @@ def _stamp(ctx: MergeContext) -> tuple[dict[str, Any], datetime | None]:
         except ValueError as exc:
             return {"ok": False, "error": f"merge approval refused: {exc}"}, None
         approved_at: datetime | None = now
+        # A metrics record for Insights: identifiers only, never the approver.
+        from .persistence import _notify_user
+
+        _cid = story.get("correlation_id")
+        _notify_user(
+            ctx.plan_name,
+            f"{ctx.story_key} merge approved by a person",
+            event="story_merge_approved",
+            story_key=ctx.story_key,
+            **({"correlation_id": _cid} if _cid else {}),
+        )
     else:
         approved_at = datetime.fromisoformat(existing["at"])
     _reopen(story)

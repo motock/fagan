@@ -547,6 +547,10 @@ def _approve(
     if story.get("status") in _REVIEW_STATUSES:
         applied = _send_back(plan_name, story_key, store, manifest, story, checked)
     else:
+        # The same cap _decide_under_lock applies to a comment; a refused approve
+        # saves nothing, so the held entry stays held in the stored manifest.
+        if len(story.get("queued_guidance") or []) >= QUEUED_CAP:
+            return _refuse(plan_name, story_key, "queue_full")
         applied = _queue(plan_name, story_key, store, manifest, story, checked)
     record_audit(
         plan_name,

@@ -34,6 +34,7 @@ _REFUSALS: dict[str, tuple[int, Any]] = {
     "bad_argument": (400, _BAD_ARGUMENT_DETAIL),
     "story_closed": (409, {"reason": "story_closed"}),
     "locked": (409, {"reason": "locked"}),
+    "queue_full": (409, {"reason": "queue_full"}),
 }
 
 

@@ -16,7 +16,7 @@ from app import dashboard as d
 from app import dashboard_routes_guidance as routes
 from pipeline import authorization, plan_approval
 from pipeline.plan_approval import canonical_digest
-from pipeline.story_guidance import HOLD_PARK_REASON
+from pipeline.story_guidance import HOLD_PARK_REASON, QUEUED_CAP
 
 _HEADER = "X-Pipeline-Api-Key"
 _PLAN = "gp"
@@ -234,3 +234,26 @@ def test_should_not_expose_an_unrecognised_refusal_reason_text(key_file, monkeyp
     response = _client(key_file).post(_URL, json={"action": "approve"})
 
     assert "/secret/path" not in response.text
+
+
+def test_should_answer_409_with_the_reason_for_a_full_queue(key_file, guidance_dir):
+    manifest = _manifest(guidance_dir)
+    story = manifest["stories"][_STORY]
+    story["status"] = "in_progress"
+    story.pop("parked_reason")
+    story["queued_guidance"] = [
+        {
+            "guidance_id": f"github.com:owner/repo:{2000 + index}",
+            "text": "queued text",
+            "author_label": "alice",
+            "source": "pr_comment",
+            "queued_at": "2026-12-16T00:00:00+00:00",
+        }
+        for index in range(QUEUED_CAP)
+    ]
+    (guidance_dir / f"{_PLAN}.manifest.json").write_text(json.dumps(manifest))
+
+    response = _client(key_file).post(_URL, json={"action": "approve"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == {"reason": "queue_full"}

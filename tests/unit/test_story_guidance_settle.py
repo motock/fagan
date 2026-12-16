@@ -13,7 +13,13 @@ from app.identity import Principal
 from pipeline import actor, authorization, plan_approval
 from pipeline.plan_approval import canonical_digest
 from pipeline.store import FileStore
-from pipeline.story_guidance import HOLD_PARK_REASON, settle_held_guidance
+from pipeline.story_guidance import (
+    CAP_PARK_REASON,
+    COMMENT_REOPEN_CAP,
+    HOLD_PARK_REASON,
+    QUEUED_CAP,
+    settle_held_guidance,
+)
 
 PLAN = "p"
 STORY = "S1"
@@ -314,3 +320,49 @@ def test_should_never_write_the_guidance_text_to_the_audit_log(plan):
 
     audit_text = (plan / f"{PLAN}.audit.jsonl").read_text()
     assert TEXT not in audit_text
+
+
+# --------------------------------------------------------------------------- #
+# Queue cap and comment cap on approve
+# --------------------------------------------------------------------------- #
+def _full_queue():
+    return [
+        {
+            "guidance_id": f"github.com:owner/repo:{2000 + index}",
+            "text": "queued text",
+            "author_label": LABEL,
+            "source": "pr_comment",
+            "queued_at": "2026-12-16T00:00:00+00:00",
+        }
+        for index in range(QUEUED_CAP)
+    ]
+
+
+def test_should_refuse_approve_on_a_running_story_when_the_queue_is_full(plan):
+    _set_story(plan, status="in_progress", parked_reason=None, queued_guidance=_full_queue())
+    before = _manifest_bytes(plan)
+
+    result = _settle()
+
+    assert result == {"ok": False, "reason": "queue_full"}
+    assert _manifest_bytes(plan) == before
+
+
+def test_should_leave_the_held_entry_held_when_the_queue_is_full(plan):
+    _set_story(plan, status="in_progress", parked_reason=None, queued_guidance=_full_queue())
+
+    _settle()
+
+    assert [entry["guidance_id"] for entry in _story(plan)["held_guidance"]] == [PR_ID]
+
+
+def test_should_answer_capped_and_drop_the_held_entry_when_the_comment_cap_is_reached(plan):
+    _set_story(plan, comment_reopens=COMMENT_REOPEN_CAP)
+
+    result = _settle()
+
+    assert result == {"ok": True, "outcome": "capped"}
+    story = _story(plan)
+    assert story["status"] == "parked"
+    assert story["parked_reason"] == CAP_PARK_REASON
+    assert story["held_guidance"] == []

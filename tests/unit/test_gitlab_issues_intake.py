@@ -142,12 +142,8 @@ def _reset_poll_clock():
 
 
 @pytest.fixture()
-def intake_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def intake_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, plan_dir: Path):
     """Isolated plan dir, enabled integration, stubbed decomposer, clone and ingest."""
-    plans = tmp_path / "plans"
-    plans.mkdir()
-    monkeypatch.setattr(server, "PLAN_DIR", plans)
-    monkeypatch.setattr(persistence, "PLAN_DIR", plans)
     monkeypatch.setattr(persistence, "_notify_user", lambda *a, **k: None)
     monkeypatch.setenv(ENABLE_ENV, "1")
     monkeypatch.setenv(APPROVAL_ENV, "1")
@@ -171,7 +167,7 @@ def intake_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         lambda origin, **kwargs: PUBLIC_ADDRESS,
     )
 
-    records = server._store.records()
+    records = gitlab_issues_intake._store.records()
     decompose_calls: list[str] = []
 
     def _decompose(request_text, repo_root=None, layer_routing=None):

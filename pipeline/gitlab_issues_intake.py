@@ -30,6 +30,7 @@ from pipeline.github_issues_intake import (
     PLANNED_COMMENT,
     PLANNED_LABEL,
     _label_names,
+    _store,
     plan_link,
     plan_story,
     raise_issue_guidance,
@@ -42,7 +43,6 @@ from pipeline.gitlab_issues_client import (
     origin_for,
     token_source_for,
 )
-from pipeline.live_ref import LiveRef
 from pipeline.plan_approval import approval_enabled
 from pipeline.store_namespaces import namespaces_with_plans, namespaces_with_settings
 
@@ -54,10 +54,6 @@ PLAN_PREFIX = "gl-"
 # Kinds that end a team's run: the credential, the quota, or the service is the
 # problem for every issue of that team, so the rest of the run would fail too.
 _STOP_KINDS = frozenset({"auth", "rate_limited", "unavailable"})
-
-# The store is resolved per access, through the same ``pipeline.server`` binding
-# the settings resolver reads, so the intake sees what the rest of the pipeline sees.
-_store = LiveRef("_store")
 
 # Last run per (namespace, team), in memory: a restart polls once immediately.
 _LAST_RUN: dict[tuple[str, str], float] = {}

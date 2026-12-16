@@ -10,7 +10,8 @@ scoped plan checkout, so a poller cannot use them. Every function here:
   binds the namespace, this module never does;
 * returns bounded, sanitised data, and raises only :class:`ForgeReadError`,
   whose ``str`` is a kind token, so no host output reaches a log, an audit
-  record or a notification.
+  record or a notification (``branch_checks`` raises
+  :class:`CIStatusUnreadable` with a fixed message instead).
 
 This module is read-only and holds no state.
 """
@@ -22,8 +23,8 @@ import re
 import subprocess
 from logging import getLogger
 
-from . import forge_auth, forge_github_notes
-from .forge import ForgeReadError, PrNote, RateBudget
+from . import forge_auth, forge_github_notes, forge_github_refs
+from .forge import CISnapshot, ForgeReadError, PrNote, RateBudget
 from .repo_clone import RepoUrlError, parse_repo_url
 
 logger = getLogger(__name__)
@@ -90,6 +91,40 @@ def post_reply(forge: str, handle: str, body: str) -> None:
     forge_github_notes.post_reply(handle, body)
 
 
+def branch_head(
+    forge: str, repo_url: str, branch: str, etag: str | None
+) -> tuple[str | None, str | None]:
+    """``(sha, etag)`` of ``branch``'s head, or ``(None, etag)`` when unchanged; GitHub only."""
+    _github_only(forge)
+    return forge_github_refs.branch_head(repo_url, branch, etag)
+
+
+def commit_prs(forge: str, repo_url: str, sha: str) -> list[str]:
+    """The URLs of up to ten PRs that contain commit ``sha``; GitHub only."""
+    _github_only(forge)
+    return forge_github_refs.commit_prs(repo_url, sha)
+
+
+def branch_checks(forge: str, repo_url: str, sha: str) -> CISnapshot:
+    """The classified CI checks of commit ``sha``; GitHub only."""
+    _github_only(forge)
+    return forge_github_refs.branch_checks(repo_url, sha)
+
+
+def compare_commits(
+    forge: str, repo_url: str, base_sha: str, head_sha: str
+) -> list[str]:
+    """The commit shas from ``base_sha`` to ``head_sha``, oldest first; GitHub only."""
+    _github_only(forge)
+    return forge_github_refs.compare_commits(repo_url, base_sha, head_sha)
+
+
+def default_branch(forge: str, repo_url: str) -> str:
+    """The repository's default branch name; GitHub only."""
+    _github_only(forge)
+    return forge_github_refs.default_branch(repo_url)
+
+
 def _github_only(forge: str) -> None:
     """Refuse a forge the notes reads do not cover yet (GitLab lands in ftc-09)."""
     _check_forge(forge)
@@ -154,7 +189,12 @@ def _budget(entry: dict) -> RateBudget:
 
 
 __all__ = [
+    "branch_checks",
+    "branch_head",
     "classify_gh_failure",
+    "commit_prs",
+    "compare_commits",
+    "default_branch",
     "post_reply",
     "pr_notes",
     "rate_budget",

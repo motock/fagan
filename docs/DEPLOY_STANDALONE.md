@@ -18,7 +18,7 @@ Only one of them publishes a port on the host.
 | Service | Image | Listens (inside) | Published on the host | Persistent state |
 | --- | --- | --- | --- | --- |
 | `proxy` | `caddy:2.11.9-alpine` | `8443` (TLS), plus the in-network site `proxy:8443` | `${PUBLIC_PORT}` → `8443` | `caddy-data` (internal CA and its private keys), `ca-public` (CA bundle, public material: with `CADDY_TLS=internal` the system roots plus Caddy's local root; with an ACME email the bundle starts as the system roots and gains Caddy's local root once Caddy creates it, within 60 s, which in-network clients of `https://proxy:8443` need) |
-| `keycloak` | `quay.io/keycloak/keycloak:26.0.7` | `8080` | none | `keycloak-data` (users, sessions, realm) |
+| `keycloak` | `quay.io/keycloak/keycloak:26.8.2` | `8080` | none | `keycloak-data` (users, sessions, realm) |
 | `pipeline` | built from `deploy/Dockerfile`, tag `${PIPELINE_IMAGE:-pipeline-standalone:local}` | `8000` (dashboard and OIDC login), `8080` (remote MCP) | none | `pipeline-state` at `/var/lib/pipeline` (plans, manifests, worktrees, the audit chain) |
 | `nats` | `nats:2.10.22` | `4222` (JetStream) | none — it shares the `pipeline` container's network namespace, so the broker is loopback-only | `nats-data` (streams and consumer state) |
 
@@ -857,9 +857,7 @@ docker compose -f deploy/standalone/compose.yaml up -d --wait
 leaves the volumes alone, so plans and Keycloak sessions survive. `--wait`
 returns only once the healthchecks pass; without it you are racing the IdP.
 
-Back up first (§below) whenever the upgrade moves the Keycloak image: a newer
-Keycloak migrates its schema on start, and a migration is not reversible by
-putting the old image back.
+Back up first (§below) whenever the upgrade moves the Keycloak image: a newer Keycloak migrates its schema on start, which putting the old image back does not undo. An install made on 26.0.x must not simply restart on the new image: follow [Moving Keycloak from 26.0.x to 26.8.x](KEYCLOAK_26_8_UPGRADE.md).
 
 If `PIPELINE_IMAGE` was set to a published tag, `build` is a no-op and the new
 tag is what gets pulled — either way, `up -d` is the step that swaps the

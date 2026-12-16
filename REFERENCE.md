@@ -3095,8 +3095,39 @@ count against the limit, so polling it costs nothing. The mapping from `gh`
 stderr to a kind is `classify_gh_failure`, the only place that text is read;
 the text is matched and then dropped.
 
-Later stories add the forge reads the poller needs next: PR notes, the branch
-head, the PRs a commit belongs to, the default-branch CI, and the merge sha.
+`repo_notes(forge, repo_url, since)` returns the human notes on the open agent
+PRs of one repository, from one `gh api graphql` call per poll. The call reads
+the 50 most recently updated open PRs whose head branch starts with `agent/`.
+For each PR it reads the last 50 conversation comments, the last 30 review
+summaries, and the last 30 review threads with the last 20 inline comments of
+each. A PR beyond those 50 is read alone by `pr_notes(forge, handle, since)`,
+which takes the PR URL `https://<host>/<owner>/<name>/pull/<n>`, parsed
+strictly; any other shape is `malformed` and makes no call. `post_reply(forge,
+handle, body)` posts the caller's fixed text as a PR conversation comment, with
+the body on stdin and never in argv. All three are GitHub only in this release:
+`gh` GraphQL is the reader, and GitLab raises `unsupported` until the GitLab
+notes read lands.
+
+Each `PrNote` has a `note_id` prefixed by its kind, so ids never collide:
+`c<databaseId>` for a conversation comment, `r<databaseId>` for a review
+summary, `i<databaseId>` for an inline review comment. `kind` is
+`conversation`, `review` or `inline`. `path` and `line` are set for inline
+comments only, and `line` is null when GitHub no longer maps the comment to a
+line. `author_forge_id` is the author's database id as a string, and
+`pr_handle` is the PR's URL. `edited_by_other` is true when GitHub's `editor`
+field names someone other than the author; it is read from that field, not
+inferred from timestamps.
+
+Notes come back oldest first by `(created_at, note_id)`, at most `MAX_NOTES`
+(100). The cap drops the newest notes, so a cursor set to the last note kept
+never skips one. A note is dropped when its author is missing (a deleted
+user), when a review has no text once trimmed, or, with `since`, when its
+`updatedAt` is not after `since`. An unparseable `since` is `malformed` and
+makes no call. Bodies go through the same control-character strip, secret
+redaction and length bound as the other forge text.
+
+Later stories add the forge reads the poller needs next: the branch head, the
+PRs a commit belongs to, the default-branch CI, and the merge sha.
 
 ## Plugins (operator-supplied adapters)
 

@@ -31,6 +31,8 @@ in practice.
 
 ### Added
 
+- **The trigger runner reads a repository's agent PR notes in one GraphQL call:** `pipeline/forge_github_notes.py` returns the conversation comments, review summaries and inline review comments of every open `agent/` PR, bounded to 50 PRs and their recent notes, with `edited_by_other` taken from GitHub's `editor` field. `post_reply` posts a fixed reply with the body on stdin. `GitHubForge.pr_notes` and the poll-side facade use it; GitLab refuses with `unsupported` until its notes read lands.
+
 - **Poll-side forge reads for the trigger runner:** `pipeline/forge_poll.py` gives the enterprise poller `rate_budget(forge, repo_url)`, which names the repository explicitly and returns the tighter GitHub API budget or `None`, and `classify_gh_failure`, which maps `gh` failures to a `ForgeReadError` kind (`auth`, `rate_limited` with `Retry-After`, `unavailable`, `not_found`). `PrNote` gains the note id, kind, location, edit flag and PR handle, all defaulted. No environment variable is read.
 
 - **Progress is mirrored to GitLab issues:** with `PIPELINE_GITLAB_ISSUES_ENABLED=1`, a plan named `gl-<project name>-<iid>` has its checklist kept in one note on its GitLab issue, with the parked and done notes and the `fagan-done` label, as the GitHub mirror does for GitHub issues. Token-shaped text in story text is redacted before it is written.

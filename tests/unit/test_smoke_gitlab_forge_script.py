@@ -324,6 +324,22 @@ def test_one_raising_verb_exits_1_and_remaining_verbs_still_report(
         assert lines[verb].startswith("ok"), (verb, lines)
 
 
+def test_judge_that_raises_is_reported_by_type_and_remaining_verbs_still_run(
+    monkeypatch, git, forge, tmp_path, capsys
+):
+    # An unhashable answer makes the readiness judge raise TypeError. That
+    # must be one FAILED line, not a crash that skips the verbs after it.
+    monkeypatch.setattr(forge, "merge_readiness", lambda *a, **k: ["ready"])
+
+    code = smoke.main(["--repo", str(tmp_path)])
+    lines = _verb_lines(capsys.readouterr().out)
+
+    assert code == 1
+    assert lines["merge_readiness"] == "FAILED TypeError"
+    for verb in ("checks_snapshot", "test_report", "pr_notes"):
+        assert lines[verb].startswith("ok"), (verb, lines)
+
+
 def test_token_never_reaches_stdout_or_stderr(git, forge, tmp_path, capsys):
     forge.fail = "open_pr"
 

@@ -80,10 +80,10 @@ class _Report:
         """
         try:
             result = call()
-        except Exception as exc:  # noqa: BLE001 - every verb failure is reported by type
+            reason = judge(result) if judge else ""
+        except Exception as exc:  # noqa: BLE001 - a verb or its judge failing is reported by type
             self._record(verb, False, type(exc).__name__)
             return False, None
-        reason = judge(result) if judge else ""
         self._record(verb, not reason, reason)
         return not reason, result
 

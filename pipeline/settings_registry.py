@@ -544,6 +544,16 @@ CORE_REGISTRY: dict[str, SettingKey] = {
             allowed_layers=("team",),
             legacy_env="",
         ),
+        SettingKey(
+            # Whether a plan that completes may file a proposal to update the
+            # repository's CLAUDE.md or AGENTS.md. Off unless a layer turns it on.
+            name="repo_instructions_proposals",
+            type="bool",
+            kind="pref",
+            safe_value=False,
+            allowed_layers=_ALL_LAYERS,
+            legacy_env="",
+        ),
     )
 }
 

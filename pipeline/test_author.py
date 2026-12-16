@@ -27,6 +27,7 @@ from typing import cast
 
 from app import backend, role_registry
 
+from . import process_tree
 from .branch_names import recorded_kwargs
 from .config import WORKTREE_SCOPE_RULE
 from .git_ops import _worktree_has_non_wip_commits
@@ -380,7 +381,14 @@ def _rework_test_author_prompt(
     )
 
 
-def _wait_for_agent_exit(pid: int, timeout: float, poll_interval: float = 1.0) -> bool:
+def _wait_for_agent_exit(
+    pid: int,
+    timeout: float,
+    poll_interval: float = 1.0,
+    *,
+    correlation_id: str | None = None,
+    worktree: str | None = None,
+) -> bool:
     """Block the calling thread until the agent process at `pid` exits, or
     `timeout` seconds elapse (whichever first). Returns True iff the
     process exited/was reaped on its own; False if the timeout fired and
@@ -406,10 +414,12 @@ def _wait_for_agent_exit(pid: int, timeout: float, poll_interval: float = 1.0) -
         if reaped_pid != 0:
             return True
         time.sleep(poll_interval)
+    tree = process_tree.snapshot(pid, correlation_id, worktree)
     try:
         os.kill(pid, signal.SIGTERM)
     except ProcessLookupError:
         pass
+    process_tree.stop(tree)
     try:
         os.waitpid(pid, os.WNOHANG)
     except ChildProcessError:
@@ -581,10 +591,12 @@ def collect_test_author_phase(
         )
         if elapsed < timeout:
             return None
+        tree = process_tree.snapshot(pid, story.get("correlation_id"), worktree_path)
         try:
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
+        process_tree.stop(tree)
         logging.getLogger("pipeline").warning(
             f"test-author dispatch timed out for {story_key}; "
             "falling back to monolithic dispatch"
@@ -672,6 +684,8 @@ def _run_test_author_phase(
         timeout
         if timeout is not None
         else float(os.environ.get("PIPELINE_TEST_AUTHOR_TIMEOUT_SECONDS", "5400")),
+        correlation_id=story.get("correlation_id"),
+        worktree=str(worktree_path),
     )
     if not exited:
         logging.getLogger("pipeline").warning(
@@ -760,6 +774,8 @@ def _run_rework_test_author_phase(
         timeout
         if timeout is not None
         else float(os.environ.get("PIPELINE_TEST_AUTHOR_TIMEOUT_SECONDS", "5400")),
+        correlation_id=story.get("correlation_id"),
+        worktree=str(worktree_path),
     )
     if not exited:
         logging.getLogger("pipeline").warning(

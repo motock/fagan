@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, checkpoint_drop, usage_drop, worktree_files
+from . import bound_records, checkpoint_drop, process_tree, usage_drop, worktree_files
 from .git_ops import _commit_wip
 from .store_records import InvalidRecordKeyError
 
@@ -195,11 +195,20 @@ def _terminate_and_checkpoint(
     Shared by interrupt_story (manual) and check_story_status's dispatch
     watchdog (automatic, on a hung process past DISPATCH_WATCHDOG_SECONDS)."""
     pid_reused = _pid_started_after_dispatch(pid, story.get("dispatched_at"))
+    # Snapshot before the agent dies: its children are reparented once it is
+    # gone. A reused pid belongs to someone else, so only detached processes
+    # matched by the story id and worktree are taken in that case.
+    tree = process_tree.snapshot(
+        None if pid_reused else pid, story.get("correlation_id"), story.get("worktree"),
+    )
     if not pid_reused:
         try:
             os.kill(pid, signal.SIGTERM)
         except (ProcessLookupError, PermissionError):
             pass
+    # Stopped here, before the WIP commit, so nothing writes to the worktree
+    # while it is committed.
+    process_tree.stop(tree)
 
     # The last file-dropped checkpoint of an interrupted agent is journalled
     # before the WIP commit; a failure here must not stop the termination.

@@ -17,10 +17,11 @@ import json
 import re
 import subprocess
 from logging import getLogger
+from typing import TypeGuard
 from urllib.parse import quote
 
-from .forge import ForgeReadError, PrNote, RateBudget
-from .forge_gitlab import GitLabForge, _parse_mr_handle
+from .forge import CISnapshot, CIStatusUnreadable, ForgeReadError, PrNote, RateBudget
+from .forge_gitlab import _PIPELINE_STATES, GitLabForge, _parse_mr_handle
 from .forge_gitlab_reads import parse_notes
 from .repo_clone import RepoUrlError, parse_repo_url
 
@@ -28,6 +29,11 @@ logger = getLogger(__name__)
 
 _TIMEOUT_S = 30
 _NOTES_PER_PAGE = 100
+_MAX_MRS = 10
+_MAX_COMMITS = 50
+
+_BRANCH_RE = re.compile(r"[A-Za-z0-9._/-]{1,200}")
+_SHA_RE = re.compile(r"[0-9a-f]{40}")
 
 _HTTP_STATUS_RE = re.compile(r"HTTP (\d{3})")
 _RETRY_AFTER_RE = re.compile(r"retry-after:\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
@@ -184,8 +190,191 @@ def _retry_after(stderr: str) -> float | None:
     return float(match.group(1)) if match else None
 
 
+def branch_head(
+    repo_url: str, branch: str, etag: str | None
+) -> tuple[str | None, str | None]:
+    """``(sha, None)`` of ``branch``'s head.
+
+    GitLab's ETag is not relied on, so ``etag`` is ignored and no etag is
+    returned: every call reads the head.
+    """
+    _check_branch(branch)
+    host, project = _project(repo_url)
+    payload = _object(
+        _read(host, f"projects/{project}/repository/branches/{quote(branch, safe='')}")
+    )
+    commit = payload.get("commit")
+    sha = commit.get("id") if isinstance(commit, dict) else None
+    if not _is_sha(sha):
+        raise ForgeReadError("malformed")
+    return sha, None
+
+
+def commit_prs(repo_url: str, sha: str) -> list[str]:
+    """The ``web_url`` of up to ten merge requests that contain commit ``sha``."""
+    _check_sha(sha)
+    host, project = _project(repo_url)
+    items = _list(
+        _read(host, f"projects/{project}/repository/commits/{sha}/merge_requests")
+    )
+    urls: list[str] = []
+    for item in items[:_MAX_MRS]:
+        url = item.get("web_url") if isinstance(item, dict) else None
+        if not isinstance(url, str):
+            raise ForgeReadError("malformed")
+        urls.append(url)
+    return urls
+
+
+def branch_checks(repo_url: str, sha: str) -> CISnapshot:
+    """The canonical state of the latest pipeline of commit ``sha``.
+
+    No pipeline is an empty snapshot. A failed read, or a status outside the
+    canonical table, raises :class:`CIStatusUnreadable` with a fixed message.
+    """
+    _check_sha(sha)
+    host, project = _project(repo_url)
+    try:
+        pipelines = _list(
+            _read(host, f"projects/{project}/pipelines?sha={sha}&per_page=1")
+        )
+    except ForgeReadError:
+        raise CIStatusUnreadable("GitLab pipelines unavailable") from None
+    if not pipelines:
+        return CISnapshot()
+    first = pipelines[0]
+    status = str(first.get("status") or "").lower() if isinstance(first, dict) else ""
+    state = _PIPELINE_STATES.get(status)
+    if state is None:
+        raise CIStatusUnreadable("GitLab pipeline status unreadable")
+    return CISnapshot({"pipeline": state}, detail=f"pipeline: {state}")
+
+
+def compare_commits(repo_url: str, base_sha: str, head_sha: str) -> list[str]:
+    """The commit shas from ``base_sha`` to ``head_sha``, oldest first.
+
+    At most the newest fifty are returned when the range holds more.
+    """
+    _check_sha(base_sha)
+    _check_sha(head_sha)
+    host, project = _project(repo_url)
+    payload = _object(
+        _read(
+            host,
+            f"projects/{project}/repository/compare"
+            f"?from={base_sha}&to={head_sha}&straight=true",
+        )
+    )
+    commits = payload.get("commits")
+    if not isinstance(commits, list):
+        raise ForgeReadError("malformed")
+    shas: list[str] = []
+    for commit in commits:
+        sha = commit.get("id") if isinstance(commit, dict) else None
+        if not _is_sha(sha):
+            raise ForgeReadError("malformed")
+        shas.append(sha)
+    return shas[-_MAX_COMMITS:]
+
+
+def default_branch(repo_url: str) -> str:
+    """The project's default branch name, validated as a branch name."""
+    host, project = _project(repo_url)
+    payload = _object(_read(host, f"projects/{project}"))
+    branch = payload.get("default_branch")
+    if not isinstance(branch, str) or not _is_branch(branch):
+        raise ForgeReadError("malformed")
+    return branch
+
+
+def merge_commit(handle: str) -> str | None:
+    """The merge commit sha of the merged merge request ``handle``, or ``None``.
+
+    ``squash_commit_sha`` is preferred, then ``merge_commit_sha``. An unmerged
+    request, a malformed handle and every failure give ``None``: the merge has
+    already landed, so a failed read must never raise.
+    """
+    if not isinstance(handle, str):
+        return None
+    try:
+        host, project, iid = _mr_parts(handle)
+        payload = _object(
+            _read(host, f"projects/{quote(project, safe='')}/merge_requests/{iid}")
+        )
+    except ForgeReadError:
+        return None
+    if payload.get("state") != "merged":
+        return None
+    for key in ("squash_commit_sha", "merge_commit_sha"):
+        sha = payload.get(key)
+        if _is_sha(sha):
+            return sha
+    return None
+
+
+def _project(repo_url: str) -> tuple[str, str]:
+    """``(host, URL-encoded project path)`` of ``repo_url``; a refused URL is ``malformed``."""
+    try:
+        host, owner, name = parse_repo_url(repo_url)
+    except RepoUrlError as exc:
+        raise ForgeReadError("malformed") from exc
+    return host, quote(f"{owner}/{name}", safe="")
+
+
+def _read(host: str, path: str) -> object:
+    """``glab api`` of ``path`` on ``host``, decoded as JSON; a failed call maps to its kind."""
+    proc = _call(["glab", "api", "--hostname", host, path])
+    if proc.returncode != 0:
+        raise classify_glab_failure(proc.returncode, proc.stderr or "")
+    try:
+        return json.loads(proc.stdout or "")
+    except ValueError as exc:
+        raise ForgeReadError("malformed") from exc
+
+
+def _object(payload: object) -> dict[str, object]:
+    if not isinstance(payload, dict):
+        raise ForgeReadError("malformed")
+    return payload
+
+
+def _list(payload: object) -> list[object]:
+    if not isinstance(payload, list):
+        raise ForgeReadError("malformed")
+    return payload
+
+
+def _is_branch(name: object) -> TypeGuard[str]:
+    # The same rule as pipeline.forge_github_refs: a branch name the poller reads.
+    return (
+        isinstance(name, str)
+        and _BRANCH_RE.fullmatch(name) is not None
+        and ".." not in name
+    )
+
+
+def _is_sha(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and _SHA_RE.fullmatch(value) is not None
+
+
+def _check_branch(branch: str) -> None:
+    if not _is_branch(branch):
+        raise ValueError("branch must be 1-200 characters of [A-Za-z0-9._/-], no '..'")
+
+
+def _check_sha(sha: str) -> None:
+    if not _is_sha(sha):
+        raise ValueError("sha must be 40 lowercase hex characters")
+
+
 __all__ = [
+    "branch_checks",
+    "branch_head",
     "classify_glab_failure",
+    "commit_prs",
+    "compare_commits",
+    "default_branch",
+    "merge_commit",
     "mr_notes",
     "post_reply",
     "rate_budget",

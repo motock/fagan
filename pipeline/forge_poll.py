@@ -141,13 +141,13 @@ def default_branch(forge: str, repo_url: str) -> str:
 
 
 def merge_commit(forge: str, handle: str) -> str | None:
-    """The merge commit sha of the merged pull request ``handle``; GitHub only.
+    """The merge commit sha of the merged pull request or merge request ``handle``.
 
-    GitLab has no merge commit read until ftc-10, so it is ``None`` there.
+    Every failure, on either forge, is ``None``.
     """
     _check_forge(forge)
-    if forge != "github":
-        return None
+    if forge == "gitlab":
+        return _gitlab_poll().merge_commit(handle)
     return forge_github_refs.merge_commit(handle)
 
 

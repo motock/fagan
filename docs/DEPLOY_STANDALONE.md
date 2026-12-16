@@ -337,7 +337,7 @@ the agents that shell out to `gh` or `git`.
 | `anthropic_api_key` | `PIPELINE_ANTHROPIC_API_KEY` | model calls over the Anthropic API |
 | `claude_code_oauth_token` | `CLAUDE_CODE_OAUTH_TOKEN` | the `claude` CLI's own authentication |
 | `gh_token` | `GH_TOKEN` | the forge CLI, and (derived) `PIPELINE_FORGE=github` and `PIPELINE_GIT_TOKEN_FILE`. Its token is offered only to non-GitLab hosts, so a GitLab host never receives it |
-| `gitlab_token` *(optional)* | `GITLAB_TOKEN` | the GitLab CLI (`glab`), and (derived) `PIPELINE_GITLAB_TOKEN_FILE`. Offered only to GitLab hosts, as username `oauth2`. Set `GITLAB_HOST` for a self-managed instance. Not part of the stock `compose.yaml`; mount it through `compose.override.yaml` (see the note below the table) |
+| `gitlab_token` *(optional)* | `GITLAB_TOKEN` | the GitLab CLI (`glab`), and (derived) `PIPELINE_GITLAB_TOKEN_FILE`. Offered only to GitLab hosts, as username `oauth2`. Set `GITLAB_HOST` for a self-managed instance. Not part of the stock `compose.yaml`; mount it through `compose.override.yaml` (see [`deploy/README.md`](../deploy/README.md#credentials)) |
 | `ollama_api_key` | `OLLAMA_API_KEY` | a protected local Ollama, or the per-team key for hosted `ollama.com` (§4, "Hosted Ollama") |
 
 `PIPELINE_ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` are different
@@ -346,17 +346,8 @@ used for model calls, the second is a subscription token the `claude` CLI
 authenticates with. Fill in the one your account actually has; leave the other
 empty.
 
-`PIPELINE_GIT_TOKEN_FILE` is derived, not set by hand: when `gh_token` yields a
-value, the loader points it at that same file so `pipeline.repo_clone` can
-authenticate a clone from a private repository. `PIPELINE_FORGE=github` is
-derived the same way, but only when `GITLAB_TOKEN` is unset and
-`PIPELINE_GITLAB_HOSTS` is empty; a deployment with a GitLab token or a GitLab
-host list is not pinned to GitHub. Set `PIPELINE_FORGE` explicitly to choose.
-
-`gitlab_token` is deliberately not listed in `compose.yaml`: compose requires
-every listed secret file to exist, so an operator without GitLab would have to
-create it before `up` succeeds. To use it, add the secret and mount it on the
-service in a `compose.override.yaml` next to `compose.yaml`.
+`PIPELINE_GIT_TOKEN_FILE` is derived from the `gh_token` file, not set by hand, so
+`pipeline.repo_clone` can authenticate private clones. `PIPELINE_FORGE=github` is derived only when `gh_token` yields a value, `GITLAB_TOKEN` is empty and `PIPELINE_GITLAB_HOSTS` is empty, unless you set it explicitly.
 
 ### File rules
 

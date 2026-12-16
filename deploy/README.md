@@ -133,6 +133,11 @@ agents.
 | `/run/secrets/gitlab_token` | `GITLAB_TOKEN_FILE` | `GITLAB_TOKEN` |
 | `/run/secrets/ollama_api_key` | `OLLAMA_API_KEY_FILE` | `OLLAMA_API_KEY` |
 
+`gitlab_token` is deliberately not listed in `deploy/standalone/compose.yaml`: compose
+requires every listed secret file to exist, so an operator without GitLab would have to
+create it before `up` succeeds. To use it, add the secret and mount it on the service in
+a `compose.override.yaml` next to `compose.yaml`.
+
 - Each file must be a **regular file, mode `0600`, owned by the uid the
   container runs as**. The entrypoint refuses to start when the mode has any
   group or other bit (`stat -c %a` & `077` non-zero) or when the owner differs

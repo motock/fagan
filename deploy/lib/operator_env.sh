@@ -302,16 +302,20 @@ git_token_file_usable() {
 # helper a previous start left behind removed, so a stale GitHub helper cannot
 # keep offering the GitHub token to a GitLab host.
 configure_git_credentials() {
-    [ -n "${HOME:-}" ] || die "HOME is unset; cannot configure git credentials"
+    # Normalised the way pipeline.forge does (trimmed, lower-cased), once, so
+    # the helper choice below agrees with the Python side. PIPELINE_FORGE itself
+    # is exported unchanged.
+    _git_forge=$(printf '%s' "${PIPELINE_FORGE:-}" \
+        | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')
     _git_github_file=
     if git_token_file_usable "${PIPELINE_GIT_TOKEN_FILE:-}" \
-        && [ "${PIPELINE_FORGE:-}" != gitlab ]; then
+        && [ "$_git_forge" != gitlab ]; then
         _git_github_file=$PIPELINE_GIT_TOKEN_FILE
     fi
     _git_gitlab_helper=
     if git_token_file_usable "${PIPELINE_GITLAB_TOKEN_FILE:-}"; then
         _git_gitlab_helper='!f() { echo username=oauth2; echo "password=$(cat "$PIPELINE_GITLAB_TOKEN_FILE")"; }; f'
-    elif [ "${PIPELINE_FORGE:-}" = gitlab ] && git_token_file_usable "${PIPELINE_GIT_TOKEN_FILE:-}"; then
+    elif [ "$_git_forge" = gitlab ] && git_token_file_usable "${PIPELINE_GIT_TOKEN_FILE:-}"; then
         _git_gitlab_helper='!f() { echo username=oauth2; echo "password=$(cat "$PIPELINE_GIT_TOKEN_FILE")"; }; f'
     fi
     _git_github_helper=
@@ -329,15 +333,21 @@ configure_git_credentials() {
             _git_helper=$_git_github_helper
         fi
         if [ -z "$_git_helper" ]; then
-            git config --global --unset-all "credential.https://$_git_host.helper" 2>/dev/null || true
+            # Without HOME there is no global config to clean up, and no
+            # helper is needed, so start-up carries on.
+            if [ -n "${HOME:-}" ]; then
+                git config --global --unset-all "credential.https://$_git_host.helper" 2>/dev/null || true
+            fi
             continue
         fi
+        # A helper must be written, and git writes it to $HOME/.gitconfig.
+        [ -n "${HOME:-}" ] || die "HOME is unset; cannot configure git credentials"
         git config --global --replace-all "credential.https://$_git_host.helper" "$_git_helper" \
             || die "could not configure git credentials for the mounted token"
     done
     IFS=$_git_old_ifs
     unset _git_github_file _git_gitlab_helper _git_github_helper _git_helper
-    unset _git_hosts _git_host _git_old_ifs
+    unset _git_hosts _git_host _git_old_ifs _git_forge
     GIT_TERMINAL_PROMPT=0
     export GIT_TERMINAL_PROMPT
 }

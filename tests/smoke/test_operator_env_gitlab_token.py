@@ -259,7 +259,7 @@ def test_token_values_never_reach_gitconfig_stdout_or_stderr(tmp_path: Path) -> 
 
     assert result.returncode == 0, result.stderr
     # The helper is present, so the absence of the value below is not vacuous.
-    assert '$PIPELINE_GITLAB_TOKEN_FILE' in result.stdout
+    assert "$PIPELINE_GITLAB_TOKEN_FILE" in result.stdout
     assert GH_VALUE not in result.stdout
     assert GITLAB_VALUE not in result.stdout
     assert GH_VALUE not in result.stderr
@@ -281,3 +281,71 @@ def test_invalid_host_entries_are_skipped(tmp_path: Path) -> None:
     assert result.stdout.strip() == "__NONE__"
     assert "bad host" not in result.stdout
     assert GITLAB_VALUE not in result.stdout
+
+
+def test_forge_value_is_normalised_before_the_helpers_compare_it(
+    tmp_path: Path,
+) -> None:
+    # pipeline.forge treats "GitLab" as gitlab (trimmed, lower-cased). The shell
+    # helpers must agree, or the GitHub token is offered to github.com while
+    # Python reads the same file as a GitLab token.
+    env = _env(tmp_path, gh=_secret(tmp_path / "gh", GH_VALUE + "\n"))
+    env["PIPELINE_FORGE"] = "GitLab"
+
+    github_result = _fill("github.com", env)
+    gitlab_result = _fill("gitlab.example", env)
+
+    # No helper supplies a password to github.com, so git cannot fill it.
+    assert "password=" not in github_result.stdout
+    assert GH_VALUE not in github_result.stdout
+    assert gitlab_result.returncode == 0, gitlab_result.stderr
+    assert "username=oauth2" in gitlab_result.stdout
+    assert f"password={GH_VALUE}" in gitlab_result.stdout
+
+
+def test_no_tokens_and_no_home_starts_without_configuring_git(
+    tmp_path: Path,
+) -> None:
+    # A deployment with no forge token has no helper to write, so an unset HOME
+    # must not stop start-up.
+    env = _env(tmp_path)
+    del env["HOME"]
+
+    result = _run("printf '%s\\n' started", env)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "started\n"
+
+
+def test_token_with_no_home_still_dies_with_the_home_message(
+    tmp_path: Path,
+) -> None:
+    # A helper has to be written, and there is no HOME to write it under.
+    env = _env(tmp_path, gh=_secret(tmp_path / "gh", GH_VALUE + "\n"))
+    del env["HOME"]
+
+    result = _run("printf '%s\\n' started", env)
+
+    assert result.returncode != 0
+    assert "HOME is unset; cannot configure git credentials" in result.stderr
+    assert "started" not in result.stdout
+    assert GH_VALUE not in result.stderr
+
+
+def test_stale_github_helper_for_a_gitlab_host_is_removed(tmp_path: Path) -> None:
+    # A previous start left a GitHub helper for gitlab.example. This start has no
+    # GitLab token, so the stale helper must go rather than keep offering the
+    # GitHub token to a GitLab host.
+    env = _env(tmp_path, gh=_secret(tmp_path / "gh", GH_VALUE + "\n"))
+    env["PIPELINE_REPO_URL_HOSTS"] = "gitlab.example"
+
+    result = _run(
+        "git config --global credential.https://gitlab.example.helper stale;"
+        " configure_git_credentials;"
+        " git config --global --get credential.https://gitlab.example.helper"
+        " || echo __NO_HELPER__",
+        env,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "__NO_HELPER__"

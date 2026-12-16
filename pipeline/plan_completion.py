@@ -105,6 +105,22 @@ def _with_just_merged(
     return [*history, record]
 
 
+def _offer_repo_instructions(plan_name: str) -> None:
+    """Queue the completed plan for an instructions proposal. Never raises.
+
+    Runs under the plan lock, so it only appends to an in-memory queue.
+    """
+    try:
+        from pipeline import repo_instructions_proposals
+
+        repo_instructions_proposals.offer(current_namespace(), plan_name)
+    except Exception as exc:  # noqa: BLE001 - an offer never changes the notice
+        logger.warning(
+            "repo instructions offer failed",
+            extra={"error_type": type(exc).__name__},
+        )
+
+
 def notify_if_plan_completed(
     plan_name: str, manifest: dict, *, just_merged: str | None = None
 ) -> bool:
@@ -157,6 +173,7 @@ def notify_if_plan_completed(
         # Only after the notice: a failed emission must stay retryable, and the
         # atomic create is what makes exactly one caller announce the plan.
         records.mark_plan_completed(current_namespace(), plan_name)
+        _offer_repo_instructions(plan_name)
         return True
     except Exception:
         logger.exception("plan_completed check failed for %s", plan_name)

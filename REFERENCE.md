@@ -5415,6 +5415,40 @@ approval.
 | `invalid_repository` | The URL is not a repository this deployment accepts. |
 | `failed` | Saving or ingesting the plan failed; `stage` is `save` or `ingest`. The error text is not returned. |
 
+### When Fagan proposes an update
+
+Fagan proposes an update to a repository's instructions only when the
+`repo_instructions_proposals` setting is on for the plan's repository. It is a
+pref, off by default, and it may be set at any layer (global, team, repo).
+
+- **Trigger.** A plan completes and at least one of its stories landed a
+  structural change (see "What counts as a structural change"). The reasons and
+  paths are the union over every story of the plan.
+- **First draft or update.** A repository with neither `CLAUDE.md` nor
+  `AGENTS.md` at its root gets a first-draft plan that writes `AGENTS.md`. A
+  repository with one or both gets an update plan whose `files` lists the
+  readable ones.
+- **Refusals.** Each refusal is an `outcome` in the decision log and files
+  nothing:
+  - `instructions_unreadable`: every instruction file that is present is refused
+    (too large, binary, not UTF-8, a secret pattern, or a symlink that escapes
+    the repository).
+  - `access_refused`: the repository allow-list or the access hook refused the read.
+  - `not_available`: no clone of the repository is present to read.
+  - Also `disabled`, `no_structure_change`, `no_repository` and `plan_missing`.
+- **One open proposal.** The one-open-proposal cap in "The proposal plan"
+  applies: a proposal that is still open suppresses a new one (`proposal_open`).
+- **Approval.** The proposal is filed through the same save and ingest path as
+  any plan, so with `PIPELINE_PLAN_APPROVAL` on it waits as `pending_approval`.
+- **Timing.** Completion only queues the plan, under the plan lock. The
+  scheduler tick considers up to five queued plans per tick, so the proposal is
+  filed on a later tick, not at completion.
+- **Queue limit.** The queue is in memory and holds 200 plans. A restart between
+  completion and the next tick drops that proposal. A plan completed in a process
+  that runs no scheduler tick (an MCP server process closing the last story with
+  `mark_story_done`) is never considered. Dropping is safe: the next plan with a
+  structural change proposes again.
+
 ---
 
 ## Development & testing

@@ -6,6 +6,7 @@ did. Tests patch names on ``pipeline.scheduler_daemon`` (clock helpers, the
 timeout readers, ``time``, ``threading``, ``logger``), so every such name is
 looked up on that module at call time through ``_home``, never copied.
 """
+
 import logging
 
 from pipeline import scheduler_daemon as _home
@@ -217,6 +218,16 @@ def run_intake_phases() -> None:
         )
 
     try:
+        from pipeline import gitlab_issues_intake
+
+        gitlab_issues_intake.run_gitlab_issues_intake(_home.time.time())
+    except Exception as exc:  # noqa: BLE001 - a GitLab failure never breaks the tick
+        logger.warning(
+            "gitlab issues intake failed during tick",
+            extra={"error_type": type(exc).__name__},
+        )
+
+    try:
         from pipeline import intake_plugins
 
         intake_plugins.run_intake_plugins(_home.time.time())
@@ -267,7 +278,10 @@ def _exit_for_leaked_workers(d, leaked, grace_s: float) -> None:
 def _warn_waiting_workers(d, now: float, grace_s: float) -> None:
     for worker, ts in d._abandoned_workers:
         warned_at = d._abandoned_worker_warned_at.get(worker)
-        if warned_at is not None and now - warned_at < _home._ABANDON_WARNING_INTERVAL_S:
+        if (
+            warned_at is not None
+            and now - warned_at < _home._ABANDON_WARNING_INTERVAL_S
+        ):
             # cops-03: this worker's wait was already announced within the
             # last 30s; the final grace-exit ERROR is unchanged.
             continue

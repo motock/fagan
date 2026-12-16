@@ -9,6 +9,10 @@ in practice.
 
 ## [Unreleased]
 
+### Added
+
+- **GitLab issues are planned like GitHub issues:** with `PIPELINE_GITLAB_ISSUES_ENABLED=1` and plan approval on, the scheduler plans up to 5 labelled open issues per poll of each team whose `gitlab_issues` is enabled, as plans named `gl-<project name>-<iid>`, and labels and notes them as the GitHub intake does. A team has one ticketing provider: a team with `jira_board`, `github_issues` or `gitlab_issues` also enabled is skipped as `both_configured`.
+
 ### Changed
 
 - **A self-managed git forge can sit behind a private CA:** `PIPELINE_FORGE_CA_FILE` (a PEM bundle) and `PIPELINE_FORGE_CA_HOSTS` (`host` or `host:port` entries) make git trust that CA for those hosts only, as `http.https://<host>/.sslCAInfo`, in the container's global config and in the pipeline's own git children. Both unset changes nothing; a malformed or half-set pair stops start-up with a message that names the variable only. `PIPELINE_REPO_URL_HOSTS` also accepts `host:port` entries.

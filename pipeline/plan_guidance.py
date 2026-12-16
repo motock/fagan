@@ -57,7 +57,7 @@ MAX_QUESTIONS = 5
 MAX_QUESTION_CHARS = 300
 MAX_EXCERPT_CHARS = 2000
 MAX_NOTE_CHARS = 500
-SOURCE_KINDS = frozenset({"jira", "github", "linear"})
+SOURCE_KINDS = frozenset({"jira", "github", "gitlab", "linear"})
 _SOURCE_REF_RE = re.compile(r"[A-Za-z0-9._/#-]{1,120}")
 
 _notify_user = _ModuleRef("pipeline.persistence", "_notify_user")

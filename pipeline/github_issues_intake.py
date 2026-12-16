@@ -9,7 +9,8 @@ issue text is written by anyone who can open an issue. For each team whose
 ticketing provider), up to 5 open issues carrying the team's label and neither
 Fagan label are decomposed, saved and ingested as the plan
 ``gh-<repo name>-<number>``. Issue text reaches the decomposer only and is
-never logged.
+never logged. The GitLab intake (``pipeline/gitlab_issues_intake.py``) reuses
+the planning helpers here and skips the same teams.
 """
 
 from __future__ import annotations
@@ -127,7 +128,7 @@ def _run_namespace(namespace: str, now: float, counts: dict[str, int]) -> None:
         if not isinstance(setting, dict) or setting.get("enabled") is not True:
             continue
         team = record["scope_id"]
-        if _jira_enabled(values):
+        if _jira_enabled(values) or _gitlab_enabled(values):
             _skip_team(namespace, team, "both_configured")
             continue
         try:
@@ -148,6 +149,11 @@ def _run_namespace(namespace: str, now: float, counts: dict[str, int]) -> None:
 def _jira_enabled(values: dict[str, Any]) -> bool:
     board = values.get("jira_board")
     return isinstance(board, dict) and board.get("enabled") is True
+
+
+def _gitlab_enabled(values: dict[str, Any]) -> bool:
+    setting = values.get("gitlab_issues")
+    return isinstance(setting, dict) and setting.get("enabled") is True
 
 
 def _run_team(
@@ -268,10 +274,10 @@ def _intake_issue(
         counts["existing"] += 1
         return
 
-    request_text = _request_text(issue)
+    text = request_text(issue)
     try:
-        story_count, questions = _plan_story(
-            plan_name, request_text, team, repo_url, configured_by
+        story_count, questions = plan_story(
+            plan_name, text, team, repo_url, configured_by
         )
     except Exception as exc:  # noqa: BLE001 - any decompose/save/ingest failure parks the issue
         logger.warning(
@@ -283,8 +289,8 @@ def _intake_issue(
         counts["failed"] += 1
         return
 
-    needs_guidance = bool(questions) and _raise_guidance(
-        plan_name, number, owner, repo, questions, request_text
+    needs_guidance = bool(questions) and raise_issue_guidance(
+        plan_name, "github", f"{owner}/{repo}#{number}", number, questions, text
     )
     if needs_guidance:
         client.add_labels(number, [PLANNED_LABEL, NEEDS_GUIDANCE_LABEL])
@@ -292,27 +298,27 @@ def _intake_issue(
     else:
         client.add_labels(number, [PLANNED_LABEL])
         comment = PLANNED_COMMENT.format(count=story_count)
-    client.add_comment(number, comment, link=_plan_link(plan_name))
+    client.add_comment(number, comment, link=plan_link(plan_name))
     counts["planned"] += 1
 
 
-def _request_text(issue: dict[str, Any]) -> str:
-    """The issue title and body, capped. Both are untrusted text."""
+def request_text(issue: dict[str, Any], body_key: str = "body") -> str:
+    """The issue title and the body under ``body_key``, capped. Both are untrusted text."""
     title = issue.get("title") if isinstance(issue.get("title"), str) else ""
-    body = issue.get("body") if isinstance(issue.get("body"), str) else ""
+    body = issue.get(body_key) if isinstance(issue.get(body_key), str) else ""
     return f"{title}\n\n{body}"[:MAX_REQUEST_CHARS]
 
 
-def _plan_story(
+def plan_story(
     plan_name: str,
-    request_text: str,
+    text: str,
     team: str,
     repo_url: str,
     configured_by: object,
 ) -> tuple[int, list[str]]:
     """Decompose, save and ingest one plan. Returns its story count and open questions."""
     service = PipelineService()
-    decomposed = service.decompose_plan(request_text, repo_url=repo_url)
+    decomposed = service.decompose_plan(text, repo_url=repo_url)
     if not decomposed.get("ok"):
         raise _PlanFailed("decompose")
     plan = decomposed["plan"]
@@ -340,43 +346,45 @@ def _plan_story(
     return story_count, questions
 
 
-def _raise_guidance(
+def raise_issue_guidance(
     plan_name: str,
+    source_kind: str,
+    ref: str,
     number: int,
-    owner: str,
-    repo: str,
     questions: list[str],
-    request_text: str,
+    text: str,
 ) -> bool:
     """Mark the planned ``plan_name`` as needing guidance. ``False`` when it did not.
 
-    A refusal or a failure is logged with its reason token only and the issue is
-    planned normally: the questions and the issue text never reach a log.
+    ``source_kind`` is the provider token (``github`` or ``gitlab``) and ``ref``
+    names the issue. A refusal or a failure is logged with its reason token only
+    and the issue is planned normally: the questions and the issue text never
+    reach a log.
     """
     try:
         result = raise_guidance(
             plan_name,
             questions,
-            "github",
-            f"{owner}/{repo}#{number}",
-            request_text[:MAX_EXCERPT_CHARS],
+            source_kind,
+            ref,
+            text[:MAX_EXCERPT_CHARS],
         )
     except Exception as exc:  # noqa: BLE001 - a guidance failure never fails the intake
         logger.warning(
-            "github guidance not raised",
+            f"{source_kind} guidance not raised",
             extra={"issue": number, "error_type": type(exc).__name__},
         )
         return False
     if result.get("ok") is True:
         return True
     logger.warning(
-        "github guidance not raised",
+        f"{source_kind} guidance not raised",
         extra={"issue": number, "reason": result.get("error")},
     )
     return False
 
 
-def _plan_link(plan_name: str) -> str | None:
+def plan_link(plan_name: str) -> str | None:
     """The plan-approval link, or ``None`` when no public URL is configured."""
     origin = notification_links._origin()
     path = notification_links._link_path()

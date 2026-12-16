@@ -9,10 +9,6 @@ in practice.
 
 ## [Unreleased]
 
-### Added
-
-- **GitLab issues are planned like GitHub issues:** with `PIPELINE_GITLAB_ISSUES_ENABLED=1` and plan approval on, the scheduler plans up to 5 labelled open issues per poll of each team whose `gitlab_issues` is enabled, as plans named `gl-<project name>-<iid>`, and labels and notes them as the GitHub intake does. A team has one ticketing provider: a team with `jira_board`, `github_issues` or `gitlab_issues` also enabled is skipped as `both_configured`.
-
 ### Changed
 
 - **A self-managed git forge can sit behind a private CA:** `PIPELINE_FORGE_CA_FILE` (a PEM bundle) and `PIPELINE_FORGE_CA_HOSTS` (`host` or `host:port` entries) make git trust that CA for those hosts only, as `http.https://<host>/.sslCAInfo`, in the container's global config and in the pipeline's own git children. Both unset changes nothing; a malformed or half-set pair stops start-up with a message that names the variable only. `PIPELINE_REPO_URL_HOSTS` also accepts `host:port` entries.
@@ -35,6 +31,7 @@ in practice.
 
 ### Added
 
+- **GitLab issues are planned like GitHub issues:** with `PIPELINE_GITLAB_ISSUES_ENABLED=1` and plan approval on, the scheduler plans up to 5 labelled open issues per poll of each team whose `gitlab_issues` is enabled, as plans named `gl-<project name>-<iid>`, and labels and notes them as the GitHub intake does. A team has one ticketing provider: a team with `jira_board`, `github_issues` or `gitlab_issues` also enabled is skipped as `both_configured`.
 - **A hand-run live smoke for the GitLab forge adapter:** `scripts/smoke_gitlab_forge.py --repo <clone> [--merge] [--rerun]` drives every forge verb against a throwaway GitLab project and prints one `<verb>=ok|FAILED <reason>` line per verb. It reads `GITLAB_TOKEN` from the environment only, refuses a non-GitLab origin or a dirty tree (exit 2), and exits 0 only when every attempted verb passes. It is manual and is not run by CI; the procedure is in REFERENCE.md.
 - **GitLab Issues client:** `pipeline/gitlab_issues_client.py` reads and writes a GitLab project's issues through the REST API, with the team's GitLab token. The origin must be on `PIPELINE_REPO_URL_HOSTS`, every request is pinned to a public address (or to a `PIPELINE_FORGE_CA_HOSTS` host verified against its CA bundle), and redirects are never followed. The `gitlab_issues` setting is registered as a team-layer setting; its value shape is documented in REFERENCE.md beside the GitHub Issues settings.
 - **A repository host on a non-443 port:** `PIPELINE_REPO_URL_HOSTS` accepts a `host:port` entry, which allows exactly that port for that host (for a self-managed GitLab that listens on another port). A bare host entry still allows only 443, and `host:443` is the bare host. The host is reported as `host:port` in the clone path and in the team GitLab origin check. Malformed entries allow nothing.

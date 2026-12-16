@@ -6,7 +6,6 @@ did. Tests patch names on ``pipeline.scheduler_daemon`` (clock helpers, the
 timeout readers, ``time``, ``threading``, ``logger``), so every such name is
 looked up on that module at call time through ``_home``, never copied.
 """
-
 import logging
 
 from pipeline import scheduler_daemon as _home
@@ -278,10 +277,7 @@ def _exit_for_leaked_workers(d, leaked, grace_s: float) -> None:
 def _warn_waiting_workers(d, now: float, grace_s: float) -> None:
     for worker, ts in d._abandoned_workers:
         warned_at = d._abandoned_worker_warned_at.get(worker)
-        if (
-            warned_at is not None
-            and now - warned_at < _home._ABANDON_WARNING_INTERVAL_S
-        ):
+        if warned_at is not None and now - warned_at < _home._ABANDON_WARNING_INTERVAL_S:
             # cops-03: this worker's wait was already announced within the
             # last 30s; the final grace-exit ERROR is unchanged.
             continue

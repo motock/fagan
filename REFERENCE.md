@@ -5222,6 +5222,39 @@ a `403` carrying `X-RateLimit-Remaining: 0` or `Retry-After` and any `429` are
 `unavailable`, and any other failure is `invalid`. The token is read at each
 request and is never logged, stored or put in an error.
 
+### GitLab Issues settings (`pipeline/gitlab_issues_client.py`)
+
+| Setting | Layer | Value |
+|---|---|---|
+| `gitlab_issues` | team only | `{"enabled": bool, "repo_url": "https://<host>[:<port>]/<group>/<project>", "label": str 1 to 50 characters, "poll_seconds": int 60 to 3600, "token_ref": "", "configured_by": "<subject>" (optional)}` or the same with `"token_ref": "secret://<provider>/gitlab-issues<suffix>"` |
+
+The default is `{}`, which leaves the integration off. `repo_url` names exactly
+two path segments, `<group>/<project>`, each matching `[A-Za-z0-9._-]+`. It has
+no credentials, query, fragment or trailing slash, and its host may carry a
+port. `label` follows the same rule as `github_issues`. An empty `token_ref`
+uses the team's forge `gitlab_token`. Any other `token_ref` must be a
+`secret://` reference whose name starts with `gitlab-issues`. A raw token in
+this field is refused and is not echoed back in the error.
+
+The client's origin is the team's forge `gitlab_base_url`, or `https://gitlab.com`
+when that is unset. It is refused before any request unless it is a bare
+`https://<host>[:<port>]` origin whose `host[:port]` is on
+`PIPELINE_REPO_URL_HOSTS`. Each request is pinned to the address the origin
+resolves to on that call, and that address must be public. The one exception is
+a `host[:port]` listed in `PIPELINE_FORGE_CA_HOSTS`: a private address is then
+allowed, and its connections verify against the `PIPELINE_FORGE_CA_FILE` bundle.
+A listed host with no CA file is refused. A refused address fails as
+`unavailable`, with no request sent.
+
+Requests go to `<origin>/api/v4/projects/<group>%2F<project>/...` with the token
+in the `PRIVATE-TOKEN` header. Requests time out after 10 seconds, and redirects
+are never followed. `401` and `403` are `auth`. A `429`, and a `403` carrying
+`RateLimit-Remaining: 0` or `Retry-After`, are `rate_limited`. `404` is
+`not_found`, `5xx` and transport failures are `unavailable`, and any other
+failure is `invalid`. The token is read at each request and is never logged,
+stored or put in an error. Listing open issues excludes the `fagan-planned` and
+`fagan-intake-failed` labels in the query. Listing notes drops system notes.
+
 ### GitHub Issues intake (`pipeline/github_issues_intake.py`)
 
 **Intake is off by default.** Set `PIPELINE_GITHUB_ISSUES_ENABLED=1` (read on

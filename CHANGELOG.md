@@ -9,6 +9,10 @@ in practice.
 
 ## [Unreleased]
 
+### Added
+
+- **GitLab Issues client:** `pipeline/gitlab_issues_client.py` reads and writes a GitLab project's issues through the REST API, with the team's GitLab token. The origin must be on `PIPELINE_REPO_URL_HOSTS`, every request is pinned to a public address (or to a `PIPELINE_FORGE_CA_HOSTS` host verified against its CA bundle), and redirects are never followed. The `gitlab_issues` setting's value shape is defined alongside the GitHub Issues settings in REFERENCE.md.
+
 ### Changed
 
 - **A self-managed git forge can sit behind a private CA:** `PIPELINE_FORGE_CA_FILE` (a PEM bundle) and `PIPELINE_FORGE_CA_HOSTS` (`host` or `host:port` entries) make git trust that CA for those hosts only, as `http.https://<host>/.sslCAInfo`, in the container's global config and in the pipeline's own git children. Both unset changes nothing; a malformed or half-set pair stops start-up with a message that names the variable only. `PIPELINE_REPO_URL_HOSTS` also accepts `host:port` entries.

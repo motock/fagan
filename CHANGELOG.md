@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **macOS is no longer supported or tested in CI:** the CI matrix runs Ubuntu only, and the README's platform section says so. The macOS-only files that remain (`launchd/*.plist`, MLX) are kept without support.
+
 - **A native `claude` agent's shell has the operator settings removed, as the graded run does:** `pipeline/clean_env.py` drops `PIPELINE_*`, `LOCAL_AGENT_*` and `REPO_ROOT` from the agent's environment, keeping `PIPELINE_CORRELATION_ID`, so its test run matches the grade. A deployment with `PIPELINE_COMMAND_WRAP_PLUGIN` is unchanged. See REFERENCE.md, "Test scope".
 
 - **The trigger runner can read GitLab branch heads, merge-request commits, pipelines, commit ranges and merge commits:** `pipeline/forge_gitlab_poll.py` adds `branch_head`, `commit_prs`, `branch_checks`, `compare_commits`, `default_branch` and `merge_commit` (ADR 0017, decisions 5, 6 and 13). `pipeline/forge_poll.py` routes all six verbs with `gitlab` to it, so the facade reads GitLab through `glab` and never calls `gh`. See REFERENCE.md, "Poll-side forge reads".

@@ -109,19 +109,31 @@ def post_reply(forge: str, handle: str, body: str) -> None:
 def branch_head(
     forge: str, repo_url: str, branch: str, etag: str | None
 ) -> tuple[str | None, str | None]:
-    """``(sha, etag)`` of ``branch``'s head, or ``(None, etag)`` when unchanged; GitHub only."""
+    """``(sha, etag)`` of ``branch``'s head, or ``(None, etag)`` when unchanged.
+
+    GitLab always reads the head and returns ``etag`` as ``None``.
+    """
+    _check_forge(forge)
+    if forge == "gitlab":
+        return _gitlab_poll().branch_head(repo_url, branch, etag)
     _github_only(forge)
     return forge_github_refs.branch_head(repo_url, branch, etag)
 
 
 def commit_prs(forge: str, repo_url: str, sha: str) -> list[str]:
-    """The URLs of up to ten PRs that contain commit ``sha``; GitHub only."""
+    """The URLs of up to ten PRs or merge requests that contain commit ``sha``."""
+    _check_forge(forge)
+    if forge == "gitlab":
+        return _gitlab_poll().commit_prs(repo_url, sha)
     _github_only(forge)
     return forge_github_refs.commit_prs(repo_url, sha)
 
 
 def branch_checks(forge: str, repo_url: str, sha: str) -> CISnapshot:
-    """The classified CI checks of commit ``sha``; GitHub only."""
+    """The classified CI checks of commit ``sha``."""
+    _check_forge(forge)
+    if forge == "gitlab":
+        return _gitlab_poll().branch_checks(repo_url, sha)
     _github_only(forge)
     return forge_github_refs.branch_checks(repo_url, sha)
 
@@ -129,25 +141,31 @@ def branch_checks(forge: str, repo_url: str, sha: str) -> CISnapshot:
 def compare_commits(
     forge: str, repo_url: str, base_sha: str, head_sha: str
 ) -> list[str]:
-    """The commit shas from ``base_sha`` to ``head_sha``, oldest first; GitHub only."""
+    """The commit shas from ``base_sha`` to ``head_sha``, oldest first."""
+    _check_forge(forge)
+    if forge == "gitlab":
+        return _gitlab_poll().compare_commits(repo_url, base_sha, head_sha)
     _github_only(forge)
     return forge_github_refs.compare_commits(repo_url, base_sha, head_sha)
 
 
 def default_branch(forge: str, repo_url: str) -> str:
-    """The repository's default branch name; GitHub only."""
+    """The repository's default branch name."""
+    _check_forge(forge)
+    if forge == "gitlab":
+        return _gitlab_poll().default_branch(repo_url)
     _github_only(forge)
     return forge_github_refs.default_branch(repo_url)
 
 
 def merge_commit(forge: str, handle: str) -> str | None:
-    """The merge commit sha of the merged pull request ``handle``; GitHub only.
+    """The merge commit sha of the merged pull request or merge request ``handle``.
 
-    GitLab has no merge commit read until ftc-10, so it is ``None`` there.
+    Every failure, on either forge, is ``None``.
     """
     _check_forge(forge)
-    if forge != "github":
-        return None
+    if forge == "gitlab":
+        return _gitlab_poll().merge_commit(handle)
     return forge_github_refs.merge_commit(handle)
 
 
@@ -166,8 +184,8 @@ def _gitlab_poll():
 def _github_only(forge: str) -> None:
     """Refuse any forge but GitHub, for the verbs that have no GitLab read.
 
-    GitLab's merge-request verbs route before this check; the rest (refs, CI,
-    repository-wide notes) stay GitHub-only.
+    Every verb with a GitLab read routes before this check; repository-wide
+    notes (``repo_notes``) stay GitHub-only.
     """
     _check_forge(forge)
     if forge != "github":

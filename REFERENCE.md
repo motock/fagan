@@ -3148,6 +3148,24 @@ process. `rate_budget` returns it, and `None` until a read has run. A failed
 `auth`, 429 is `rate_limited` with its `Retry-After` seconds, 404 is `not_found`,
 and anything else is `unavailable`. The stderr text is matched and dropped.
 
+The GitLab ref reads of the trigger runner (ADR 0017, decisions 5, 6 and 13) live
+in the same module and use the same runner and kind tokens. Each takes the
+project from `repo_url` and encodes it (and any branch) in the path:
+
+| Verb | GitLab read | Returns |
+| --- | --- | --- |
+| `branch_head(repo_url, branch, etag)` | `projects/<path>/repository/branches/<branch>` | `(sha, None)`. `etag` is ignored: GitLab's ETag is not relied on, so every call reads the head |
+| `commit_prs(repo_url, sha)` | `projects/<path>/repository/commits/<sha>/merge_requests` | up to 10 `web_url` values |
+| `branch_checks(repo_url, sha)` | `projects/<path>/pipelines?sha=<sha>&per_page=1` | a `CISnapshot` of `{"pipeline": state}`: no pipeline is empty, and `success`, `failed`, `running`, `canceled` and the other statuses of the adapter's table map to their canonical state. A failed read or an unknown status raises `CIStatusUnreadable` |
+| `compare_commits(repo_url, base, head)` | `projects/<path>/repository/compare?from=<base>&to=<head>&straight=true` | the commit ids, oldest first, at most the newest 50 |
+| `default_branch(repo_url)` | `projects/<path>` | the `default_branch`, validated as a branch name |
+| `merge_commit(handle)` | `projects/<path>/merge_requests/<iid>` | `squash_commit_sha`, else `merge_commit_sha`, when the request is `merged` and the sha is 40 lowercase hex; otherwise `None`, and every failure is `None` |
+
+A malformed sha or branch raises `ValueError` before any call. `forge_poll` routes
+all six verbs with `gitlab` to this module, so the facade (`pipeline.forge_poll`, same
+signatures as the GitHub verbs) reads GitLab through `glab` and never calls `gh`.
+An unknown forge still answers `unsupported`.
+
 `repo_notes(forge, repo_url, since)` returns the human notes on the open agent
 PRs of one repository, from one `gh api graphql` call per poll. The call reads
 the 50 most recently updated open PRs whose head branch starts with `agent/`.
@@ -3209,8 +3227,9 @@ holds more. Both arguments must be 40 lowercase hex, else `ValueError`.
 `default_branch(forge, repo_url)` returns the repository's `default_branch`,
 validated with the branch rule above; a name that fails it is `malformed`.
 
-All five are GitHub only in this release. GitLab raises `unsupported`, with no
-call made, until the GitLab reads land.
+The facade routes `gitlab` to the GitLab reads for all five verbs, so `forge_poll.branch_head`,
+`commit_prs`, `branch_checks`, `compare_commits` and `default_branch` return the GitLab values
+above. The facade still raises `unsupported` for any other forge, with no call made.
 
 Later stories add the merge sha read the poller needs next.
 

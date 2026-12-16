@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import worktree_files
+from . import correction_signals, worktree_files
 
 
 def downgrade_unaddressed_approve(
@@ -426,6 +426,9 @@ def finish_rework(
         story_key=story_key,
         role=gate,
         **rework_kwargs,
+    )
+    correction_signals.capture_review_send_back(
+        plan_name, story_key, reviewer_output=reviewer_output, gate=gate, manifest=manifest,
     )
     route_by_rework_cap(
         reviewer_output, attempts, plan_name=plan_name, story_key=story_key,

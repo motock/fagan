@@ -429,6 +429,35 @@ def _file_overlap_advisories(plan_name: str, stories: dict) -> list[dict]:
     return advisories
 
 
+def _companion_file_advisories(plan_name: str, stories: dict, repo_root: str) -> list[dict]:
+    """Notify (never block) for each todo story missing a companion file its repo expects.
+
+    Returns ``[{"story", "needs", "why"}, ...]``. One notification per story,
+    listing every gap; the brief text is never included.
+    """
+    advisories: list[dict] = []
+    for key, story in stories.items():
+        if story.get("status") != "todo":
+            continue
+        gaps = companion_gaps(story, repo_root)
+        if not gaps:
+            continue
+        _notify_user(
+            plan_name, f"{key}: {companion_text(gaps)}", story_key=key, event="companion_files"
+        )
+        advisories.extend({"story": key, "needs": gap["needs"], "why": gap["why"]} for gap in gaps)
+    return advisories
+
+
+def _ingest_advisories(plan_name: str, stories: dict, repo_root: str) -> dict[str, list[dict]]:
+    """Return the advisory lists ingest reports beside the stored manifest."""
+    advisories: dict[str, list[dict]] = {
+        "file_overlaps": _file_overlap_advisories(plan_name, stories),
+        "companion_files": _companion_file_advisories(plan_name, stories, repo_root),
+    }
+    return advisories
+
+
 def _story_key_conflict_error(
     plan_name: str, plan: dict, only_epics: list[str] | None
 ) -> str | None:
@@ -588,35 +617,6 @@ def _keyless_reingest_error(
                     "manifest."
                 )
     return None
-
-
-def _companion_file_advisories(plan_name: str, stories: dict, repo_root: str) -> list[dict]:
-    """Notify (never block) for each todo story missing a companion file its repo expects.
-
-    Returns ``[{"story", "needs", "why"}, ...]``. One notification per story,
-    listing every gap; the brief text is never included.
-    """
-    advisories: list[dict] = []
-    for key, story in stories.items():
-        if story.get("status") != "todo":
-            continue
-        gaps = companion_gaps(story, repo_root)
-        if not gaps:
-            continue
-        _notify_user(
-            plan_name, f"{key}: {companion_text(gaps)}", story_key=key, event="companion_files"
-        )
-        advisories.extend({"story": key, "needs": gap["needs"], "why": gap["why"]} for gap in gaps)
-    return advisories
-
-
-def _ingest_advisories(plan_name: str, stories: dict, repo_root: str) -> dict[str, list[dict]]:
-    """Return the advisory lists ingest reports beside the stored manifest."""
-    advisories: dict[str, list[dict]] = {
-        "file_overlaps": _file_overlap_advisories(plan_name, stories),
-        "companion_files": _companion_file_advisories(plan_name, stories, repo_root),
-    }
-    return advisories
 
 
 def _ingest_plan_impl(

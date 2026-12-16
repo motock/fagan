@@ -2370,6 +2370,11 @@ Test paths are recognised by directory or basename:
 - Swift: `*Tests.swift`.
 - C#: `*Test.cs`, `*Tests.cs`.
 
+A repository can also declare companion files in `.fagan.json`
+(`companion_files`, see "Declaring commands in `.fagan.json`"); ingest and
+plan review then name each undeclared companion a matching story omits, as an
+advisory warning that never edits `files`.
+
 Sizing also reads `files` when it is a list: test paths (recognised by
 directory or basename; see the test-path patterns list above) are ignored
 entirely, the production-file COUNT cap counts
@@ -2394,11 +2399,6 @@ compared with `files`, and any undeclared one produces a `scope_headroom`
 notice (joined by a semicolon with the headroom advice when both fire) saying
 the brief's Docs section edits files not declared in `files`, so add them or
 the scope gate will park the story.
-
-A repository can also declare companion files in `.fagan.json`
-(`companion_files`, see "Declaring commands in `.fagan.json`"); ingest and
-plan review then name each undeclared companion a matching story omits, as an
-advisory warning that never edits `files`.
 
 ---
 

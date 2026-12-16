@@ -30,7 +30,9 @@ from pipeline.actor import (
     transport_bound,
 )
 from pipeline.authorization import DEFAULT_TEAM
+from pipeline.ci_failing_tests import extract_failing_tests
 from pipeline.context_sources import scan_for_secrets
+from pipeline.parsers import _extract_blocking_finding_files
 from pipeline.repo_identity import repo_identity_from_url
 from pipeline.rule_learning_records import (
     EXCERPT_MAX,
@@ -59,6 +61,8 @@ _KEY_BLOCK_HEADER = re.compile(
     re.MULTILINE,
 )
 _BLANK_LINE_RUN = re.compile(r"\n{4,}")
+_BLOCKING_LINE = re.compile(r"^\s*-?\s*Blocking:", re.IGNORECASE)
+_MAX_FAILING_TESTS = 20
 
 
 def _strip_control_characters(text: str) -> str:
@@ -268,3 +272,53 @@ def record_correction_signal(
     if signal_id is None:
         return {"ok": False, "reason": "not_recorded"}
     return {"ok": True, "signal_id": signal_id}
+
+
+def capture_review_send_back(
+    plan_name: str,
+    story_key: str,
+    *,
+    reviewer_output: str,
+    gate: str,
+    manifest: dict | None,
+) -> None:
+    """Capture a reviewer send-back's blocking findings as one correction signal.
+
+    A scope-gate bounce is the pipeline's own rule, not a reviewer correction,
+    so it is not captured. Only ``Blocking:`` lines are kept: approvals and
+    suggestions are not corrections. Never raises.
+    """
+    if gate == "scope_gate":
+        return
+    blocking = [line for line in reviewer_output.splitlines() if _BLOCKING_LINE.match(line)]
+    if not blocking:
+        return
+    capture_signal(
+        plan_name,
+        story_key,
+        source="review",
+        originator="reviewer",
+        files=_extract_blocking_finding_files(reviewer_output),
+        text="\n".join(blocking),
+        manifest=manifest,
+    )
+
+
+def capture_ci_rework(
+    plan_name: str,
+    story_key: str,
+    *,
+    gate_error: str,
+    manifest: dict | None,
+) -> None:
+    """Capture a merge-gate CI failure that routed a story to rework. Never raises."""
+    failing = [nodeid for nodeid, _summary in extract_failing_tests(gate_error)]
+    failing_line = "failing tests: " + ", ".join(failing[:_MAX_FAILING_TESTS])
+    capture_signal(
+        plan_name,
+        story_key,
+        source="ci",
+        originator="ci",
+        text=failing_line + "\n" + gate_error,
+        manifest=manifest,
+    )

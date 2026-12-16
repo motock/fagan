@@ -10,6 +10,7 @@ import os
 from typing import Any
 
 from . import advance_merge as _home
+from . import correction_signals
 from .ci import SettingsContext
 from .ci_red_after_approval import CI_NOT_STARTED_PREFIX
 from .module_ref import _ModuleRef
@@ -174,6 +175,7 @@ def _route_ci_rework(
             else {}
         ),
     )
+    correction_signals.capture_ci_rework(plan_name, key, gate_error=gate_error, manifest=None)
     summary["notify"].append(key)
     return True
 

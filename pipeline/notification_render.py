@@ -39,6 +39,10 @@ SUBJECT_LABELS = {
     "plan_approved": "plan approved",
     "plan_changes_requested": "plan changes requested",
     "plan_needs_guidance": "plan needs guidance",
+    # ADR 0017 trigger events (enterprise runner).
+    "default_branch_red": "default branch failing",
+    "trigger_stopped": "trigger stopped",
+    "story_comment_guidance": "PR comment guidance",
 }
 
 # Neutral label for a notification emitted without an event: the record
@@ -60,6 +64,7 @@ STORY_LEVEL_EVENTS = frozenset({
     "story_stalled",
     "merge_conflict_rework",
     "story_conflict_handed_to_agent",
+    "story_comment_guidance",
 })
 
 

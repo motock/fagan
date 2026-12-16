@@ -284,6 +284,63 @@ def accepts_github_issues(value: Any) -> bool:
     )
 
 
+# GitLab Issues settings shape (the gitlab_issues accept function). Pure, like
+# the GitHub shape; the origin allow-list and the public-address rule are
+# checked by the client, not here. The repository is <group>/<project>.
+GITLAB_ISSUES_FIELDS = frozenset(
+    {"enabled", "repo_url", "label", "poll_seconds", "token_ref"}
+)
+GITLAB_REPO_URL_RE = re.compile(
+    r"https://(?P<host>[A-Za-z0-9.-]+)(?::(?P<port>[0-9]{1,5}))?"
+    r"/(?P<group>[A-Za-z0-9._-]+)/(?P<project>[A-Za-z0-9._-]+)"
+)
+_MAX_PORT = 65535
+
+
+def _is_gitlab_path_name(value: str) -> bool:
+    # The same rule as the client's project-path check: no "..", not all dots.
+    return ".." not in value and value.strip(".") != ""
+
+
+def _is_gitlab_repo_url(value: str) -> bool:
+    match = GITLAB_REPO_URL_RE.fullmatch(value)
+    if match is None:
+        return False
+    port = match.group("port")
+    if port is not None and not 1 <= int(port) <= _MAX_PORT:
+        return False
+    return _is_gitlab_path_name(match.group("group")) and _is_gitlab_path_name(
+        match.group("project")
+    )
+
+
+def accepts_gitlab_issues(value: Any) -> bool:
+    """True for the empty safe value or a well-formed ``gitlab_issues`` value.
+
+    ``token_ref`` is "" (use the team's GitLab token) or a ``secret://``
+    reference, as for ``github_issues``.
+    """
+    if isinstance(value, dict) and not value:
+        return True
+    if not isinstance(value, dict) or not _has_intake_fields(
+        value, GITLAB_ISSUES_FIELDS
+    ):
+        return False
+    repo_url = value["repo_url"]
+    token_ref = value["token_ref"]
+    return (
+        isinstance(value["enabled"], bool)
+        and _is_str(repo_url)
+        and _is_gitlab_repo_url(repo_url)
+        and _is_str(value["label"])
+        and GITHUB_ISSUE_LABEL_RE.fullmatch(value["label"]) is not None
+        and _is_plain_int(value["poll_seconds"])
+        and POLL_SECONDS_MIN <= value["poll_seconds"] <= POLL_SECONDS_MAX
+        and _is_str(token_ref)
+        and (token_ref == "" or _is_token_ref(token_ref))
+    )
+
+
 @dataclass(frozen=True)
 class SettingKey:
     name: str
@@ -318,6 +375,8 @@ class SettingKey:
             return accepts_jira_board(value)
         if self.type == "github_issues":
             return accepts_github_issues(value)
+        if self.type == "gitlab_issues":
+            return accepts_gitlab_issues(value)
         return isinstance(value, str) and value in self.choices
 
 
@@ -539,6 +598,17 @@ CORE_REGISTRY: dict[str, SettingKey] = {
             # read from. Team layer only, like jira_board.
             name="github_issues",
             type="github_issues",
+            kind="pref",
+            safe_value={},
+            allowed_layers=("team",),
+            legacy_env="",
+        ),
+        SettingKey(
+            # The GitLab project whose labelled issues a team's plans are read
+            # from. Team layer only; the origin's allow-list is checked by the
+            # client, not here.
+            name="gitlab_issues",
+            type="gitlab_issues",
             kind="pref",
             safe_value={},
             allowed_layers=("team",),

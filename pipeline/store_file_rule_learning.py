@@ -37,12 +37,9 @@ from pipeline.rule_learning_records import (
     validate_prune_args,
     validate_signal,
 )
+from pipeline.store import FileRecords
 from pipeline.store_prune import is_older_than
-from pipeline.store_records import (
-    DEFAULT_NAMESPACE,
-    UnknownNamespaceError,
-    validate_namespace,
-)
+from pipeline.store_records import validate_namespace
 
 logger = logging.getLogger(__name__)
 
@@ -65,16 +62,21 @@ def _decode(line: str) -> dict | None:
 class FileCorrectionSignals:
     """The correction-signal capability over one :class:`pipeline.store.FileStore`."""
 
-    def __init__(self, store: Any) -> None:
+    def __init__(self, store: Any, plans_dir: Path | None = None) -> None:
         self._store = store
+        # ``None`` reads the store's plans directory live; a directory binds this view to one place.
+        self._plans_dir = plans_dir
 
     def _refuse_other_namespace(self, namespace: str) -> None:
         validate_namespace(namespace)
-        if namespace != DEFAULT_NAMESPACE:
-            raise UnknownNamespaceError('unknown namespace')
+        # The default-only rule of the file layout lives in FileRecords; reuse it rather than restate it.
+        FileRecords(self._store)._refuse_other_namespace(namespace)
+
+    def _directory(self) -> Path:
+        return self._plans_dir if self._plans_dir is not None else self._store._plans_dir()
 
     def _path(self) -> Path:
-        return self._store._plans_dir() / SIGNAL_FILE_NAME
+        return self._directory() / SIGNAL_FILE_NAME
 
     def _read_text(self) -> str:
         try:
@@ -84,7 +86,7 @@ class FileCorrectionSignals:
 
     def _write_lines(self, lines: list[str]) -> None:
         """Replace the signal file with ``lines`` atomically."""
-        plans = self._store._plans_dir()
+        plans = self._directory()
         fd, tmp_name = tempfile.mkstemp(dir=str(plans), prefix='.correction-signals-', suffix='.tmp')
         try:
             with os.fdopen(fd, 'w', encoding='utf-8') as handle:

@@ -7,7 +7,6 @@ import logging
 
 import pytest
 
-from pipeline import persistence, server
 from pipeline.rule_learning_records import signal_records
 from pipeline.store import FileStore
 from pipeline.store_file_rule_learning import FileCorrectionSignals
@@ -20,18 +19,21 @@ SIGNAL_FILE = 'correction-signals.jsonl'
 LOGGER_NAME = 'pipeline.store_file_rule_learning'
 
 
-@pytest.fixture(autouse=True)
-def plan_dir(tmp_path, monkeypatch):
+@pytest.fixture
+def plan_dir(tmp_path):
     d = tmp_path / 'plans'
     d.mkdir()
-    monkeypatch.setattr(server, 'PLAN_DIR', d)
-    monkeypatch.setattr(persistence, 'PLAN_DIR', d)
     return d
+
+
+def _records(plan_dir):
+    """The file capability bound to ``plan_dir``; no module-level plans directory is patched."""
+    return FileCorrectionSignals(FileStore(), plans_dir=plan_dir)
 
 
 @pytest.fixture
 def signal_store(plan_dir):
-    yield signal_records(FileStore()), DEFAULT_NAMESPACE
+    yield _records(plan_dir), DEFAULT_NAMESPACE
 
 
 @pytest.fixture
@@ -50,7 +52,7 @@ def _write_raw(plan_dir, text):
 
 
 def test_each_signal_is_one_json_line_in_the_plans_directory(plan_dir):
-    records = signal_records(FileStore())
+    records = _records(plan_dir)
     record = make_signal()
     records.append_correction_signal(DEFAULT_NAMESPACE, record)
     lines = _signal_file(plan_dir).read_text(encoding='utf-8').splitlines()
@@ -58,14 +60,14 @@ def test_each_signal_is_one_json_line_in_the_plans_directory(plan_dir):
     assert json.loads(lines[0]) == record
 
 
-def test_signals_survive_a_reopen_of_the_store():
+def test_signals_survive_a_reopen_of_the_store(plan_dir):
     record = make_signal()
-    signal_records(FileStore()).append_correction_signal(DEFAULT_NAMESPACE, record)
-    assert signal_records(FileStore()).list_correction_signals(DEFAULT_NAMESPACE) == [record]
+    _records(plan_dir).append_correction_signal(DEFAULT_NAMESPACE, record)
+    assert _records(plan_dir).list_correction_signals(DEFAULT_NAMESPACE) == [record]
 
 
 def test_corrupt_line_is_skipped_and_logged_once_by_line_number(plan_dir, caplog):
-    records = signal_records(FileStore())
+    records = _records(plan_dir)
     first = make_signal()
     second = make_signal()
     records.append_correction_signal(DEFAULT_NAMESPACE, first)
@@ -81,7 +83,7 @@ def test_corrupt_line_is_skipped_and_logged_once_by_line_number(plan_dir, caplog
 
 
 def test_assign_rewrites_the_file_and_keeps_a_corrupt_line_verbatim(plan_dir):
-    records = signal_records(FileStore())
+    records = _records(plan_dir)
     record = make_signal()
     records.append_correction_signal(DEFAULT_NAMESPACE, record)
     _write_raw(plan_dir, 'CORRUPT-PLANTED {\n')

@@ -19,6 +19,7 @@ import threading
 import time
 
 from pipeline.access_hooks import _record_refusal, _refusal_reason
+from pipeline.actor import current_namespace
 from pipeline.remote_scope import clone_root_for
 from pipeline.repo_clone import (
     RepoUrlError,
@@ -38,8 +39,10 @@ FAILED_CLONE_RETRY_SECONDS = 60.0
 
 #: Monotonic clock for the failure back-off; tests replace it.
 _clock = time.monotonic
-#: Managed path -> monotonic time of its last failed first-read clone.
-_FAILED_AT: dict[str, float] = {}
+#: (namespace, managed path) -> monotonic time of its last failed first-read clone.
+#: Keyed by namespace too: the managed path is shared, so one team's failure
+#: must not back off another team's attempt.
+_FAILED_AT: dict[tuple[str, str], float] = {}
 #: How stale a clone may be before a read refreshes it; a read is at most this behind.
 READ_REFRESH_SECONDS = 60.0
 #: Upper bound on one refresh's git work; a refresh that overruns is a failed refresh.
@@ -111,15 +114,16 @@ def _clone_on_first_read(repo_url: str, root: str) -> None:
     with _lock_for(root):
         if os.path.isdir(root):
             return
-        failed_at = _FAILED_AT.get(root)
+        failed_key = (current_namespace(), root)
+        failed_at = _FAILED_AT.get(failed_key)
         if failed_at is not None and _clock() - failed_at < FAILED_CLONE_RETRY_SECONDS:
             return
         error_type = _clone_error_type(repo_url)
         if error_type is None:
-            _FAILED_AT.pop(root, None)
+            _FAILED_AT.pop(failed_key, None)
             _REFRESHED_AT[root] = _clock()
             return
-        _FAILED_AT[root] = _clock()
+        _FAILED_AT[failed_key] = _clock()
         LOG.warning(
             "repository first-read clone failed",
             extra={

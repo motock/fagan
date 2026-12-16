@@ -80,6 +80,7 @@ from pipeline.repo_clone_auth import (  # noqa: F401
     RepoCloneError,
     _askpass,
     _token_file,
+    clone_auth,
     select_token,
 )
 
@@ -852,7 +853,7 @@ def ensure_clone(
     canonical = _canonical_url(url, env)
     safe_url = _redact(canonical)
     host = parse_repo_url(url, env)[0]
-    with _askpass(*select_token(host, env)) as auth:
+    with clone_auth(host, env) as auth:
         child_env = _child_env(auth)
         if _is_existing_clone(target, safe_url):
             _refresh(target, canonical, safe_url, child_env, timeout)
@@ -895,7 +896,7 @@ def refresh_default_branch(
     canonical = _canonical_url(url, env)
     safe_url = _redact(canonical)
     host = parse_repo_url(url, env)[0]
-    with _askpass(*select_token(host, env)) as auth:
+    with clone_auth(host, env) as auth:
         child_env = _child_env(auth)
         if not _is_existing_clone(target, safe_url):
             return

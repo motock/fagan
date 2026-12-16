@@ -168,6 +168,8 @@ in practice.
 
 ### Fixed
 
+- A team's private repository clones and refreshes with the team's own forge token: a bound team namespace no longer falls back to the operator's token files, so a team without a token of its own can clone only public repositories. The first-read clone back-off is kept per namespace, so one team's failed clone no longer delays another team's attempt. See REFERENCE.md, "Repository read tools".
+
 - A repository whose `.fagan.json` lists a context source for the `decompose` phase is no longer refused as an invalid `.fagan.json`: `decompose_plan` now renders those sources after the goal, and `ingest_plan` accepts the repository and drops the `decompose` phase from the sources it merges into the plan. Before, both refused the repository (the phase was missing from the validator's allow-list, and the decompose tests stubbed it in). A plan's own `context` and the org-level sources still reject `decompose`.
 - The wedge scan names an `in_progress` story whose agent is gone and whose log ends with a `DONE:` line as `agent finished without being graded` (`finished_ungraded`, notification only), instead of the generic `stale_activity` text.
 - A `SCOPE-CONFLICT:` marker is found anywhere in the agent's final report, not only at the start of a line, and a scope-gate send-back whose report names every blocked path parks the story for a human instead of charging a rework cycle.

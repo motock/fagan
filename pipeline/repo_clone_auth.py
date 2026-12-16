@@ -8,9 +8,15 @@ A token belongs to one forge, so it is offered only to that forge's hosts:
 * ``PIPELINE_GITLAB_TOKEN_FILE`` goes only to GitLab hosts, as ``oauth2``.
 * A host that matches no token gets none; git runs and fails at the remote.
 
+A bound team namespace never reads those operator files. :func:`clone_auth`
+offers it only its own forge token from the credential seam, by the same host
+rules: GitHub's token to ``github.com`` and GitLab's token to exactly the
+team's GitLab origin. A team with no token for a host clones without one.
+
 The token is never placed in the child environment or in the helper script. The
 helper reads the token from the file it is pointed at and answers the username
-from ``PIPELINE_GIT_ASKPASS_USER``.
+from ``PIPELINE_GIT_ASKPASS_USER``. A team's token is written to a private file
+inside the askpass directory, which is removed when the clone ends.
 """
 
 from __future__ import annotations
@@ -23,6 +29,8 @@ import tempfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
+from app.credentials import is_default_namespace
+from pipeline.actor import current_namespace
 from pipeline.forge import is_gitlab_host
 
 
@@ -91,6 +99,54 @@ def select_token(host: str, env: Mapping[str, str]) -> tuple[Path | None, str]:
     if _explicit_gitlab_forge(env):
         return None, GITHUB_USERNAME
     return _token_file(env, _GIT_TOKEN_FILE), GITHUB_USERNAME
+
+
+def _team_credential(host: str, values: Mapping[str, str]) -> tuple[str | None, str]:
+    """Return ``(team token or None, username)`` for a clone of ``host``.
+
+    ``values`` is :func:`pipeline.forge_auth.team_forge_values` for the team. A
+    GitLab token is offered only to the origin that value names, so a second
+    GitLab host never receives it.
+    """
+    if host == "github.com":
+        return values.get("GH_TOKEN") or None, GITHUB_USERNAME
+    if values.get("GITLAB_HOST") == f"https://{host}":
+        return values.get("GITLAB_TOKEN") or None, GITLAB_USERNAME
+    return None, GITHUB_USERNAME
+
+
+def _write_private_token(directory: Path, token: str) -> str:
+    """Write ``token`` to a new 0600 file in ``directory`` and return its path."""
+    path = directory / "team-token"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(token + "\n")
+    return str(path)
+
+
+@contextlib.contextmanager
+def clone_auth(host: str, env: Mapping[str, str]) -> Iterator[dict[str, str]]:
+    """Yield the git credential environment for a clone or fetch of ``host``.
+
+    The default namespace gets the operator's token files, exactly as
+    :func:`select_token` picks them. A team namespace never does: it gets the
+    team's own forge token from the credential seam, or none. The seam's
+    :class:`~app.credentials.CredentialMissing` is handled by ``team_forge_values``;
+    any other error propagates before git runs.
+    """
+    namespace = current_namespace()
+    if is_default_namespace(namespace):
+        with _askpass(*select_token(host, env)) as auth:
+            yield auth
+        return
+    # Imported here: forge_auth imports repo_clone, which imports this module.
+    from pipeline.forge_auth import team_forge_values
+
+    token, username = _team_credential(host, team_forge_values(namespace))
+    with _askpass(None, username) as auth:
+        if token:
+            auth[_GIT_TOKEN_FILE] = _write_private_token(Path(auth["HOME"]), token)
+        yield auth
 
 
 @contextlib.contextmanager

@@ -3070,6 +3070,34 @@ System notes are never returned. A note without an author id is dropped.
 after it, and a timestamp without an offset is read as UTC. A malformed
 `since` is a `ValueError` from `parse_notes`, which `pr_notes` turns into `[]`.
 
+### Poll-side forge reads (`pipeline/forge_poll.py`)
+
+The enterprise trigger runner polls a (team, repository) slot from the scheduler
+tick, outside any plan, so these functions take the repository explicitly as
+`repo_url` (validated by `parse_repo_url`, so a host outside
+`PIPELINE_REPO_URL_HOSTS` is refused) and take `forge` as `github` or `gitlab`.
+They run under the bound namespace's token, return bounded and sanitised data,
+and raise only `ForgeReadError`, whose `str` is one of these kind tokens:
+
+| Kind | Meaning for the poller |
+| --- | --- |
+| `auth` | The team's token was refused (HTTP 401, or a 403 that is not a rate limit). |
+| `rate_limited` | HTTP 429, or a 403 naming the rate limit. `retry_after` carries `Retry-After` in seconds, when given. |
+| `unavailable` | A 5xx, a timeout, a failed launch, or any other failure that is not classified. |
+| `not_found` | HTTP 404. |
+| `malformed` | The `repo_url` is refused by `parse_repo_url`. |
+| `unsupported` | The `forge` is not `github` or `gitlab`. |
+
+`rate_budget(forge, repo_url)` returns the tighter of the GitHub `core` and
+`graphql` budgets as a `RateBudget`, or `None` when the budget is unknown (any
+failed read) and always for GitLab in this release. `GET rate_limit` does not
+count against the limit, so polling it costs nothing. The mapping from `gh`
+stderr to a kind is `classify_gh_failure`, the only place that text is read;
+the text is matched and then dropped.
+
+Later stories add the forge reads the poller needs next: PR notes, the branch
+head, the PRs a commit belongs to, the default-branch CI, and the merge sha.
+
 ## Plugins (operator-supplied adapters)
 
 Each architectural seam has a built-in default. An operator can replace it by

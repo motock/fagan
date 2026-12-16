@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import threading
+from collections.abc import Mapping
 from logging import getLogger
 from typing import Any, Protocol
 
@@ -197,6 +198,66 @@ def _hostname(url: str) -> str | None:
     return match.group(1).lower() if match else None
 
 
+# ---------------------------------------------------------------------------
+# Operator GitLab host list
+# ---------------------------------------------------------------------------
+# Self-managed GitLab hosts that do not contain "gitlab" in their name. Read on
+# every call, never cached, so a changed environment is seen at once.
+_GITLAB_HOSTS_ENV = "PIPELINE_GITLAB_HOSTS"
+_BARE_HOST_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789.-")
+_BARE_HOST_EDGES = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
+_BARE_HOST_MAX_LENGTH = 253
+
+
+def _is_bare_host(entry: str) -> bool:
+    """True for a lowercase host name: letters, digits, dots and hyphens,
+    starting and ending with a letter or digit, at most 253 characters.
+
+    Written as a character check rather than a regular expression: the
+    equivalent pattern has an overlapping repetition that static analysis
+    flags as a possible ReDoS, and this check needs no backtracking.
+    """
+    return (
+        0 < len(entry) <= _BARE_HOST_MAX_LENGTH
+        and set(entry) <= _BARE_HOST_CHARS
+        and entry[0] in _BARE_HOST_EDGES
+        and entry[-1] in _BARE_HOST_EDGES
+    )
+
+
+def gitlab_hosts(environ: Mapping[str, str] | None = None) -> frozenset[str]:
+    """The hosts ``PIPELINE_GITLAB_HOSTS`` lists as GitLab, lowercased.
+
+    Entries are comma-separated bare host names. A scheme, port, path,
+    userinfo, wildcard or inner space is refused with a ``ValueError`` that
+    names the variable but never the entry, so a mistyped value cannot leak
+    into a log or traceback.
+    """
+    raw = (os.environ if environ is None else environ).get(_GITLAB_HOSTS_ENV, "")
+    hosts: set[str] = set()
+    for item in raw.split(","):
+        entry = item.strip().lower()
+        if not entry:
+            continue
+        if not _is_bare_host(entry):
+            raise ValueError(f"{_GITLAB_HOSTS_ENV} lists a value that is not a host name")
+        hosts.add(entry)
+    return frozenset(hosts)
+
+
+def is_gitlab_host(host: str, environ: Mapping[str, str] | None = None) -> bool:
+    """True when ``host`` is GitLab: ``gitlab.com``, a name containing
+    ``gitlab``, or a host the operator listed in ``PIPELINE_GITLAB_HOSTS``.
+    """
+    name = host.lower().split(":", 1)[0]
+    # Read the list first so a malformed value is an error for every host,
+    # not only for the hosts the list would have decided.
+    listed = gitlab_hosts(environ)
+    if not name:
+        return False
+    return name == "gitlab.com" or "gitlab" in name or name in listed
+
+
 def resolve_forge_name(repo_root: str) -> str:
     """Resolve the active forge name from ``PIPELINE_FORGE``.
 
@@ -216,14 +277,15 @@ def resolve_forge_name(repo_root: str) -> str:
 
     url = _remote_url(repo_root)
     host = _hostname(url) if url else None
-    if host and "gitlab" in host:
+    if host and is_gitlab_host(host):
         return "gitlab"
     if host and "github" in host:
         return "github"
 
+    # Log the host only: the raw origin URL may carry userinfo (a token).
     logger.warning(
-        "Unrecognised forge remote %r (host %r); defaulting to %s.",
-        url, host, _DEFAULT_FORGE,
+        "Unrecognised forge remote host %r; defaulting to %s.",
+        host, _DEFAULT_FORGE,
         extra={"repo_root": str(repo_root), "remote_host": host or ""},
     )
     return _DEFAULT_FORGE
@@ -317,5 +379,7 @@ __all__ = [
     "CIStatusUnreadable",
     "Forge",
     "get_forge",
+    "gitlab_hosts",
+    "is_gitlab_host",
     "resolve_forge_name",
 ]

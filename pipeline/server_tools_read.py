@@ -16,7 +16,12 @@ from .actor import current_correlation_id, current_namespace, current_principal
 from .audit import append_host_audit
 from .module_ref import _ModuleRef
 from .plan_story_read import get_story, list_plan_stories
-from .repo_read_access import RepoReadRefused, RepoUrlNotAllowed, read_root_kwargs
+from .repo_read_access import (
+    RepoReadRefused,
+    RepoUrlNotAllowed,
+    clone_failure_cause,
+    read_root_kwargs,
+)
 from .rule_learning_records import MAX_SIGNAL_LIMIT, signal_records
 from .story_ci_read import get_story_ci
 from .story_evidence import (  # noqa: F401  (get_story_events is re-exported)
@@ -272,6 +277,15 @@ def _search_clone(pattern: str, root: str) -> dict[str, Any]:
     return _service.search_workspace(pattern, root=root)
 
 
+def _not_available(root: str) -> dict[str, Any]:
+    """Answer a missing clone, with its cause when the failed clone had a known one."""
+    answer: dict[str, Any] = {"ok": False, "reason": NOT_AVAILABLE_REASON}
+    cause = clone_failure_cause(root)
+    if cause is not None:
+        answer["cause"] = cause
+    return answer
+
+
 def _repository_read(
     tool: str, repo: Any, read: Callable[[str], dict[str, Any]]
 ) -> dict[str, Any]:
@@ -302,7 +316,7 @@ def _repository_read(
 
     if not os.path.isdir(root):
         _audit_read(tool, repo, NOT_AVAILABLE_REASON)
-        return {"ok": False, "reason": NOT_AVAILABLE_REASON}
+        return _not_available(root)
 
     result = read(root)
     if not result.get("ok"):
@@ -328,6 +342,10 @@ def read_repository_file(repo: str, path: str) -> dict[str, Any]:
     {"ok": false, "reason": ...}: invalid_repository, repository_access_refused,
     repository_not_available, invalid_path, not_found, file_too_large,
     not_a_text_file, rate_limited (with retry_after_seconds) or read_failed.
+    repository_not_available may carry "cause": clone_access_denied (the forge refused the
+    team's token, or does not show it this repository: check that the team's forge token
+    is valid and covers this repository), clone_timed_out, or clone_failed. No "cause"
+    means none is known.
     """
     return _repository_read(
         "read_repository_file",
@@ -348,6 +366,10 @@ def list_repository_directory(repo: str, path: str = "") -> dict[str, Any]:
     Returns {"ok": true, "path": ..., "entries": [{"name", "type"}]} with type
     "dir" or "file". Failures return {"ok": false, "reason": ...} with the same
     tokens as read_repository_file, plus not_a_directory.
+    repository_not_available may carry "cause": clone_access_denied (the forge refused the
+    team's token, or does not show it this repository: check that the team's forge token
+    is valid and covers this repository), clone_timed_out, or clone_failed. No "cause"
+    means none is known.
     """
     return _repository_read(
         "list_repository_directory",
@@ -370,6 +392,10 @@ def search_repository(repo: str, pattern: str) -> dict[str, Any]:
     with at most 200 matches. Failures return {"ok": false, "reason": ...} with
     the tokens of read_repository_file, plus invalid_pattern, search_timed_out
     and search_failed.
+    repository_not_available may carry "cause": clone_access_denied (the forge refused the
+    team's token, or does not show it this repository: check that the team's forge token
+    is valid and covers this repository), clone_timed_out, or clone_failed. No "cause"
+    means none is known.
     """
     return _repository_read(
         "search_repository",

@@ -254,8 +254,13 @@ def _ensure_clone(url: str) -> tuple[Any, dict | None]:
     """Clone *url*, returning ``(path, None)`` or ``(None, error_dict)``."""
     try:
         return repo_clone.ensure_clone(url), None
-    except (repo_clone.RepoUrlError, repo_clone.RepoCloneError) as exc:
+    except repo_clone.RepoUrlError as exc:
         return None, {"ok": False, "error": str(exc)}
+    except repo_clone.RepoCloneError as exc:
+        error = {"ok": False, "error": str(exc)}
+        if exc.cause is not None:
+            error["cause"] = exc.cause
+        return None, error
 
 
 def _invalid_repo_url(url: Any) -> dict | None:

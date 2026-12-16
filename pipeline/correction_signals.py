@@ -54,13 +54,19 @@ ORIGINATOR_MAX = 200
 PR_COMMENT_SOURCE = "pr_comment"
 
 _ANSI_SEQUENCE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
-_KEY_BLOCK_HEADER = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
+_KEY_BLOCK_HEADER = re.compile(
+    r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|^PuTTY-User-Key-File-\d+:",
+    re.MULTILINE,
+)
 _BLANK_LINE_RUN = re.compile(r"\n{4,}")
 
 
 def _strip_control_characters(text: str) -> str:
+    # Format characters (Cf) such as a zero width space would split a token past redact.
     return "".join(
-        char for char in text if char in "\n\t" or unicodedata.category(char) != "Cc"
+        char
+        for char in text
+        if char in "\n\t" or unicodedata.category(char) not in ("Cc", "Cf")
     )
 
 

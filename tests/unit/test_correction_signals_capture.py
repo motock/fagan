@@ -93,6 +93,33 @@ def test_should_return_empty_when_text_holds_a_private_key_header():
     assert prepare_excerpt(text) == ""
 
 
+def test_should_return_empty_when_text_holds_a_pgp_private_key_block():
+    # Joined at runtime so the test file holds no literal key header for secret scanners.
+    header = "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----"
+    text = f"key follows\n{header}\nlQOYBF\n"
+
+    assert prepare_excerpt(text) == ""
+
+
+def test_should_return_empty_when_text_holds_a_putty_private_key_file():
+    header = "PuTTY-User-" + "Key-File-3: ssh-ed25519\n"
+    text = f"key follows\n{header}Encryption: none\n"
+
+    assert prepare_excerpt(text) == ""
+
+
+def test_should_redact_a_token_split_by_a_zero_width_space():
+    head = "ghp_" + "a1B2" * 3
+    tail = "c3D4" * 6
+    text = "use " + head + "\u200b" + tail + " here"
+
+    result = prepare_excerpt(text)
+
+    assert "[redacted]" in result
+    assert head not in result
+    assert tail not in result
+
+
 def test_should_return_empty_when_a_secret_survives_redaction(monkeypatch):
     monkeypatch.setattr(correction_signals, "redact", lambda text: text)
 

@@ -23,7 +23,7 @@ import re
 import subprocess
 from logging import getLogger
 
-from . import forge_auth, forge_github_notes, forge_github_refs, forge_gitlab_poll
+from . import forge_auth, forge_github_notes, forge_github_refs
 from .forge import CISnapshot, ForgeReadError, PrNote, RateBudget
 from .repo_clone import RepoUrlError, parse_repo_url
 
@@ -47,7 +47,7 @@ def rate_budget(forge: str, repo_url: str) -> RateBudget | None:
     _check_forge(forge)
     host = _host(repo_url)
     if forge == "gitlab":
-        return forge_gitlab_poll.rate_budget(repo_url)
+        return _gitlab_poll().rate_budget(repo_url)
     return _github_budget(host)
 
 
@@ -135,6 +135,18 @@ def merge_commit(forge: str, handle: str) -> str | None:
     if forge != "github":
         return None
     return forge_github_refs.merge_commit(handle)
+
+
+def _gitlab_poll():
+    """The GitLab poll module, imported on first use.
+
+    Imported lazily because it loads :mod:`pipeline.forge_gitlab`, which imports
+    :mod:`pipeline.forge_github`; that module imports this one while it is
+    still loading, so a module-level import here is a circular import.
+    """
+    from . import forge_gitlab_poll
+
+    return forge_gitlab_poll
 
 
 def _github_only(forge: str) -> None:

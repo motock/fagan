@@ -42,22 +42,28 @@ def _without_text(name: str, status: str) -> InstructionFile:
     return InstructionFile(name=name, status=status, text=None)
 
 
-def _read_one(root: Path, resolved_root: Path, name: str) -> InstructionFile:
-    path = root / name
+def _read_one(root: str, name: str) -> InstructionFile:
+    # Containment is checked on realpath strings, not Path.is_relative_to: CodeQL's
+    # path-injection model recognises the string prefix test as a sanitizer.
+    prefix = root if root.endswith(os.sep) else root + os.sep
+    path = os.path.join(root, name)
     if not os.path.lexists(path):
         return _absent(name)
-    resolved = path.resolve()
-    if not resolved.is_relative_to(resolved_root):
+    resolved = os.path.normpath(os.path.realpath(path))
+    if not resolved.startswith(prefix):
         return _without_text(name, "escapes_root")
-    if not resolved.is_file():
+    if not os.path.isfile(resolved):
         return _without_text(name, "not_a_file")
-    if resolved.stat().st_size > MAX_FILE_BYTES:
-        return _without_text(name, "too_large")
     try:
-        raw = resolved.read_bytes()
+        if os.path.getsize(resolved) > MAX_FILE_BYTES:
+            return _without_text(name, "too_large")
+        with open(resolved, "rb") as handle:
+            raw = handle.read(MAX_FILE_BYTES + 1)
     except OSError as exc:
         logger.warning("repo instructions file unreadable", extra={"file": name, "error_type": type(exc).__name__})
         return _without_text(name, "unreadable")
+    if len(raw) > MAX_FILE_BYTES:
+        return _without_text(name, "too_large")
     if b"\x00" in raw[:_BINARY_SNIFF_BYTES]:
         return _without_text(name, "binary")
     try:
@@ -73,11 +79,10 @@ def _read_one(root: Path, resolved_root: Path, name: str) -> InstructionFile:
 
 def read_instruction_files(root: str | Path) -> tuple[InstructionFile, ...]:
     """Return one entry per name in ``INSTRUCTION_FILES``, in that order."""
-    root_path = Path(root)
-    if not root_path.is_dir():
+    if not os.path.isdir(root):
         return tuple(_absent(name) for name in INSTRUCTION_FILES)
-    resolved_root = root_path.resolve()
-    return tuple(_read_one(root_path, resolved_root, name) for name in INSTRUCTION_FILES)
+    resolved_root = os.path.normpath(os.path.realpath(root))
+    return tuple(_read_one(resolved_root, name) for name in INSTRUCTION_FILES)
 
 
 def present_names(files: tuple[InstructionFile, ...]) -> tuple[str, ...]:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from pathlib import Path
 from unittest.mock import patch
 
 from pipeline import repo_instructions as ri
@@ -99,6 +98,16 @@ def test_should_refuse_a_symlink_that_escapes_the_root(tmp_path):
     assert _status(ri.read_instruction_files(root), "CLAUDE.md").status == "escapes_root"
 
 
+def test_should_refuse_a_symlink_into_a_sibling_sharing_the_root_prefix(tmp_path):
+    sibling = tmp_path / "repo-evil"
+    sibling.mkdir()
+    (sibling / "secret.md").write_text(TEXT)
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "CLAUDE.md").symlink_to(sibling / "secret.md")
+    assert _status(ri.read_instruction_files(root), "CLAUDE.md").status == "escapes_root"
+
+
 def test_should_follow_a_symlink_to_agents_md_inside_the_root(tmp_path):
     (tmp_path / "AGENTS.md").write_text(TEXT)
     (tmp_path / "CLAUDE.md").symlink_to(tmp_path / "AGENTS.md")
@@ -116,7 +125,7 @@ def test_should_report_unreadable_when_the_read_fails_and_log_only_the_error_typ
     (tmp_path / "CLAUDE.md").write_text(TEXT)
     with (
         caplog.at_level(logging.WARNING),
-        patch.object(Path, "read_bytes", side_effect=PermissionError("secret path /x")),
+        patch.object(ri, "open", side_effect=PermissionError("secret path /x"), create=True),
     ):
         item = _status(ri.read_instruction_files(tmp_path), "CLAUDE.md")
     assert item.status == "unreadable"

@@ -253,7 +253,7 @@ def parse_repo_url(
     host = (split.hostname or "").lower()
     if not host:
         raise _deny(url, "repository URL must name a host")
-    if host not in _allowed_hosts(env):
+    if host not in allowed_hosts(env):
         raise _deny(url, f"repository host {host!r} is not allowed")
     try:
         port = split.port
@@ -296,7 +296,8 @@ def _file_segments(url: str, path: str) -> list[str]:
     return segments
 
 
-def _allowed_hosts(env: Mapping[str, str]) -> frozenset[str]:
+def allowed_hosts(env: Mapping[str, str]) -> frozenset[str]:
+    """Return the lower-cased ``PIPELINE_REPO_URL_HOSTS`` entries."""
     raw = env.get("PIPELINE_REPO_URL_HOSTS", DEFAULT_REPO_URL_HOSTS)
     hosts = {entry.strip().lower() for entry in raw.split(",")}
     hosts.discard("")

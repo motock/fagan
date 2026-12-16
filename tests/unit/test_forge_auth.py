@@ -114,7 +114,11 @@ def test_non_integer_config_count_is_treated_as_zero(seam):
 def test_seam_is_asked_for_the_bound_teams_forge_token(seam):
     with bind_namespace(TEAM):
         forge_auth.env_kw({})
-    assert seam == [CredentialRef("forge", "github_token", namespace=TEAM)]
+    assert seam == [
+        CredentialRef("forge", "github_token", namespace=TEAM),
+        CredentialRef("forge", "gitlab_token", namespace=TEAM),
+        CredentialRef("forge", "gitlab_base_url", namespace=TEAM),
+    ]
 
 
 def test_unexpected_seam_error_propagates(monkeypatch):

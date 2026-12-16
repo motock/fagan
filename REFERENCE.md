@@ -3171,6 +3171,20 @@ The purposes resolved through the seam in this release:
   team namespace, and a team without a token gets none, so its remote calls fail.
   The operator's own stored `gh` login and git config are hidden from a team
   namespace's commands too, so a team without a token cannot act as the operator.
+  `gitlab_token` and `gitlab_base_url` do the same for a team on GitLab. A team
+  namespace's child processes get `GITLAB_TOKEN` and `GITLAB_HOST` (the origin)
+  from them, and the pipeline's own git commands for that team get a credential
+  helper for that origin only. The helper answers git with username `oauth2` and
+  the token read from `GITLAB_TOKEN` in the child environment, so the token never
+  appears in a URL or argv. `gitlab_base_url` must be a bare
+  `https://<host>[:<port>]` origin (no userinfo, path, query or fragment); when the
+  credential is missing the origin is `https://gitlab.com`. The origin's host, with
+  its port when not 443, must be listed in `PIPELINE_REPO_URL_HOSTS`. An origin that
+  fails either check gives the team no GitLab values at all, and the log names only
+  the namespace. Team commands never see the operator's GitLab variables
+  (`GITLAB_TOKEN`, `GLAB_TOKEN`, `CI_JOB_TOKEN`, `GITLAB_HOST`, `GL_HOST`,
+  `GITLAB_URI`, `GITLAB_API_HOST`), and the operator's glab config directory is
+  replaced by an empty one.
 - `notification` — the reference a notification channel instance configures: `password_ref` (e-mail), `webhook_url_ref` (Slack), or `url_ref` and `secret_ref` (the signed `webhook` type; see "Notification routing"). The lookup carries the namespace the notice is being delivered for, so a credentials plugin can tell which team a notice belongs to.
 - `secret` — a `secret://<provider>/<name>` reference. `env` reads an
   environment variable and only in the `default` namespace; `file` reads a file

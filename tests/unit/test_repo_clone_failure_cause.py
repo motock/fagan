@@ -22,7 +22,6 @@ from typing import Any
 
 import pytest
 
-import pipeline.server as p
 from pipeline import (
     access_hooks,
     actor,
@@ -366,14 +365,10 @@ def test_ungranted_repository_is_refused_without_a_clone_and_without_a_cause(
 
 
 def test_save_plan_with_a_refused_clone_returns_the_cause(
-    tmp_path: Path,
+    plan_dir: Path,
     repos_root: Path,
     clone: FakeClone,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    plan_dir = tmp_path / "plans"
-    plan_dir.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", plan_dir)
     clone.errors[DEFAULT_NAMESPACE] = _clone_error(ACCESS_DENIED)
     plan = {"name": "p1", "repo_url": GRANTED_URL, "epics": [{"stories": [{}]}]}
 

@@ -34,13 +34,6 @@ def matrix_minimum(ci_text: str) -> tuple[int, int]:
     return min(matrix_versions(ci_text))
 
 
-def macos_excluded_versions(ci_text: str) -> list[tuple[int, int]]:
-    pairs = re.findall(
-        r"-\s*os:\s*macos-latest\s*\n\s*python-version:\s*[\"'](\d+)\.(\d+)[\"']", ci_text
-    )
-    return [(int(a), int(b)) for a, b in pairs]
-
-
 def ruff_target() -> tuple[int, int]:
     raw = tomllib.loads(PYPROJECT.read_text())["tool"]["ruff"]["target-version"]
     match = re.fullmatch(r"py(\d)(\d+)", raw)
@@ -60,12 +53,6 @@ def test_should_match_ruff_target_to_ci_matrix_minimum():
 
 def test_should_match_ci_matrix_minimum_to_installer_floor():
     assert matrix_minimum(CI_YML.read_text()) == installer_minimum()
-
-
-def test_should_leave_exactly_one_macos_version_unexcluded():
-    text = CI_YML.read_text()
-    remaining = set(matrix_versions(text)) - set(macos_excluded_versions(text))
-    assert len(remaining) == 1
 
 
 def test_should_raise_when_matrix_line_is_absent():

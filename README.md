@@ -10,7 +10,7 @@
 
 *A real story ([STE-1, PR #986](https://github.com/motock/fagan/pull/986)) crossing the board: implemented by an open-weight model, sent back once by review, merged. 14 minutes, time-lapsed.*
 
-**Try it** (macOS; Linux via Ollama or LM Studio), then see the [Quickstart](#quickstart):
+**Try it** (Linux), then see the [Quickstart](#quickstart):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/motock/fagan/master/scripts/remote-install.sh | bash
@@ -43,11 +43,13 @@ modes — it is not a hands-off "describe a feature, get a PR" tool yet.
 
 ## Platform support
 
-Developed and run day-to-day on **macOS**. The core (MCP server, dashboard,
-Claude-backend dispatch/review, the full test suite) is plain Python and CI
-tests it on Ubuntu across Python 3.11–3.14 on every pull request and push,
-plus macOS on 3.14 on every push to master and nightly. Two pieces are
-**macOS-only**:
+The core (MCP server, dashboard, Claude-backend dispatch/review, the full test
+suite) is plain Python and runs on Linux and in the container images. CI tests
+it on Ubuntu across Python 3.11–3.14 on every pull request, on every push to
+master and nightly. macOS is no longer supported or tested.
+
+Two macOS-only pieces remain in the repository. They are kept as they are,
+without support:
 
 - **`launchd/*.plist`** — the scheduler/MLX-supervisor/usage-poller are
   packaged as launchd jobs on macOS. On Linux, render the systemd equivalent
@@ -571,8 +573,7 @@ For the one-command guided setup (flags, configuration keys, secure defaults, tr
 
 ## Prerequisites
 
-- **Python 3.11+** and the project venv. CI tests 3.11–3.14 on Ubuntu and
-  3.14 on macOS on every push to master and nightly.
+- **Python 3.11+** and the project venv. CI tests 3.11–3.14 on Ubuntu.
 - **git** on PATH.
 - **Claude Code CLI** (`claude`).
 - **The active forge's CLI** — `PIPELINE_FORGE` selects the code host

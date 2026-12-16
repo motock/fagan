@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import threading
+from collections.abc import Mapping
 from logging import getLogger
 from typing import Any, Protocol
 
@@ -197,6 +198,45 @@ def _hostname(url: str) -> str | None:
     return match.group(1).lower() if match else None
 
 
+# ---------------------------------------------------------------------------
+# Operator GitLab host list
+# ---------------------------------------------------------------------------
+# Self-managed GitLab hosts that do not contain "gitlab" in their name. Read on
+# every call, never cached, so a changed environment is seen at once.
+_GITLAB_HOSTS_ENV = "PIPELINE_GITLAB_HOSTS"
+_BARE_HOST_RE = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?")
+
+
+def gitlab_hosts(environ: Mapping[str, str] | None = None) -> frozenset[str]:
+    """The hosts ``PIPELINE_GITLAB_HOSTS`` lists as GitLab, lowercased.
+
+    Entries are comma-separated bare host names. A scheme, port, path,
+    userinfo, wildcard or inner space is refused with a ``ValueError`` that
+    names the variable but never the entry, so a mistyped value cannot leak
+    into a log or traceback.
+    """
+    raw = (os.environ if environ is None else environ).get(_GITLAB_HOSTS_ENV, "")
+    hosts: set[str] = set()
+    for item in raw.split(","):
+        entry = item.strip().lower()
+        if not entry:
+            continue
+        if not _BARE_HOST_RE.fullmatch(entry):
+            raise ValueError(f"{_GITLAB_HOSTS_ENV} lists a value that is not a host name")
+        hosts.add(entry)
+    return frozenset(hosts)
+
+
+def is_gitlab_host(host: str, environ: Mapping[str, str] | None = None) -> bool:
+    """True when ``host`` is GitLab: ``gitlab.com``, a name containing
+    ``gitlab``, or a host the operator listed in ``PIPELINE_GITLAB_HOSTS``.
+    """
+    name = host.lower().split(":", 1)[0]
+    if not name:
+        return False
+    return name == "gitlab.com" or "gitlab" in name or name in gitlab_hosts(environ)
+
+
 def resolve_forge_name(repo_root: str) -> str:
     """Resolve the active forge name from ``PIPELINE_FORGE``.
 
@@ -216,7 +256,7 @@ def resolve_forge_name(repo_root: str) -> str:
 
     url = _remote_url(repo_root)
     host = _hostname(url) if url else None
-    if host and "gitlab" in host:
+    if host and is_gitlab_host(host):
         return "gitlab"
     if host and "github" in host:
         return "github"
@@ -317,5 +357,7 @@ __all__ = [
     "CIStatusUnreadable",
     "Forge",
     "get_forge",
+    "gitlab_hosts",
+    "is_gitlab_host",
     "resolve_forge_name",
 ]

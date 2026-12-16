@@ -3427,7 +3427,8 @@ an unconfigured deployment would 404 on every scheduled tick, burn the
 | Variable | Default | Purpose |
 |---|---|---|
 | `PIPELINE_TICKET_PROVIDER` | `auto` | `auto` \| `none` \| `plane` \| `jira` — see table above, or an operator-supplied provider via `PIPELINE_TICKET_PROVIDER_PLUGIN` |
-| `PIPELINE_FORGE` | `auto` | `auto` \| `github` \| `gitlab` — the code host whose CLI the pipeline drives, or an operator-supplied adapter via `PIPELINE_FORGE_PLUGIN`. `auto` resolves from the origin remote's hostname (falling back to `github` for an unrecognised host); an unknown value raises |
+| `PIPELINE_FORGE` | `auto` | `auto` \| `github` \| `gitlab` — the code host whose CLI the pipeline drives, or an operator-supplied adapter via `PIPELINE_FORGE_PLUGIN`. `auto` resolves from the origin remote's hostname: a host containing `gitlab`, `gitlab.com`, or one listed in `PIPELINE_GITLAB_HOSTS` is GitLab, and any other host falls back to `github`; an unknown value raises |
+| `PIPELINE_GITLAB_HOSTS` | *(unset → none)* | Comma-separated bare host names (for example `code.acme.com`) that `auto` treats as GitLab, in addition to any host containing `gitlab`. Entries are case-insensitive and whitespace-tolerant; a value with a scheme, port, path, userinfo, wildcard or inner space is a resolve error, and the message names the variable only |
 | `PIPELINE_FORGE=gitlab` | — | The image ships `glab`; outside the image install it. The token is read from `GITLAB_TOKEN`. The pipeline then drives GitLab merge requests instead of GitHub pull requests; CI status is read from the pipelines API, so a failed job's trace is available for rework feedback |
 | `PIPELINE_IDENTITY_PLUGIN` | *(unset → off)* | `module:attr` factory `(secret_reader, env) -> IdentityProvider` — see the "Plugins (operator-supplied adapters)" section |
 | `PIPELINE_AUTHORIZER_PLUGIN` | *(unset → off)* | `module:attr` factory `() -> Authorizer` — see the "Plugins (operator-supplied adapters)" section |

@@ -7,6 +7,7 @@ probe is the only external boundary, so these tests patch
 """
 
 import logging
+import secrets
 
 import pytest
 
@@ -202,12 +203,16 @@ def test_new_helpers_are_exported(name):
 
 
 def test_auto_unrecognised_remote_warning_omits_url_credentials(monkeypatch, caplog):
-    _patch_remote(monkeypatch, "https://ci-bot:s3cr3t-token@code.acme.com/o/r.git")
+    # A per-run random secret, not a literal: no credential-bearing URL is
+    # hard-coded in the source, yet the check still proves the password is
+    # never logged.
+    token = secrets.token_hex(16)
+    _patch_remote(monkeypatch, f"https://ci-bot:{token}@code.acme.com/o/r.git")
 
     with caplog.at_level(logging.WARNING, logger="pipeline.forge"):
         assert forge_mod.resolve_forge_name("/repo") == "github"
 
     logged = " ".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
-    assert "s3cr3t-token" not in logged
+    assert token not in logged
     assert "ci-bot" not in logged
     assert "code.acme.com" in logged

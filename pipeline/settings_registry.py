@@ -575,6 +575,39 @@ CORE_REGISTRY: dict[str, SettingKey] = {
             bounds=(0, 50),
         ),
         SettingKey(
+            # Correction-signal rule proposals (ADR 0018). Off by default; the
+            # deployment layer's false is a kill switch for every team.
+            name="rule_proposals_enabled",
+            type="bool",
+            kind="ceiling",
+            safe_value=False,
+            allowed_layers=("deployment", "org", "team"),
+            legacy_env="",
+            tighter=_off_is_tighter,
+        ),
+        SettingKey(
+            # Occurrences of one correction class before a rule is proposed.
+            # Never below 3, the ADR 0018 floor.
+            name="rule_proposal_min_occurrences",
+            type="int",
+            kind="pref",
+            safe_value=3,
+            allowed_layers=("org", "team"),
+            legacy_env="",
+            bounds=(3, 20),
+        ),
+        SettingKey(
+            # The look-back window for correction signals. Never above 90 days,
+            # the signal retention period.
+            name="rule_proposal_window_days",
+            type="int",
+            kind="pref",
+            safe_value=30,
+            allowed_layers=("org", "team"),
+            legacy_env="",
+            bounds=(1, 90),
+        ),
+        SettingKey(
             # The Jira Cloud site and its service account. Org layer only: the
             # token reference is a tenant credential, not a team preference.
             name="jira_site",

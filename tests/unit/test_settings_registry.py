@@ -32,6 +32,9 @@ def test_registry_holds_exactly_the_eight_plan_keys():
         "overlord_precedent_limit",
         "test_scope_always",
         "test_scope_related_max",
+        "rule_proposals_enabled",
+        "rule_proposal_min_occurrences",
+        "rule_proposal_window_days",
         "repo_instructions_proposals",
     }
     assert "overlord_precedent_limit" in REGISTRY
@@ -107,6 +110,9 @@ def test_legacy_env_names_are_the_plan_names():
         "overlord_precedent_limit": "",
         "test_scope_always": "",
         "test_scope_related_max": "",
+        "rule_proposals_enabled": "",
+        "rule_proposal_min_occurrences": "",
+        "rule_proposal_window_days": "",
         "repo_instructions_proposals": "",
     }
     assert REGISTRY["dispatch_hold"].legacy_env == ""

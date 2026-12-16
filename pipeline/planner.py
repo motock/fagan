@@ -603,7 +603,9 @@ def build_decompose_context_block(repo_root: str | Path) -> str:
     context = (config or {}).get("context")
     if not context:
         return ""
-    sources = ctxsrc.sources_for_phase(ctxsrc.normalize_context_sources(context), "decompose")
+    sources = ctxsrc.sources_for_phase(
+        ctxsrc.normalize_context_sources(context, repo_level=True), "decompose"
+    )
     resolved = []
     for source in sources:
         try:

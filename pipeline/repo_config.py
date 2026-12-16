@@ -65,7 +65,7 @@ def _validate_context(value) -> None:
             raise RepoConfigError(
                 f"unknown key in .fagan.json context: {key!r} (only 'sources' is allowed)"
             )
-    errors = validate_context_config(value)
+    errors = validate_context_config(value, repo_level=True)
     if errors:
         raise RepoConfigError("; ".join(errors))
 

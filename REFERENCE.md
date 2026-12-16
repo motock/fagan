@@ -3980,6 +3980,8 @@ request.
 
 Caps: 5 reopens per story (`comment_reopens`), 10 held entries (an 11th is refused `held_full`), 10 queued entries (an 11th is refused `queue_full`). `guidance_ids` keeps the newest 200 ids, and a repeated `guidance_id` is refused `duplicate`.
 
+Queued guidance is applied by `drain_queued` when the reviewer approves the story: the approval is announced and the pull request opens as usual, then each queued comment is fenced into `review_feedback` and the story goes to `changes_requested` (not `pr_open`), with one `review_changes_requested` notice (or a `story_parked` notice when the reopen cap parks it with `comment_cap`), so the reviewer's comments are acted on rather than lost; a failed pull-request open leaves the queue for the retry.
+
 A refusal writes nothing to the manifest and records one `story.guidance_refused` audit event whose only detail is the reason token: `not_scheduler`, `bad_argument`, `no_such_plan`, `no_such_story`, `locked`, `story_closed`, `duplicate`, `held_full` or `queue_full`. A plan name that is not a valid key is refused without an audit record, because the audit file is named after the plan. Accepted applications record `story.guidance_applied` (or `story.guidance_held`) with the plan, story key, `guidance_id`, `source` and outcome. They never carry the comment text or the author label.
 
 Quoted text is fenced with pipeline feedback markers (the CI-rework and prior-feedback headers, and the rebase-conflict brief's opening phrase) replaced by `[pipeline marker removed]`, so a later CI round never cuts the fence short.

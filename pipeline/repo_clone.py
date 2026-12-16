@@ -94,6 +94,8 @@ _LOCAL_PREFIX = "refs/heads/"
 
 _ALLOWED_SCHEMES = ("https",)
 _SEGMENT_RE = re.compile(r"[A-Za-z0-9._-]+")
+# ``host:port`` allow-list entry; the port is digits with no leading zero.
+_HOST_PORT_ENTRY_RE = re.compile(r"(?P<host>[^:]+):(?P<port>[1-9][0-9]{0,4})")
 _PATH_RE = re.compile(r"/([^/]+)/([^/]+)")
 _HTTPS_PREFIX = "https://"
 _WHITESPACE_RE = re.compile(r"\s")
@@ -253,16 +255,16 @@ def parse_repo_url(
     host = (split.hostname or "").lower()
     if not host:
         raise _deny(url, "repository URL must name a host")
-    if host not in allowed_hosts(env):
-        raise _deny(url, f"repository host {host!r} is not allowed")
     try:
         port = split.port
     except ValueError:
         raise _deny(url, "repository URL has a malformed port") from None
-    if port not in (None, 443):
-        raise _deny(url, f"repository URL port {port!r} is not allowed")
+    # A bare host entry allows 443 only; ``host:P`` allows exactly that port.
+    key = host if port in (None, 443) else f"{host}:{port}"
+    if key not in allowed_hosts(env):
+        raise _deny(url, f"repository host {key!r} is not allowed")
     owner, repo = _split_path(url, split.path)
-    return host, owner, repo
+    return key, owner, repo
 
 
 def _parse_file_url(
@@ -297,11 +299,27 @@ def _file_segments(url: str, path: str) -> list[str]:
 
 
 def allowed_hosts(env: Mapping[str, str]) -> frozenset[str]:
-    """Return the lower-cased ``PIPELINE_REPO_URL_HOSTS`` entries."""
+    """Return the allow-list keys from ``PIPELINE_REPO_URL_HOSTS``.
+
+    A bare ``host`` entry is its own key. A ``host:port`` entry is kept as
+    ``host:port`` and allows exactly that port; ``host:443`` is the bare host.
+    A malformed entry (no host, a port outside 1-65535, leading zeros, a
+    non-digit) allows nothing and is dropped, as an unknown host would be.
+    """
     raw = env.get("PIPELINE_REPO_URL_HOSTS", DEFAULT_REPO_URL_HOSTS)
-    hosts = {entry.strip().lower() for entry in raw.split(",")}
-    hosts.discard("")
-    return frozenset(hosts)
+    keys = {_allow_list_key(entry.strip().lower()) for entry in raw.split(",")}
+    return frozenset(key for key in keys if key)
+
+
+def _allow_list_key(entry: str) -> str | None:
+    if ":" not in entry:
+        return entry
+    match = _HOST_PORT_ENTRY_RE.fullmatch(entry)
+    if match is None or int(match.group("port")) > 65535:
+        return None
+    if match.group("port") == "443":
+        return match.group("host")
+    return entry
 
 
 def _split_path(url: str, path: str) -> tuple[str, str]:
@@ -339,7 +357,9 @@ def managed_path(url: str, environ: Mapping[str, str] | None = None) -> Path:
             "PIPELINE_REPOS_ROOT is required to compute a managed repository path"
         )
     root = Path(raw_root)
-    target = root / host / owner / repo
+    # ``:`` in ``host:port`` is not a portable filename character; ``_`` is not
+    # a DNS label character, so a ported directory never matches a bare host's.
+    target = root / host.replace(":", "_") / owner / repo
     resolved_root = Path(os.path.realpath(root))
     resolved_target = Path(os.path.realpath(target))
     if resolved_target == resolved_root or not resolved_target.is_relative_to(

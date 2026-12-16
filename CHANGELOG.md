@@ -29,6 +29,7 @@ in practice.
 
 ### Added
 
+- **A repository host on a non-443 port:** `PIPELINE_REPO_URL_HOSTS` accepts a `host:port` entry, which allows exactly that port for that host (for a self-managed GitLab that listens on another port). A bare host entry still allows only 443, and `host:443` is the bare host. The host is reported as `host:port` in the clone path and in the team GitLab origin check. Malformed entries allow nothing.
 - **Forge read verbs `test_report` and `pr_notes`:** the forge protocol gains two optional, read-only verbs for the CI-evidence and PR-comment-trigger work, so neither has to be fitted onto a GitHub-shaped interface later. GitLab answers both from its pipelines and merge-request notes APIs; GitHub and plugin adapters answer "not available" (`None` and `[]`) until those features land. Every returned text field is untrusted, sanitized and bounded. Nothing calls the verbs yet.
 - **Plan guidance accepts the source kind `linear`:** a plan's guidance record may name `linear` as its source, with a ref such as `ENG-123`, for the enterprise Linear intake. Core adds no Linear client, setting or intake; `jira` and `github` are unchanged.
 - **Self-managed GitLab hosts under `auto`:** `PIPELINE_GITLAB_HOSTS` lists bare host names (comma-separated) that `auto` resolves as GitLab, so a remote such as `code.acme.com` no longer falls back to GitHub. Unset keeps the old rule; a malformed entry is a resolve error that names the variable, not the value.

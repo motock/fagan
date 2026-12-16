@@ -19,7 +19,9 @@ import os
 import re
 import subprocess
 import threading
+import unicodedata
 from collections.abc import Mapping
+from dataclasses import dataclass
 from logging import getLogger
 from typing import Any, Protocol
 
@@ -56,6 +58,76 @@ class CIStatusUnreadable(Exception):
     mistaken for "no CI configured" - the latter permits merging without
     checks, the former refuses the merge.
     """
+
+
+# ---------------------------------------------------------------------------
+# Read verbs: test reports and merge-request notes
+# ---------------------------------------------------------------------------
+# Data only. Nothing in the dispatch path calls these yet; the CI-evidence and
+# PR-comment-trigger features are the first callers. Every field is untrusted
+# text from the forge, so every field is bounded by the limits below.
+MAX_FAILING_CASES = 50
+MAX_CASE_TEXT = 500
+MAX_NOTES = 100
+MAX_NOTE_BODY = 4000
+
+# A GitLab ``glpat-`` access token. ``story_evidence.redact`` does not know this
+# shape, so it is masked here as well.
+GITLAB_TOKEN_RE = re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")
+
+
+@dataclass(frozen=True)
+class TestCase:
+    """One test case of a forge test report, text already sanitized."""
+
+    suite: str
+    name: str
+    status: str
+    message: str
+
+
+@dataclass(frozen=True)
+class TestReport:
+    """The counts of one pipeline's test report, plus its failing cases.
+
+    ``failing`` holds only failed and errored cases, capped at
+    :data:`MAX_FAILING_CASES`; the counts are the forge's own totals.
+    """
+
+    total: int
+    passed: int
+    failed: int
+    skipped: int
+    errored: int
+    failing: tuple[TestCase, ...]
+
+
+@dataclass(frozen=True)
+class PrNote:
+    """One human comment on a pull or merge request, text already sanitized."""
+
+    author_forge_id: str
+    author_username: str
+    created_at: str
+    body: str
+
+
+def sanitize_untrusted(text: str, limit: int) -> str:
+    """Make forge-supplied text safe to log, store or show, then bound it.
+
+    Control characters (the terminal escapes among them) are stripped except
+    newline and tab. Secrets are redacted before truncation, so a token is
+    never cut in half and left readable at the end of the slice.
+    """
+    # Function-local: story_evidence reaches this module through the service
+    # import chain, so a module-level import here is a cycle.
+    from .story_evidence import REDACTED, redact
+
+    kept = "".join(
+        ch for ch in text if ch in "\n\t" or unicodedata.category(ch) != "Cc"
+    )
+    masked = redact(GITLAB_TOKEN_RE.sub(REDACTED, kept))
+    return masked[:limit]
 
 
 class CISnapshot(dict):
@@ -118,6 +190,28 @@ class Forge(Protocol):
 
     def pr_state(self, handle: str) -> str:
         """One of MERGED | OPEN | CLOSED | UNKNOWN for ``handle``."""
+        ...
+
+    # -- read verbs (optional) --------------------------------------------
+    # Not in ``_FORGE_METHODS``: a plugin adapter without them still loads.
+    # Callers reach them as ``getattr(forge, "test_report", None)`` and treat
+    # a missing verb exactly like a failed read. Both return data the forge
+    # wrote, never commands: the text is untrusted and bounded.
+    def test_report(self, branch: str, sha: str) -> TestReport | None:
+        """The test report of the latest pipeline for ``sha``, or None.
+
+        None means "not available": no pipeline, no report, an unreadable
+        read, or a malformed count. It never means "zero tests".
+        """
+        ...
+
+    def pr_notes(self, handle: str, since: str | None) -> list[PrNote]:
+        """Human notes on the PR ``handle``, oldest first; [] when unreadable.
+
+        ``since`` (an ISO-8601 timestamp) keeps only notes created strictly
+        after it. System notes are never returned. At most
+        :data:`MAX_NOTES` notes are returned.
+        """
         ...
 
     # -- CI verbs ---------------------------------------------------------
@@ -369,6 +463,10 @@ __all__ = [
     "CANCELLED",
     "CI_STATES",
     "FAIL",
+    "MAX_CASE_TEXT",
+    "MAX_FAILING_CASES",
+    "MAX_NOTES",
+    "MAX_NOTE_BODY",
     "NONE",
     "NOT_STARTED",
     "NOT_STARTED_REASON",
@@ -378,8 +476,12 @@ __all__ = [
     "CISnapshot",
     "CIStatusUnreadable",
     "Forge",
+    "PrNote",
+    "TestCase",
+    "TestReport",
     "get_forge",
     "gitlab_hosts",
     "is_gitlab_host",
     "resolve_forge_name",
+    "sanitize_untrusted",
 ]

@@ -3036,6 +3036,40 @@ which sees the requests and responses, is what would prevent under-reporting.
 Review runs are not part of this drop: the review runs in the control plane's
 own process under a bound usage scope, so its calls are recorded directly.
 
+## Forge read verbs (`test_report`, `pr_notes`)
+
+Two optional read verbs on the forge protocol (`pipeline/forge.py`). Nothing in
+the dispatch path calls them yet; the CI-evidence and PR-comment-trigger work
+are their first callers. They return data the forge wrote and never commands.
+
+| Verb | Returns | GitLab (`pipeline/forge_gitlab.py`) | GitHub and plugin adapters |
+| --- | --- | --- | --- |
+| `test_report(branch, sha)` | `TestReport` (counts plus the failed and errored cases) or `None` | The latest pipeline for `sha`, then `projects/:id/pipelines/<id>/test_report` | `None` (not yet implemented) |
+| `pr_notes(handle, since)` | `list[PrNote]`, oldest first | `projects/<path>/merge_requests/<iid>/notes`, the handle parsed as `pr_state` parses it | `[]` (not yet implemented) |
+
+Callers reach them as `getattr(forge, "test_report", None)`. A plugin adapter
+that omits them still loads: they are deliberately absent from the required
+verb list. `None` and `[]` both mean "not available", never "zero tests" or
+"no notes". Any failed read (no pipeline, `glab` error, unparseable or
+malformed JSON) is `None` or `[]`, and a malformed count voids the whole test
+report rather than part of it.
+
+Every text field is untrusted and passes `sanitize_untrusted`: control
+characters other than newline and tab are stripped, secrets are redacted, and
+the text is truncated. The bounds are fixed in code:
+
+| Limit | Value | Applies to |
+| --- | --- | --- |
+| `MAX_FAILING_CASES` | 50 | `TestReport.failing`, the first failed and errored cases in payload order |
+| `MAX_CASE_TEXT` | 500 | Suite, case name, failure message, note author and timestamp |
+| `MAX_NOTES` | 100 | Notes returned, the oldest after `since` is applied |
+| `MAX_NOTE_BODY` | 4000 | A note body |
+
+System notes are never returned. A note without an author id is dropped.
+`since` is an ISO-8601 timestamp; a note is kept only when created strictly
+after it, and a timestamp without an offset is read as UTC. A malformed
+`since` is a `ValueError` from `parse_notes`, which `pr_notes` turns into `[]`.
+
 ## Plugins (operator-supplied adapters)
 
 Each architectural seam has a built-in default. An operator can replace it by

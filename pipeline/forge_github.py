@@ -42,6 +42,8 @@ from .forge import (
     CISnapshot,
     CIStatusUnreadable,
     Forge,
+    PrNote,
+    TestReport,
 )
 
 if TYPE_CHECKING:
@@ -336,6 +338,17 @@ class GitHubForge(Forge):
         from .ci import _ci_rerun
 
         return _ci_rerun(sha)
+
+    # -- read verbs (optional; see the Forge protocol) ---------------------
+    # Not answered yet: the CI-evidence work fills in test_report and the
+    # PR-comment-trigger work fills in pr_notes. Until then "not available".
+    def test_report(self, branch: str, sha: str) -> TestReport | None:
+        """No test report yet; the CI-evidence work implements this verb."""
+        return None
+
+    def pr_notes(self, handle: str, since: str | None) -> list[PrNote]:
+        """No PR notes yet; the PR-comment-trigger work implements this verb."""
+        return []
 
     # -- CI verbs: the implementations ------------------------------------
     @staticmethod

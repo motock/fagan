@@ -2442,6 +2442,7 @@ still decide what is permitted, and nothing in the block grants an action.
   unavailable`, naming the plan, story, phase and exception type, never its
   message) and the ruling proceeds without precedent. A settings record that
   cannot be read counts as `0` for that ruling, so no block is shown.
+- **Corrections (ADR 0018):** while the team's `rule_proposals_enabled` is on, a human resolution with a rationale and a resolution that disagrees with its ruling are also stored as correction signals (see "Correction signals (ADR 0018)"); inferred backfill resolutions never are.
 
 ## Correction signals (ADR 0018)
 
@@ -2465,6 +2466,7 @@ A correction signal is one record of a correction to the pipeline's work: a revi
   - `no_such_story`: the plan or the story is not in that namespace's manifest.
   - `not_recorded`: capture wrote nothing, because the setting is off or the store has no capability.
 - **Repository identity (`repo_identity_from_url`, `pipeline/repo_identity.py`):** accepts `https://`, `ssh://git@` and scp-like `git@host:owner/name` URLs. It returns `host/owner/name` with the host lower-cased and a trailing `/` or `.git` removed, or `None` for anything else, including credentials, a port, a query, a fragment or a path that is not exactly two segments. It never logs the URL.
+- **Human resolutions (`record_human_resolution`, `pipeline/triage_outcomes.py`):** a resolution with a non-empty rationale records a `human_guidance` signal, and one whose human action disagrees with the ruling it links to records an `overturned_ruling` signal, both only while `rule_proposals_enabled` is on. Inferred backfill resolutions (`inferred=True`) never produce a signal.
 
 ## Park options
 

@@ -11,9 +11,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import advance_merge as _home
-from . import bound_records, merge_approval, repo_structure
+from . import bound_records, forge_poll, merge_approval, repo_structure
 from .branch_names import recorded_kwargs
 from .ci import SettingsContext, gate_record
+from .forge import resolve_forge_name
 from .module_ref import _ModuleRef
 from .telemetry import record_merge_result
 
@@ -192,6 +193,30 @@ def _record_merged(
     record_merge_result("merged")
 
 
+def _record_merge_sha(plan_name: str, key: str, story: dict[str, Any]) -> None:
+    """Store the merged PR's merge commit sha as ``merged_sha``, best effort.
+
+    ADR 0017 decision 13 reads it to map a red default branch to candidate
+    merges. A failure is logged by exception type only (forge text stays out
+    of the log) and never changes the merge outcome.
+    """
+    from .pr import _repo_root
+
+    try:
+        forge = resolve_forge_name(_repo_root())
+        sha = forge_poll.merge_commit(forge, story.get("pr_url", ""))
+    except Exception as exc:  # noqa: BLE001 - best effort, the merge has landed
+        logging.getLogger("pipeline").warning(
+            "merged_sha not recorded: plan=%s story=%s error=%s",
+            plan_name,
+            key,
+            type(exc).__name__,
+        )
+        return
+    if sha is not None:
+        story["merged_sha"] = sha
+
+
 def land_story(
     plan_name: str,
     key: str,
@@ -214,6 +239,7 @@ def land_story(
         merge_approval.void(plan_name, key, story, "merge_refused", detail=str(e))
         _record_merge_failure(plan_name, key, story, e, summary)
         return
+    _record_merge_sha(plan_name, key, story)
     if structure is not None:
         story["structure_changes"] = structure
     _record_merged(plan_name, key, story, manifest, mcp_touched, settings, summary)

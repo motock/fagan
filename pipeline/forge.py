@@ -232,9 +232,12 @@ def is_gitlab_host(host: str, environ: Mapping[str, str] | None = None) -> bool:
     ``gitlab``, or a host the operator listed in ``PIPELINE_GITLAB_HOSTS``.
     """
     name = host.lower().split(":", 1)[0]
+    # Read the list first so a malformed value is an error for every host,
+    # not only for the hosts the list would have decided.
+    listed = gitlab_hosts(environ)
     if not name:
         return False
-    return name == "gitlab.com" or "gitlab" in name or name in gitlab_hosts(environ)
+    return name == "gitlab.com" or "gitlab" in name or name in listed
 
 
 def resolve_forge_name(repo_root: str) -> str:

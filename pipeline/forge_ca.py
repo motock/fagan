@@ -14,8 +14,13 @@ operator's file layout.
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import os
 import re
+import ssl
+import stat
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -24,11 +29,14 @@ CA_HOSTS_VAR = "PIPELINE_FORGE_CA_HOSTS"
 
 _FILE_MESSAGE = f"{CA_FILE_VAR} must name a readable PEM certificate bundle"
 _HOSTS_MESSAGE = f"{CA_HOSTS_VAR} must list comma-separated host or host:port entries"
+_BUNDLE_MESSAGE = "forge CA bundle directory is not private to this user"
 _PEM_CERTIFICATE = b"-----BEGIN CERTIFICATE-----"
 _ENTRY_RE = re.compile(
     r"(?P<host>[a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::(?P<port>[1-9][0-9]{0,4}))?"
 )
 _MAX_PORT = 65535
+_DEBIAN_ROOTS = "/etc/ssl/certs/ca-certificates.crt"
+_BUNDLE_DIGEST_LENGTH = 16
 
 
 def ca_file(environ: Mapping[str, str] | None = None) -> Path | None:
@@ -73,6 +81,85 @@ def git_ca_config(environ: Mapping[str, str] | None = None) -> list[tuple[str, s
     if not hosts:
         raise ValueError(f"{CA_FILE_VAR} is set without {CA_HOSTS_VAR}")
     return [(f"http.https://{host}/.sslCAInfo", str(path)) for host in hosts]
+
+
+def glab_cert_bundle(environ: Mapping[str, str] | None = None) -> Path | None:
+    """Return a PEM bundle for ``glab``'s ``SSL_CERT_FILE``, or ``None`` when no CA is set.
+
+    ``glab`` is a Go program: ``SSL_CERT_FILE`` replaces the system roots, so the
+    bundle holds the system roots, then the prior ``SSL_CERT_FILE``, then the
+    operator's CA. The file is named by the CA's digest, so an unchanged CA
+    reuses its bundle and a changed one gets a new path. Errors propagate.
+    """
+    source = os.environ if environ is None else environ
+    ca = ca_file(source)
+    if ca is None:
+        return None
+    ca_bytes = ca.read_bytes()
+    digest = hashlib.sha256(ca_bytes).hexdigest()[:_BUNDLE_DIGEST_LENGTH]
+    bundle = _bundle_directory() / f"bundle-{digest}.pem"
+    if not bundle.is_file():
+        _write_atomically(bundle, _combined_bundle(source, ca_bytes))
+    return bundle
+
+
+def _bundle_directory() -> Path:
+    """Create or validate the per-user bundle directory; refuse one not ours."""
+    uid = os.getuid()
+    directory = Path(tempfile.gettempdir()) / f"pipeline-forge-ca-{uid}"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    info = os.lstat(directory)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or info.st_mode & 0o077:
+        raise PermissionError(_BUNDLE_MESSAGE)
+    return directory
+
+
+def _combined_bundle(source: Mapping[str, str], ca_bytes: bytes) -> bytes:
+    """System roots, then the prior ``SSL_CERT_FILE``, then the CA; no duplicates."""
+    chunks: list[bytes] = []
+    roots = _system_roots()
+    if roots is not None:
+        chunks.append(roots)
+    prior = source.get("SSL_CERT_FILE", "").strip()
+    prior_bytes = _readable_bytes(prior) if prior else None
+    for chunk in (prior_bytes, ca_bytes):
+        if chunk is not None and chunk not in chunks:
+            chunks.append(chunk)
+    return b"".join(_ensure_newline(chunk) for chunk in chunks)
+
+
+def _system_roots() -> bytes | None:
+    """The default verify file when readable, else the Debian bundle, else None."""
+    for candidate in (ssl.get_default_verify_paths().cafile, _DEBIAN_ROOTS):
+        data = _readable_bytes(candidate) if candidate else None
+        if data is not None:
+            return data
+    return None
+
+
+def _readable_bytes(path: str) -> bytes | None:
+    try:
+        return Path(path).read_bytes()
+    except OSError:
+        return None
+
+
+def _ensure_newline(data: bytes) -> bytes:
+    return data if data.endswith(b"\n") else data + b"\n"
+
+
+def _write_atomically(target: Path, content: bytes) -> None:
+    """Write ``content`` to ``target`` via a same-directory temp file, mode 0644."""
+    fd, temp = tempfile.mkstemp(dir=target.parent, prefix=".bundle-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
+        os.chmod(temp, 0o644)
+        os.replace(temp, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(temp)
+        raise
 
 
 def _value(environ: Mapping[str, str] | None, name: str) -> str:

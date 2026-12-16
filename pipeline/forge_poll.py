@@ -23,7 +23,7 @@ import re
 import subprocess
 from logging import getLogger
 
-from . import forge_auth, forge_github_notes, forge_github_refs
+from . import forge_auth, forge_github_notes, forge_github_refs, forge_gitlab_poll
 from .forge import CISnapshot, ForgeReadError, PrNote, RateBudget
 from .repo_clone import RepoUrlError, parse_repo_url
 
@@ -41,12 +41,13 @@ def rate_budget(forge: str, repo_url: str) -> RateBudget | None:
 
     GitHub's ``rate_limit`` endpoint does not count against the limit, so
     polling it is free. An unknown budget is ``None``, which never blocks the
-    caller. GitLab has no budget read yet, so it is always ``None``.
+    caller. GitLab's budget is the last one a merge-request read recorded, so
+    it is ``None`` until such a read has run in this process.
     """
     _check_forge(forge)
     host = _host(repo_url)
     if forge == "gitlab":
-        return None
+        return forge_gitlab_poll.rate_budget(repo_url)
     return _github_budget(host)
 
 

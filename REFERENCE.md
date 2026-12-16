@@ -3129,6 +3129,25 @@ count against the limit, so polling it costs nothing. The mapping from `gh`
 stderr to a kind is `classify_gh_failure`, the only place that text is read;
 the text is matched and then dropped.
 
+GitLab (`pipeline/forge_gitlab_poll.py`) has no repository-wide notes endpoint,
+so the poller reads one merge request at a time: `GET
+projects/<path>/merge_requests/<iid>/notes?order_by=updated_at&sort=asc&per_page=100`
+through the adapter's own runner, so the team's `glab` token and CA bundle apply.
+System notes are dropped. `since` keeps a note whose `updated_at` (else
+`created_at`) is after it, so an edit is seen. A note whose `updated_at` differs
+from its `created_at` comes back with `edited_by_other=True` and is ignored: the
+notes API reports no last editor, so an edit by someone else cannot be told
+apart from one by the author (ADR 0017, open item 3). Each note carries
+`note_id` (`n<id>`), `kind` (`inline` with `path` and `line` when the note has a
+`position` naming a new path, else `conversation`) and `pr_handle`.
+
+The GitLab budget is the `RateLimit-Limit`, `RateLimit-Remaining` and
+`RateLimit-Reset` headers of the last merge-request read on the host, held per
+process. `rate_budget` returns it, and `None` until a read has run. A failed
+`glab` call maps to a kind through `classify_glab_failure`: 401 and 403 are
+`auth`, 429 is `rate_limited` with its `Retry-After` seconds, 404 is `not_found`,
+and anything else is `unavailable`. The stderr text is matched and dropped.
+
 `repo_notes(forge, repo_url, since)` returns the human notes on the open agent
 PRs of one repository, from one `gh api graphql` call per poll. The call reads
 the 50 most recently updated open PRs whose head branch starts with `agent/`.

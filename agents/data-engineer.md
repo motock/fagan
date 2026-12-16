@@ -72,4 +72,4 @@ available. When the brief is ambiguous, state the assumption you made and carry 
 Report anything you could not decide at the end of your final message. When the
 blocker is a production file outside the story's declared files, end with one line
 per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
-When all tests pass, commit with a Conventional Commit message, push the branch, and exit.
+When all tests pass, commit with a Conventional Commit message and exit. The pipeline pushes the branch.

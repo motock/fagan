@@ -10,8 +10,7 @@ story four merge-gate cycles).
 
 Both prompt variants in ``pipeline.persona._build_dispatch_command`` (the
 resumed variant and the fresh variant) must carry the new sentence immediately
-before the final "When finished, commit your work, push the branch, and exit."
-line.
+before the final "When finished, commit your work and exit." line.
 
 These tests are membership/ordering assertions only -- they never pin the exact
 full prompt string, so later stories can keep extending the prompt.
@@ -31,24 +30,25 @@ agents_dir = _helpers.agents_dir
 
 # The sentence this story adds, verbatim as it must appear in the prompt.
 NEW_SENTENCE = (
-    "The pipeline owns this branch's remote state: never run git pull, "
-    "git merge, or git rebase against origin — just commit and push. "
-    "If a push is rejected, stop and report it rather than merging.\n\n"
+    "The pipeline owns this branch's remote state and pushes the branch for "
+    "you: never run git push, git pull, git merge, or git rebase against "
+    "origin — just commit.\n\n"
 )
 
 # The pre-existing final line of both prompt variants; a fixed anchor.
-FINAL_LINE = "When finished, commit your work, push the branch, and exit."
+FINAL_LINE = "When finished, commit your work and exit."
 
 # Individual clauses of the new sentence. Asserting each one separately means a
 # partial implementation (e.g. only the "git pull" half) fails rather than
 # sneaking through on a single substring match.
 NEW_SENTENCE_CLAUSES = [
     "The pipeline owns this branch's remote state",
-    "never run git pull",
+    "pushes the branch for you",
+    "never run git push",
+    "git pull",
     "git merge",
     "git rebase against origin",
-    "just commit and push",
-    "If a push is rejected, stop and report it rather than merging.",
+    "just commit.",
 ]
 
 

@@ -93,4 +93,4 @@ Report anything you could not decide at the end of your final message. When the
 blocker is a production file outside the story's declared files, end with one line
 per file in exactly this form: `SCOPE-CONFLICT: <repo-relative path> :: <why the brief needs it>`.
 When the work is committed, use a Conventional Commit message (`docs(design): ...`
-for a design note), push the branch, and exit.
+for a design note) and exit. The pipeline pushes the branch.

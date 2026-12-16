@@ -652,7 +652,7 @@ def test_github_forge_pr_notes_is_empty_for_a_malformed_handle_without_a_call():
 
 
 # ---------------------------------------------------------------------------
-# forge_poll facade: github delegates, gitlab is unsupported until ftc-09
+# forge_poll facade: github delegates; gitlab has no repository-wide notes read
 # ---------------------------------------------------------------------------
 
 
@@ -690,19 +690,12 @@ def test_poll_post_reply_delegates_for_github():
     assert run.call_args.args[0][:3] == ["gh", "pr", "comment"]
 
 
-@pytest.mark.parametrize("verb", ["repo_notes", "pr_notes", "post_reply"])
-def test_poll_notes_verbs_are_unsupported_for_gitlab_without_a_call(verb):
-    args = {
-        "repo_notes": (REPO_URL, None),
-        "pr_notes": (HANDLE, None),
-        "post_reply": (HANDLE, "reply"),
-    }[verb]
-
+def test_poll_repo_notes_is_unsupported_for_gitlab_without_a_call():
     with (
         patch("pipeline.forge_github_notes.subprocess.run") as run,
         pytest.raises(ForgeReadError) as exc,
     ):
-        getattr(forge_poll, verb)("gitlab", *args)
+        forge_poll.repo_notes("gitlab", REPO_URL, None)
 
     assert _kind_of(exc) == "unsupported"
     run.assert_not_called()

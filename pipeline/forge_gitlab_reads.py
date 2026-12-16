@@ -116,12 +116,36 @@ def _parse_time(text: Any) -> datetime | None:
     return when
 
 
-def parse_notes(payload: Any, since: str | None) -> list[PrNote]:
+def _inline_location(note: dict) -> tuple[str | None, int | None]:
+    """The ``(path, line)`` of an inline note, or ``(None, None)`` when it is not one.
+
+    A note is inline only when its ``position`` names a ``new_path``. The line is
+    ``new_line``, or ``old_line`` when there is no new line.
+    """
+    position = note.get("position")
+    if not isinstance(position, dict):
+        return None, None
+    path = position.get("new_path")
+    if not isinstance(path, str) or not path:
+        return None, None
+    line = _count(position.get("new_line"))
+    if line is None:
+        line = _count(position.get("old_line"))
+    return _text(path, MAX_CASE_TEXT), line
+
+
+def parse_notes(
+    payload: Any, since: str | None, *, handle: str = ""
+) -> list[PrNote]:
     """Human notes from GitLab's merge-request ``notes`` JSON, oldest first.
 
-    System notes are dropped, as is any note without an author id, username
-    or body or with an unparseable ``created_at``. ``since`` keeps notes
-    created strictly after it. At most :data:`MAX_NOTES` oldest notes return.
+    System notes are dropped, as is any note without an integer id, an author
+    id, username or body or with an unparseable ``created_at``. ``since`` keeps
+    notes whose ``updated_at`` (else ``created_at``) is strictly after it, so an
+    edit is seen. A note whose ``updated_at`` differs from ``created_at`` is
+    returned with ``edited_by_other`` set: GitLab reports no last editor, so the
+    caller ignores such a note. ``handle`` is the merge request the notes belong
+    to. At most :data:`MAX_NOTES` oldest notes return.
 
     Raises ``ValueError`` when ``since`` is not an ISO-8601 timestamp: that is
     a caller error, and a silent "no notes" would hide it.
@@ -146,12 +170,19 @@ def parse_notes(payload: Any, since: str | None) -> list[PrNote]:
             continue
         if author_id == "":
             continue
+        note_id = note.get("id")
+        if isinstance(note_id, bool) or not isinstance(note_id, int):
+            continue
         when = _parse_time(note.get("created_at"))
         body = note.get("body")
         if when is None or not isinstance(body, str):
             continue
-        if cutoff is not None and when <= cutoff:
+        updated_raw = note.get("updated_at")
+        updated = _parse_time(updated_raw)
+        touched = updated if updated is not None else when
+        if cutoff is not None and touched <= cutoff:
             continue
+        path, line = _inline_location(note)
         dated.append(
             (
                 when,
@@ -160,6 +191,12 @@ def parse_notes(payload: Any, since: str | None) -> list[PrNote]:
                     author_username=_text(author.get("username"), MAX_CASE_TEXT),
                     created_at=sanitize_untrusted(note["created_at"], MAX_CASE_TEXT),
                     body=sanitize_untrusted(body, MAX_NOTE_BODY),
+                    note_id=f"n{note_id}",
+                    kind="conversation" if path is None else "inline",
+                    path=path,
+                    line=line,
+                    edited_by_other=updated_raw is not None and updated != when,
+                    pr_handle=handle,
                 ),
             )
         )

@@ -252,7 +252,7 @@ def test_refuses_invalid_questions_and_writes_nothing(plan, enabled, notices, qu
     assert notices == []
 
 
-@pytest.mark.parametrize("kind", ["gitlab", "", "JIRA", None, 7])
+@pytest.mark.parametrize("kind", ["bitbucket", "", "JIRA", None, 7])
 def test_refuses_an_unknown_source_kind(plan, enabled, notices, kind):
     result = _raise(kind=kind)
 

@@ -5,7 +5,7 @@ A ticket too unclear to plan is planned with a guidance record on the manifest::
     manifest["guidance"] = {
         "status": "needed" | "resolved",
         "questions": [str, ...],        # 1..5, each 1..300 characters
-        "source": {"kind": "jira" | "github" | "linear", "ref": str},
+        "source": {"kind": "jira" | "github" | "linear" | "gitlab", "ref": str},
         "request_excerpt": str,         # capped at 2000 characters
         "raised_at": str,               # ISO-8601 UTC
         # set on resolution only:
@@ -57,7 +57,7 @@ MAX_QUESTIONS = 5
 MAX_QUESTION_CHARS = 300
 MAX_EXCERPT_CHARS = 2000
 MAX_NOTE_CHARS = 500
-SOURCE_KINDS = frozenset({"jira", "github", "linear"})
+SOURCE_KINDS = frozenset({"jira", "github", "linear", "gitlab"})
 _SOURCE_REF_RE = re.compile(r"[A-Za-z0-9._/#-]{1,120}")
 
 _notify_user = _ModuleRef("pipeline.persistence", "_notify_user")

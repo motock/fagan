@@ -217,6 +217,16 @@ def run_intake_phases() -> None:
         )
 
     try:
+        from pipeline import gitlab_issues_intake
+
+        gitlab_issues_intake.run_gitlab_issues_intake(_home.time.time())
+    except Exception as exc:  # noqa: BLE001 - a GitLab failure never breaks the tick
+        logger.warning(
+            "gitlab issues intake failed during tick",
+            extra={"error_type": type(exc).__name__},
+        )
+
+    try:
         from pipeline import intake_plugins
 
         intake_plugins.run_intake_plugins(_home.time.time())

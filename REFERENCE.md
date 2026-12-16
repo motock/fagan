@@ -5303,9 +5303,9 @@ Labels and retries:
   for the tick and logs one warning; another team still runs. Any other error
   affects only the issue it occurred on.
 
-A team has one ticketing provider. A team whose `jira_board` is also enabled is
-skipped on every tick with the reason `both_configured`, and nothing is read
-from GitHub for it.
+A team has one ticketing provider. A team whose `jira_board` or `gitlab_issues`
+is also enabled is skipped on every tick with the reason `both_configured`, and
+nothing is read from GitHub for it.
 
 Security rules:
 
@@ -5316,6 +5316,50 @@ Security rules:
   reason only.
 - The token is read through the `github_issues` setting's `token_ref` at each
   request. See the setting table above for the rules on `token_ref`.
+
+### GitLab Issues intake (`pipeline/gitlab_issues_intake.py`)
+
+**Intake is off by default.** Set `PIPELINE_GITLAB_ISSUES_ENABLED=1` (read on
+every call; any other value, including `true`, leaves it off) to let the
+scheduler plan labelled GitLab issues. With it unset, no setting is read and no
+request is made.
+
+Like the GitHub intake, it runs only while `PIPELINE_PLAN_APPROVAL` is on. With
+the gate off, or with an unrecognised value of it, each tick logs one WARNING
+("gitlab issues intake skipped: plan approval gate is off") and does nothing.
+
+Each scheduler tick, the intake visits the same namespaces as the GitHub intake.
+For each team whose `gitlab_issues` is enabled, it lists up to 5 open issues of
+the setting's project that carry the setting's `label` and neither
+`fagan-planned` nor `fagan-intake-failed`. The project is the `<group>/<project>`
+path of the setting's `repo_url`, which has the form
+`https://<host>/<group>/<project>`. Each issue is planned as the plan
+`gl-<project name>-<iid>` (for example `gl-widget-7`), with the team set to the
+team and `repo_url` set to the setting's `repo_url`. The request is the issue
+title and description, capped at 8000 characters. The team's `poll_seconds`
+bounds how often the team is polled. The intake reads one page of 100 open
+issues, so an issue beyond the first 100 is not seen.
+
+The GitLab origin is the team's `gitlab_base_url` (default `https://gitlab.com`).
+The host and port of the setting's `repo_url` must equal the origin's, or the
+team is skipped with the reason `host_mismatch`. The origin's host must also be
+on `PIPELINE_REPO_URL_HOSTS`, or the team is skipped with `host_not_allowed`.
+
+Outcomes, labels and the plan-owner rules are the GitHub intake's (see its table
+above), and the comments are notes on the GitLab issue. A planned issue still
+needs a person's plan approval. Removing the label `fagan-intake-failed` from an
+issue makes the next run plan it again. A GitLab `auth`, `rate_limited` or
+`unavailable` error stops that team's run for the tick and logs one warning;
+another team still runs. A team whose `jira_board` or `github_issues` is also
+enabled is skipped with the reason `both_configured`, and the GitHub intake
+skips a team whose `gitlab_issues` is enabled.
+
+Security rules are the GitHub intake's: issue text is untrusted and reaches only
+the decomposer; no log record, error or audit entry carries the issue text, the
+project URL or the token reference; a skipped team logs its namespace, team and
+reason only. The token is read through the `gitlab_issues` setting's `token_ref`
+at each request: empty uses the team's forge `gitlab_token`, and any other value
+must be a `secret://` reference whose name starts with `gitlab-issues`.
 
 ### Mirroring a plan's progress to GitHub (`pipeline/github_issues_sync.py`)
 

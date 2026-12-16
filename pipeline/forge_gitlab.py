@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote
 
-from . import forge_auth
+from . import forge_auth, forge_ca
 from .forge import (
     CANCELLED,
     FAIL,
@@ -203,6 +203,24 @@ def _stderr_tail(stderr: str | bytes | None) -> str:
     return text[-_STDERR_LIMIT:] or "<no stderr>"
 
 
+def _glab_env(base: dict | None) -> dict | None:
+    """``base`` with ``SSL_CERT_FILE`` set to the operator's glab bundle.
+
+    ``None`` (no CA configured) passes through unchanged, so the default
+    namespace's calls keep their current shape. A bundle that cannot be built
+    stops the command: it must not run without the trust the operator set up.
+    """
+    source = dict(os.environ) if base is None else base
+    try:
+        bundle = forge_ca.glab_cert_bundle(source)
+    except (OSError, ValueError) as exc:
+        logger.warning("glab CA bundle unavailable: %s", type(exc).__name__)
+        raise
+    if bundle is None:
+        return base
+    return {**source, "SSL_CERT_FILE": str(bundle)}
+
+
 def _declares_ci(repo_root: str | os.PathLike[str]) -> bool:
     """True when ``repo_root`` holds a ``.gitlab-ci.yml``."""
     return (Path(repo_root) / _CI_CONFIG).is_file()
@@ -230,9 +248,12 @@ class GitLabForge(Forge):
     def _run(self, argv: list[str], cwd: str | Path | None = None, **kw: Any):
         """The single place this adapter spawns a process."""
         check = kw.pop("check", False)
+        env = kw.pop("env", None)
+        if argv[0] == "glab":
+            env = _glab_env(env)
         return subprocess.run(
             argv, check=check, cwd=cwd, capture_output=True, text=True,
-            **forge_auth.env_kw(kw.pop("env", None)), **kw,
+            **forge_auth.env_kw(env), **kw,
         )
 
     # -- merge-request verbs ----------------------------------------------

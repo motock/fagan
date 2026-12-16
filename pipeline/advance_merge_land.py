@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import advance_merge as _home
-from . import bound_records, merge_approval
+from . import bound_records, merge_approval, repo_structure
 from .branch_names import recorded_kwargs
 from .ci import SettingsContext, gate_record
 from .module_ref import _ModuleRef
@@ -205,6 +205,7 @@ def land_story(
     # _merge_pr removes the worktree and deletes the branch, so the
     # self-source diff must be taken BEFORE the merge, not after.
     mcp_touched = _mcp_self_source_touched(worktree, f"origin/{_default_branch()}")
+    structure = repo_structure.collect(worktree, f"origin/{_default_branch()}")
     try:
         _merge_pr(story.get("worktree", ""), key, **recorded_kwargs(story))
     except Exception as e:  # noqa: BLE001 - recorded by _record_merge_failure (gh/git transient failure, see MERGE_MAX_ATTEMPTS)
@@ -213,4 +214,6 @@ def land_story(
         merge_approval.void(plan_name, key, story, "merge_refused", detail=str(e))
         _record_merge_failure(plan_name, key, story, e, summary)
         return
+    if structure is not None:
+        story["structure_changes"] = structure
     _record_merged(plan_name, key, story, manifest, mcp_touched, settings, summary)

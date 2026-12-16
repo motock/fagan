@@ -62,6 +62,7 @@ UNPARKABLE_FIELDS: frozenset[str] = frozenset(
     {
         "acceptance_failed_review",
         "ci_rework",
+        "conflict_reworks",
         "escalated",
         "last_review_findings",
         "last_reviewed_logic_fingerprint",

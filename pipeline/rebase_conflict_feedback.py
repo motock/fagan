@@ -47,10 +47,24 @@ _PRIOR_FEEDBACK_HEADER = (
 # First line of every _ci_rework_feedback string; used to drop a stale CI block
 # from the carried-forward text so repeat rounds do not stack.
 _CI_FEEDBACK_MARKER = "The merge-gate CI check failed on your submitted branch"
+# First words of every conflict_rework_feedback brief; a line that starts with
+# it marks a rebase-conflict round (see conflict_round_is_current).
+_CONFLICT_FEEDBACK_MARKER = "REBASE CONFLICT - attempt"
 
 
 def _has_control_char(text: str) -> bool:
     return any(ord(c) < 0x20 or ord(c) == 0x7F for c in text)
+
+
+def _line_start(text: str, prefix: str) -> int:
+    """Index of the first line of ``text`` that starts with ``prefix``, or -1.
+
+    A mention in the middle of a line is not a line start.
+    """
+    if text.startswith(prefix):
+        return 0
+    at = text.find("\n" + prefix)
+    return -1 if at == -1 else at + 1
 
 
 def parse_conflict_files(error: str) -> list[str]:
@@ -98,7 +112,7 @@ def conflict_rework_feedback(
     files = parse_conflict_files(error)
 
     head = (
-        f"REBASE CONFLICT - attempt {attempt}/{max_attempts}\n\n"
+        f"{_CONFLICT_FEEDBACK_MARKER} {attempt}/{max_attempts}\n\n"
         f"The merge gate could not rebase your branch onto origin/{default_branch}, "
         "so it aborted the rebase and handed the conflict back to you. Resolve it "
         "in your worktree, in this order:\n\n"
@@ -182,6 +196,25 @@ def conflict_handoff_pending(story: dict) -> bool:
     return story.get("conflict_handoff") is True
 
 
+def conflict_round_is_current(story: dict) -> bool:
+    """True when the story's pending rework is a rebase-conflict round.
+
+    A pending handoff is one. Otherwise the carried ``review_feedback`` must
+    hold a conflict brief at a line start after the last CI block. A reviewer's
+    REQUEST_CHANGES replaces ``review_feedback`` outright, so an old brief
+    cannot survive a review round; ``_merge_ci_rework_feedback`` drops a
+    superseded brief when a CI block follows it.
+    """
+    if conflict_handoff_pending(story):
+        return True
+    feedback = story.get("review_feedback")
+    if not isinstance(feedback, str) or not feedback:
+        return False
+    ci_at = feedback.rfind(_CI_FEEDBACK_MARKER)
+    scope = feedback[ci_at:] if ci_at != -1 else feedback
+    return _line_start(scope, _CONFLICT_FEEDBACK_MARKER) != -1
+
+
 def conflict_handoff_notice(story_key: str, default_branch: str) -> str:
     """The notification text for a conflict handed to the implementer."""
     return (
@@ -221,9 +254,18 @@ def _merge_ci_rework_feedback(prior: str | None, ci_feedback: str) -> str:
     prior = (prior or "").strip()
     if not prior:
         return ci_feedback
-    marker_at = prior.find(_CI_FEEDBACK_MARKER)
-    if marker_at != -1:
-        prior = prior[:marker_at].rstrip()
+    # Both stale blocks are always appended last, so everything from the
+    # earliest one on is an earlier round's block, not reviewer text.
+    stale_starts = [
+        at
+        for at in (
+            prior.find(_CI_FEEDBACK_MARKER),
+            _line_start(prior, _CONFLICT_FEEDBACK_MARKER),
+        )
+        if at != -1
+    ]
+    if stale_starts:
+        prior = prior[: min(stale_starts)].rstrip()
     if prior.startswith(_PRIOR_FEEDBACK_HEADER):
         prior = prior[len(_PRIOR_FEEDBACK_HEADER):].strip()
     if not prior:

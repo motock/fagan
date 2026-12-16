@@ -300,6 +300,7 @@ def test_allowlist_is_exactly_the_retry_counters_and_review_records():
         {
             "acceptance_failed_review",
             "ci_rework",
+            "conflict_reworks",
             "escalated",
             "last_review_findings",
             "last_reviewed_logic_fingerprint",

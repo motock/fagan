@@ -65,7 +65,7 @@ def test_auto_unlisted_host_without_variable_resolves_github_and_warns_once(
 
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1, [r.getMessage() for r in warnings]
-    assert "code.acme.com" in warnings[0].getMessage()
+    assert warnings[0].remote_host == "code.acme.com"
 
 
 def test_auto_gitlab_substring_host_still_resolves_gitlab_without_variable(monkeypatch):
@@ -215,4 +215,6 @@ def test_auto_unrecognised_remote_warning_omits_url_credentials(monkeypatch, cap
     logged = " ".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
     assert token not in logged
     assert "ci-bot" not in logged
-    assert "code.acme.com" in logged
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1, [r.getMessage() for r in warnings]
+    assert warnings[0].remote_host == "code.acme.com"

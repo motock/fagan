@@ -41,6 +41,13 @@ def test_should_report_absent_for_a_missing_root(tmp_path):
     assert [item.status for item in files] == ["absent", "absent"]
 
 
+def test_should_report_absent_when_the_root_is_a_file(tmp_path):
+    root = tmp_path / "repo.txt"
+    root.write_text("not a directory")
+    files = ri.read_instruction_files(root)
+    assert [item.status for item in files] == ["absent", "absent"]
+
+
 def test_should_ignore_a_nested_docs_claude_md(tmp_path):
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "CLAUDE.md").write_text(TEXT)

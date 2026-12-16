@@ -43,21 +43,21 @@ def _without_text(name: str, status: str) -> InstructionFile:
 
 
 def _read_one(root: str, name: str) -> InstructionFile:
-    # Containment is checked on realpath strings, not Path.is_relative_to: CodeQL's
-    # path-injection model recognises the string prefix test as a sanitizer.
+    # Only ``candidate`` reaches a filesystem call, and only after the containment
+    # guard. Containment is a realpath string prefix test, as repo_read_access
+    # does: CodeQL's path-injection model recognises that guard, not Path.is_relative_to.
     prefix = root if root.endswith(os.sep) else root + os.sep
-    path = os.path.join(root, name)
-    if not os.path.lexists(path):
-        return _absent(name)
-    resolved = os.path.normpath(os.path.realpath(path))
-    if not resolved.startswith(prefix):
+    candidate = os.path.normpath(os.path.realpath(os.path.join(root, name)))
+    if not candidate.startswith(prefix):
         return _without_text(name, "escapes_root")
-    if not os.path.isfile(resolved):
+    if not os.path.lexists(candidate):
+        return _absent(name)
+    if not os.path.isfile(candidate):
         return _without_text(name, "not_a_file")
     try:
-        if os.path.getsize(resolved) > MAX_FILE_BYTES:
+        if os.path.getsize(candidate) > MAX_FILE_BYTES:
             return _without_text(name, "too_large")
-        with open(resolved, "rb") as handle:
+        with open(candidate, "rb") as handle:
             raw = handle.read(MAX_FILE_BYTES + 1)
     except OSError as exc:
         logger.warning("repo instructions file unreadable", extra={"file": name, "error_type": type(exc).__name__})
@@ -78,9 +78,11 @@ def _read_one(root: str, name: str) -> InstructionFile:
 
 
 def read_instruction_files(root: str | Path) -> tuple[InstructionFile, ...]:
-    """Return one entry per name in ``INSTRUCTION_FILES``, in that order."""
-    if not os.path.isdir(root):
-        return tuple(_absent(name) for name in INSTRUCTION_FILES)
+    """Return one entry per name in ``INSTRUCTION_FILES``, in that order.
+
+    A root that is missing or not a directory yields ``absent`` for every name,
+    because the existence check in ``_read_one`` fails under it.
+    """
     resolved_root = os.path.normpath(os.path.realpath(root))
     return tuple(_read_one(resolved_root, name) for name in INSTRUCTION_FILES)
 

@@ -3402,7 +3402,7 @@ A GitLab repo needs `glab` instead of `gh`: the image ships `glab`, and its
 token comes from `GITLAB_TOKEN` (with `GITLAB_HOST` for a self-managed instance)
 rather than a `glab auth login`. Set `PIPELINE_FORGE=gitlab` (or leave it at `auto`
 and let the origin remote's hostname resolve it). The pipeline then drives
-merge requests rather than pull requests; every other verb behaves the same.
+merge requests rather than pull requests; every other verb behaves the same. `open_pr` pushes the branch first, and a refused `glab mr create` or `glab mr merge` is reported as a failure (the story parks or records a merge error), never as a created or merged merge request.
 
 | Variable | Why you'd set it on day one |
 |---|---|

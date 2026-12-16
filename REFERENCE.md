@@ -5229,9 +5229,9 @@ request and is never logged, stored or put in an error.
 | `gitlab_issues` | team only | `{"enabled": bool, "repo_url": "https://<host>[:<port>]/<group>/<project>", "label": str 1 to 50 characters, "poll_seconds": int 60 to 3600, "token_ref": "", "configured_by": "<subject>" (optional)}` or the same with `"token_ref": "secret://<provider>/gitlab-issues<suffix>"` |
 
 The default is `{}`, which leaves the integration off. `repo_url` names exactly
-two path segments, `<group>/<project>`, each matching `[A-Za-z0-9._-]+`. It has
-no credentials, query, fragment or trailing slash, and its host may carry a
-port. `label` follows the same rule as `github_issues`. An empty `token_ref`
+two path segments, `<group>/<project>`, each matching `[A-Za-z0-9._-]+` and
+neither containing `..` nor made only of dots. It has no credentials, query,
+fragment or trailing slash, and its host may carry a port. `label` follows the same rule as `github_issues`. An empty `token_ref`
 uses the team's forge `gitlab_token`. Any other `token_ref` must be a
 `secret://` reference whose name starts with `gitlab-issues`. A raw token in
 this field is refused and is not echoed back in the error.

@@ -1,6 +1,6 @@
 import pytest
 
-from pipeline.settings_registry import accepts_gitlab_issues
+from pipeline.settings_registry import REGISTRY, accepts_gitlab_issues
 
 VALID_ISSUES = {
     "enabled": True,
@@ -125,3 +125,47 @@ def test_gitlab_issues_refuses_a_malformed_configured_by(configured_by):
 )
 def test_gitlab_issues_refuses_a_value_that_is_not_a_dict(value):
     assert accepts_gitlab_issues(value) is False
+
+
+@pytest.mark.parametrize(
+    "repo_url",
+    [
+        "https://gitlab.example.test/acme/..",
+        "https://gitlab.example.test/../widgets",
+        "https://gitlab.example.test/acme/.",
+    ],
+)
+def test_gitlab_issues_refuses_a_dot_segment_in_the_repo_path(repo_url):
+    assert accepts_gitlab_issues({**VALID_ISSUES, "repo_url": repo_url}) is False
+
+
+def test_gitlab_issues_is_registered_as_a_team_layer_pref_with_the_empty_safe_value():
+    key = REGISTRY["gitlab_issues"]
+    assert (key.kind, key.type, key.safe_value, key.allowed_layers) == (
+        "pref",
+        "gitlab_issues",
+        {},
+        ("team",),
+    )
+
+
+def test_registered_gitlab_issues_key_accepts_its_empty_safe_value():
+    assert REGISTRY["gitlab_issues"].accepts({}) is True
+
+
+def test_registered_gitlab_issues_key_accepts_a_well_formed_value():
+    assert REGISTRY["gitlab_issues"].accepts(VALID_ISSUES) is True
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {**VALID_ISSUES, "repo_url": "https://gitlab.example.test/acme/widgets/extra"},
+        {**VALID_ISSUES, "label": "has space"},
+        {**VALID_ISSUES, "poll_seconds": 59},
+        {"enabled": True},
+        "https://gitlab.example.test/acme/widgets",
+    ],
+)
+def test_registered_gitlab_issues_key_refuses_a_malformed_value(value):
+    assert REGISTRY["gitlab_issues"].accepts(value) is False

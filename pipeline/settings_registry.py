@@ -292,9 +292,14 @@ GITLAB_ISSUES_FIELDS = frozenset(
 )
 GITLAB_REPO_URL_RE = re.compile(
     r"https://(?P<host>[A-Za-z0-9.-]+)(?::(?P<port>[0-9]{1,5}))?"
-    r"/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+"
+    r"/(?P<group>[A-Za-z0-9._-]+)/(?P<project>[A-Za-z0-9._-]+)"
 )
 _MAX_PORT = 65535
+
+
+def _is_gitlab_path_name(value: str) -> bool:
+    # The same rule as the client's project-path check: no "..", not all dots.
+    return ".." not in value and value.strip(".") != ""
 
 
 def _is_gitlab_repo_url(value: str) -> bool:
@@ -302,7 +307,11 @@ def _is_gitlab_repo_url(value: str) -> bool:
     if match is None:
         return False
     port = match.group("port")
-    return port is None or 1 <= int(port) <= _MAX_PORT
+    if port is not None and not 1 <= int(port) <= _MAX_PORT:
+        return False
+    return _is_gitlab_path_name(match.group("group")) and _is_gitlab_path_name(
+        match.group("project")
+    )
 
 
 def accepts_gitlab_issues(value: Any) -> bool:
@@ -366,6 +375,8 @@ class SettingKey:
             return accepts_jira_board(value)
         if self.type == "github_issues":
             return accepts_github_issues(value)
+        if self.type == "gitlab_issues":
+            return accepts_gitlab_issues(value)
         return isinstance(value, str) and value in self.choices
 
 
@@ -587,6 +598,17 @@ CORE_REGISTRY: dict[str, SettingKey] = {
             # read from. Team layer only, like jira_board.
             name="github_issues",
             type="github_issues",
+            kind="pref",
+            safe_value={},
+            allowed_layers=("team",),
+            legacy_env="",
+        ),
+        SettingKey(
+            # The GitLab project whose labelled issues a team's plans are read
+            # from. Team layer only; the origin's allow-list is checked by the
+            # client, not here.
+            name="gitlab_issues",
+            type="gitlab_issues",
             kind="pref",
             safe_value={},
             allowed_layers=("team",),

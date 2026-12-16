@@ -11,7 +11,7 @@ in practice.
 
 ### Added
 
-- **GitLab Issues client:** `pipeline/gitlab_issues_client.py` reads and writes a GitLab project's issues through the REST API, with the team's GitLab token. The origin must be on `PIPELINE_REPO_URL_HOSTS`, every request is pinned to a public address (or to a `PIPELINE_FORGE_CA_HOSTS` host verified against its CA bundle), and redirects are never followed. The `gitlab_issues` setting's value shape is defined alongside the GitHub Issues settings in REFERENCE.md.
+- **GitLab Issues client:** `pipeline/gitlab_issues_client.py` reads and writes a GitLab project's issues through the REST API, with the team's GitLab token. The origin must be on `PIPELINE_REPO_URL_HOSTS`, every request is pinned to a public address (or to a `PIPELINE_FORGE_CA_HOSTS` host verified against its CA bundle), and redirects are never followed. The `gitlab_issues` setting is registered as a team-layer setting; its value shape is documented in REFERENCE.md beside the GitHub Issues settings.
 
 ### Changed
 

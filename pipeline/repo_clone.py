@@ -54,23 +54,32 @@ Environment:
   ``github.com``.
 * ``PIPELINE_REPOS_ROOT`` - required root of the managed volume.
 * ``PIPELINE_GIT_TOKEN_FILE`` - optional path to a 0600 file holding a token.
+  Offered only to non-GitLab hosts (see :mod:`pipeline.repo_clone_auth`).
+* ``PIPELINE_GITLAB_TOKEN_FILE`` - optional 0600 file holding a GitLab token,
+  offered only to GitLab hosts.
 * ``PIPELINE_REPO_URL_ALLOW_FILE`` - test-only escape hatch (see
   :func:`parse_repo_url`); off by default, must never be set in production.
 """
 
 from __future__ import annotations
 
-import contextlib
 import logging
 import os
 import re
-import shutil
-import stat
 import subprocess
-import tempfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from pathlib import Path, PosixPath
 from urllib.parse import SplitResult, urlsplit
+
+# ``_askpass``, ``_token_file`` and the helper script are re-exported for callers
+# and tests that imported them from here before they moved to repo_clone_auth.
+from pipeline.repo_clone_auth import (  # noqa: F401
+    _ASKPASS_SCRIPT,
+    RepoCloneError,
+    _askpass,
+    _token_file,
+    select_token,
+)
 
 LOG = logging.getLogger(__name__)
 
@@ -116,23 +125,10 @@ _CONFIG_EXACT_KEYS = frozenset(
 # either; supporting one would need an exact key + allowed-value pair here.
 _CONFIG_BOOLEANS = frozenset({"core.filemode", "core.logallrefupdates"})
 
-# The helper reads the token from the file named in the child env, so the token
-# itself never appears in the environment or in the script. The https username
-# is fixed: the token is never put into a URL.
-_ASKPASS_SCRIPT = """#!/bin/sh
-case "$1" in
-  *Username*) printf '%s\\n' 'x-access-token' ;;
-  *) cat "$PIPELINE_GIT_TOKEN_FILE" ;;
-esac
-"""
 
 
 class RepoUrlError(ValueError):
     """A repository URL or the configuration around it is unusable."""
-
-
-class RepoCloneError(RuntimeError):
-    """git could not clone or fetch. The message never carries a credential."""
 
 
 # Subclass a concrete flavour, not ``Path``: before 3.12 ``Path`` resolves a
@@ -377,56 +373,6 @@ def _child_env(auth: Mapping[str, str] | None = None) -> dict[str, str]:
     if auth:
         env.update(auth)
     return env
-
-
-def _token_file(env: Mapping[str, str]) -> Path | None:
-    """Validate ``PIPELINE_GIT_TOKEN_FILE`` and return it without reading it."""
-    raw = env.get("PIPELINE_GIT_TOKEN_FILE")
-    if not raw:
-        return None
-    path = Path(raw)
-    try:
-        info = path.lstat()
-    except OSError:
-        raise RepoCloneError(
-            "PIPELINE_GIT_TOKEN_FILE does not name a readable file"
-        ) from None
-    if not stat.S_ISREG(info.st_mode):
-        raise RepoCloneError("PIPELINE_GIT_TOKEN_FILE must be a regular file")
-    if info.st_mode & 0o077:
-        raise RepoCloneError(
-            "PIPELINE_GIT_TOKEN_FILE must not be group or world accessible"
-        )
-    if hasattr(os, "geteuid") and info.st_uid != os.geteuid():
-        raise RepoCloneError(
-            "PIPELINE_GIT_TOKEN_FILE must be owned by the current user"
-        )
-    if info.st_size == 0:
-        raise RepoCloneError("PIPELINE_GIT_TOKEN_FILE is empty")
-    return path
-
-
-@contextlib.contextmanager
-def _askpass(token: Path | None) -> Iterator[dict[str, str]]:
-    """Yield the git credential environment; never yield the token itself."""
-    directory = Path(tempfile.mkdtemp(prefix="pipeline-git-"))
-    os.chmod(directory, 0o700)
-    try:
-        script = directory / "askpass.sh"
-        script.write_text(_ASKPASS_SCRIPT)
-        os.chmod(script, 0o700)
-        auth = {
-            "GIT_ASKPASS": str(script),
-            "GIT_TERMINAL_PROMPT": "0",
-            # A scratch HOME keeps user-level hooks and templates out of reach.
-            "HOME": str(directory),
-        }
-        if token is not None:
-            auth["PIPELINE_GIT_TOKEN_FILE"] = str(token)
-        yield auth
-    finally:
-        # ``finally`` so a failed clone never leaves a live token file behind.
-        shutil.rmtree(directory, ignore_errors=True)
 
 
 def _safe_opts(target: Path) -> list[str]:
@@ -864,8 +810,8 @@ def ensure_clone(
     target = managed_path(url, env)
     canonical = _canonical_url(url, env)
     safe_url = _redact(canonical)
-    token = _token_file(env)
-    with _askpass(token) as auth:
+    host = parse_repo_url(url, env)[0]
+    with _askpass(*select_token(host, env)) as auth:
         child_env = _child_env(auth)
         if _is_existing_clone(target, safe_url):
             _refresh(target, canonical, safe_url, child_env, timeout)
@@ -907,7 +853,8 @@ def refresh_default_branch(
     target = managed_path(url, env)
     canonical = _canonical_url(url, env)
     safe_url = _redact(canonical)
-    with _askpass(_token_file(env)) as auth:
+    host = parse_repo_url(url, env)[0]
+    with _askpass(*select_token(host, env)) as auth:
         child_env = _child_env(auth)
         if not _is_existing_clone(target, safe_url):
             return

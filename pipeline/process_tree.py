@@ -187,6 +187,10 @@ def snapshot(
     PWD lies inside the worktree; an empty id or worktree disables it. Calls
     this before the agent is signalled, because its children are reparented
     once it dies.
+
+    The agent_pid itself is never returned, even when rule (b) matches it:
+    the caller's own os.kill is the only signal the agent receives. With
+    agent_pid None (a reused pid) nothing is excluded on that account.
     """
     try:
         table = _process_table()
@@ -199,6 +203,8 @@ def snapshot(
             pids.update(
                 _detached_matches(table, excluded, uid, correlation_id, str(worktree))
             )
+        if agent_pid is not None:
+            pids.discard(agent_pid)
         return [
             (pid, table[pid].start)
             for pid in sorted(pids)

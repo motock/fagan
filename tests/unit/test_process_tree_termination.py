@@ -373,3 +373,38 @@ def test_test_author_collect_timeout_stops_the_agent_tree(
     assert result is False
     assert _wait_gone(child_pid)
     assert _wait_gone(grand_pid)
+
+
+@linux_only
+def test_same_process_group_sibling_survives_the_agent_termination(worktree, spawned):
+    """The scheduler stands in as a sibling in the agent's process group. Stopping
+    the agent's tree must not signal it, so no group-wide or session-wide signal
+    is used. The asserts prove the three processes share one group first."""
+    sibling = subprocess.Popen([sys.executable, "-c", SLEEP_SRC])
+    spawned.append(sibling.pid)
+    agent, child_pid, _grand_pid = _agent_tree(spawned)
+    try:
+        group = os.getpgid(sibling.pid)
+        assert os.getpgid(agent.pid) == group
+        assert os.getpgid(child_pid) == group
+        manifest = {"stories": {"S1": _story(worktree, agent.pid)}}
+
+        _terminate_and_checkpoint(
+            manifest,
+            "P1",
+            "S1",
+            manifest["stories"]["S1"],
+            pid=agent.pid,
+            step="interrupted",
+            summary="operator stop",
+        )
+        agent.wait(timeout=10)
+
+        assert _wait_gone(child_pid), "the agent's child must be stopped"
+        assert sibling.poll() is None, "the same-group sibling must keep running"
+        assert _is_running(sibling.pid)
+    finally:
+        sibling.kill()
+        sibling.wait(timeout=10)
+        agent.kill()
+        agent.wait(timeout=10)

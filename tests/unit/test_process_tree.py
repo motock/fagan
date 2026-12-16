@@ -354,6 +354,37 @@ def test_calling_process_ancestors_and_pid1_are_never_in_snapshot(tmp_path, spaw
     assert os.getpid() not in report["found"]
 
 
+@linux_only
+def test_snapshot_never_returns_the_agent_pid_it_was_given(tmp_path, spawned):
+    """A real agent carries the story id in its environment and its cwd in the
+    worktree, so rule (b) matches the agent itself. The caller's own os.kill is
+    the only signal the agent gets, so the snapshot holds its child and never
+    the agent."""
+    worktree = tmp_path / "ocn-07"
+    worktree.mkdir()
+    src = textwrap.dedent(f"""
+        import subprocess, sys, time
+        child = subprocess.Popen([sys.executable, "-c", {SLEEP_SRC!r}])
+        print(child.pid, flush=True)
+        time.sleep(120)
+    """)
+    agent = subprocess.Popen(
+        [sys.executable, "-c", src],
+        cwd=str(worktree),
+        env=_env(CID),
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        (child_pid,) = _read_pids(agent, 1, spawned)
+        found = {pid for pid, _start in pt.snapshot(agent.pid, CID, str(worktree))}
+        assert child_pid in found
+        assert agent.pid not in found
+    finally:
+        agent.kill()
+        agent.wait(timeout=10)
+
+
 # ---------- never raises, counts-only logging ----------
 
 

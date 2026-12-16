@@ -22,8 +22,8 @@ import re
 import subprocess
 from logging import getLogger
 
-from . import forge_auth
-from .forge import ForgeReadError, RateBudget
+from . import forge_auth, forge_github_notes
+from .forge import ForgeReadError, PrNote, RateBudget
 from .repo_clone import RepoUrlError, parse_repo_url
 
 logger = getLogger(__name__)
@@ -70,6 +70,31 @@ def classify_gh_failure(returncode: int, stderr: str) -> ForgeReadError:
     if status == 404:
         return ForgeReadError("not_found")
     return ForgeReadError("unavailable")
+
+
+def repo_notes(forge: str, repo_url: str, since: str | None) -> list[PrNote]:
+    """The agent PR notes of ``repo_url`` since ``since``; GitHub only for now."""
+    _github_only(forge)
+    return forge_github_notes.fetch_repo_notes(repo_url, since)
+
+
+def pr_notes(forge: str, handle: str, since: str | None) -> list[PrNote]:
+    """The notes of the one PR ``handle`` since ``since``; GitHub only for now."""
+    _github_only(forge)
+    return forge_github_notes.fetch_pr_notes(handle, since)
+
+
+def post_reply(forge: str, handle: str, body: str) -> None:
+    """Post the fixed Fagan reply ``body`` on the PR ``handle``; GitHub only."""
+    _github_only(forge)
+    forge_github_notes.post_reply(handle, body)
+
+
+def _github_only(forge: str) -> None:
+    """Refuse a forge the notes reads do not cover yet (GitLab lands in ftc-09)."""
+    _check_forge(forge)
+    if forge != "github":
+        raise ForgeReadError("unsupported")
 
 
 def _check_forge(forge: str) -> None:
@@ -128,4 +153,10 @@ def _budget(entry: dict) -> RateBudget:
     )
 
 
-__all__ = ["classify_gh_failure", "rate_budget"]
+__all__ = [
+    "classify_gh_failure",
+    "post_reply",
+    "pr_notes",
+    "rate_budget",
+    "repo_notes",
+]

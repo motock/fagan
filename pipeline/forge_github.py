@@ -30,7 +30,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from . import forge_auth
+from . import forge_auth, forge_github_notes
 from .ci_failing_tests import extract_failing_tests, format_failing_tests
 from .forge import (
     CANCELLED,
@@ -42,6 +42,7 @@ from .forge import (
     CISnapshot,
     CIStatusUnreadable,
     Forge,
+    ForgeReadError,
     PrNote,
     TestReport,
 )
@@ -340,15 +341,17 @@ class GitHubForge(Forge):
         return _ci_rerun(sha)
 
     # -- read verbs (optional; see the Forge protocol) ---------------------
-    # Not answered yet: the CI-evidence work fills in test_report and the
-    # PR-comment-trigger work fills in pr_notes. Until then "not available".
+    # Not answered yet: the CI-evidence work fills in test_report. Until then
+    # "not available".
     def test_report(self, branch: str, sha: str) -> TestReport | None:
         """No test report yet; the CI-evidence work implements this verb."""
         return None
 
     def pr_notes(self, handle: str, since: str | None) -> list[PrNote]:
-        """No PR notes yet; the PR-comment-trigger work implements this verb."""
-        return []
+        try:
+            return forge_github_notes.fetch_pr_notes(handle, since)
+        except ForgeReadError:
+            return []
 
     # -- CI verbs: the implementations ------------------------------------
     @staticmethod

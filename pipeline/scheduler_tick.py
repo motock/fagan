@@ -192,9 +192,9 @@ def run_drain_phase(d) -> None:
 
 
 def run_intake_phases() -> None:
-    """Jira, GitHub Issues and operator-plugin intake, each in its own
-    try/except so a failure never affects the tick. Only the exception type is
-    logged; intake text and tokens never reach a log.
+    """Jira, GitHub Issues, operator-plugin intake and repo instructions
+    proposals, each in its own try/except so a failure never affects the tick.
+    Only the exception type is logged; intake text and tokens never reach a log.
     """
     try:
         from pipeline import jira_intake
@@ -223,6 +223,16 @@ def run_intake_phases() -> None:
     except Exception as exc:  # noqa: BLE001 - a plugin failure never breaks the tick
         logger.warning(
             "intake plugins failed during tick",
+            extra={"error_type": type(exc).__name__},
+        )
+
+    try:
+        from pipeline import repo_instructions_proposals
+
+        repo_instructions_proposals.run(_home.time.time())
+    except Exception as exc:  # noqa: BLE001 - a proposal failure never breaks the tick
+        logger.warning(
+            "repo instructions proposals failed during tick",
             extra={"error_type": type(exc).__name__},
         )
 

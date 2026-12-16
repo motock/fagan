@@ -3124,7 +3124,7 @@ and raise only `ForgeReadError`, whose `str` is one of these kind tokens:
 
 `rate_budget(forge, repo_url)` returns the tighter of the GitHub `core` and
 `graphql` budgets as a `RateBudget`, or `None` when the budget is unknown (any
-failed read) and always for GitLab in this release. `GET rate_limit` does not
+failed read). For GitLab it is the last merge-request read's headers, see below. `GET rate_limit` does not
 count against the limit, so polling it costs nothing. The mapping from `gh`
 stderr to a kind is `classify_gh_failure`, the only place that text is read;
 the text is matched and then dropped.
@@ -3157,9 +3157,11 @@ each. A PR beyond those 50 is read alone by `pr_notes(forge, handle, since)`,
 which takes the PR URL `https://<host>/<owner>/<name>/pull/<n>`, parsed
 strictly; any other shape is `malformed` and makes no call. `post_reply(forge,
 handle, body)` posts the caller's fixed text as a PR conversation comment, with
-the body on stdin and never in argv. All three are GitHub only in this release:
-`gh` GraphQL is the reader, and GitLab raises `unsupported` until the GitLab
-notes read lands.
+the body on stdin and never in argv. For GitLab, `pr_notes` and `post_reply`
+take the merge request URL `https://<host>/<group>/<project>/-/merge_requests/<n>`
+and go to the merge-request reads above. `repo_notes` stays GitHub only: GitLab
+has no repository-wide notes endpoint, so its caller reads each merge request
+with `pr_notes`.
 
 Each `PrNote` has a `note_id` prefixed by its kind, so ids never collide:
 `c<databaseId>` for a conversation comment, `r<databaseId>` for a review

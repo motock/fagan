@@ -75,19 +75,33 @@ def classify_gh_failure(returncode: int, stderr: str) -> ForgeReadError:
 
 
 def repo_notes(forge: str, repo_url: str, since: str | None) -> list[PrNote]:
-    """The agent PR notes of ``repo_url`` since ``since``; GitHub only for now."""
+    """The agent PR notes of ``repo_url`` since ``since``; GitHub only.
+
+    GitLab has no repository-wide notes endpoint, so its caller reads each
+    merge request with :func:`pr_notes` instead.
+    """
     _github_only(forge)
     return forge_github_notes.fetch_repo_notes(repo_url, since)
 
 
 def pr_notes(forge: str, handle: str, since: str | None) -> list[PrNote]:
-    """The notes of the one PR ``handle`` since ``since``; GitHub only for now."""
+    """The notes of the one PR or merge request ``handle`` since ``since``.
+
+    GitLab reads one merge request at a time, so the caller round-robins them.
+    """
+    _check_forge(forge)
+    if forge == "gitlab":
+        return _gitlab_poll().mr_notes(handle, since)
     _github_only(forge)
     return forge_github_notes.fetch_pr_notes(handle, since)
 
 
 def post_reply(forge: str, handle: str, body: str) -> None:
-    """Post the fixed Fagan reply ``body`` on the PR ``handle``; GitHub only."""
+    """Post the fixed Fagan reply ``body`` on the PR or merge request ``handle``."""
+    _check_forge(forge)
+    if forge == "gitlab":
+        _gitlab_poll().post_reply(handle, body)
+        return
     _github_only(forge)
     forge_github_notes.post_reply(handle, body)
 
@@ -150,7 +164,11 @@ def _gitlab_poll():
 
 
 def _github_only(forge: str) -> None:
-    """Refuse a forge the notes reads do not cover yet (GitLab lands in ftc-09)."""
+    """Refuse any forge but GitHub, for the verbs that have no GitLab read.
+
+    GitLab's merge-request verbs route before this check; the rest (refs, CI,
+    repository-wide notes) stay GitHub-only.
+    """
     _check_forge(forge)
     if forge != "github":
         raise ForgeReadError("unsupported")

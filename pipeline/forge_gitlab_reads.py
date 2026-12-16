@@ -116,11 +116,6 @@ def _parse_time(text: Any) -> datetime | None:
     return when
 
 
-def _line(value: Any) -> int | None:
-    """``value`` when it is a non-negative integer line number, else None."""
-    return _count(value)
-
-
 def _inline_location(note: dict) -> tuple[str | None, int | None]:
     """The ``(path, line)`` of an inline note, or ``(None, None)`` when it is not one.
 
@@ -133,9 +128,9 @@ def _inline_location(note: dict) -> tuple[str | None, int | None]:
     path = position.get("new_path")
     if not isinstance(path, str) or not path:
         return None, None
-    line = _line(position.get("new_line"))
+    line = _count(position.get("new_line"))
     if line is None:
-        line = _line(position.get("old_line"))
+        line = _count(position.get("old_line"))
     return _text(path, MAX_CASE_TEXT), line
 
 

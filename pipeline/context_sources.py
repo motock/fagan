@@ -28,6 +28,8 @@ _store = LiveRef("_store")
 SUPPORTED_PROVIDERS = ("dir",)
 SUPPORTED_MODES = ("prompt",)
 SUPPORTED_PHASES = ("dispatch", "review", "security_review", "triage", "merge_adjudication")
+# decompose runs before a plan exists, so only a repository's .fagan.json may name it (ADR 0005 decision 6).
+REPO_ONLY_PHASES = ("decompose",)
 SUPPORTED_AUTHORITIES = ("reference", "policy")
 
 DEFAULT_MAX_CHARS = 20000
@@ -61,7 +63,7 @@ def _validate_globs(label: str, patterns: object) -> list[str]:
     return errors
 
 
-def _validate_source(label: str, source: object) -> list[str]:
+def _validate_source(label: str, source: object, *, repo_level: bool = False) -> list[str]:
     if not isinstance(source, dict):
         return [f"{label} must be an object"]
     errors = [f"{label}: unknown key {key!r}" for key in sorted(source.keys() - _SOURCE_KEYS, key=str)]
@@ -82,10 +84,12 @@ def _validate_source(label: str, source: object) -> list[str]:
         errors.append(f"{label}: phases must be a non-empty list")
     else:
         for phase in phases:
-            if phase not in SUPPORTED_PHASES:
-                errors.append(
-                    f"{label}: unsupported phase {phase!r}; supported: {list(SUPPORTED_PHASES)}"
-                )
+            if phase in REPO_ONLY_PHASES:
+                if not repo_level:
+                    errors.append(f"{label}: phase {phase!r} is honored only in a repository's .fagan.json")
+            elif phase not in SUPPORTED_PHASES:
+                supported = list(SUPPORTED_PHASES + REPO_ONLY_PHASES) if repo_level else list(SUPPORTED_PHASES)
+                errors.append(f"{label}: unsupported phase {phase!r}; supported: {supported}")
 
     if source.get("mode", "prompt") not in SUPPORTED_MODES:
         errors.append(f"{label}: mode must be one of {list(SUPPORTED_MODES)}")
@@ -110,7 +114,7 @@ def _validate_source(label: str, source: object) -> list[str]:
     return errors
 
 
-def validate_context_config(context: object) -> list[str]:
+def validate_context_config(context: object, *, repo_level: bool = False) -> list[str]:
     """Return human-readable errors for a plan ``context`` block; empty means valid."""
     if not isinstance(context, dict):
         return ["context must be an object"]
@@ -127,7 +131,7 @@ def validate_context_config(context: object) -> list[str]:
 
     seen: set[str] = set()
     for index, source in enumerate(sources):
-        errors.extend(_validate_source(f"sources[{index}]", source))
+        errors.extend(_validate_source(f"sources[{index}]", source, repo_level=repo_level))
         name = source.get("name") if isinstance(source, dict) else None
         if isinstance(name, str):
             if name in seen:
@@ -136,12 +140,12 @@ def validate_context_config(context: object) -> list[str]:
     return errors
 
 
-def normalize_context_sources(context: dict) -> list[dict]:
+def normalize_context_sources(context: dict, *, repo_level: bool = False) -> list[dict]:
     """Return fully-defaulted source entries in declaration order.
 
     Raises ValueError, listing every problem, if the context is invalid.
     """
-    errors = validate_context_config(context)
+    errors = validate_context_config(context, repo_level=repo_level)
     if errors:
         raise ValueError("invalid context: " + "; ".join(errors))
     return [
@@ -160,6 +164,20 @@ def normalize_context_sources(context: dict) -> list[dict]:
         }
         for source in context["sources"]
     ]
+
+
+def without_repo_only_phases(sources: list[dict]) -> list[dict]:
+    """Return copies of ``sources`` without repo-only phases; drop sources left with none.
+
+    Used where repo sources are merged into a plan: those phases have no
+    effect once a plan exists, so they are not stored with it.
+    """
+    result = []
+    for source in sources:
+        phases = [phase for phase in source["phases"] if phase not in REPO_ONLY_PHASES]
+        if phases:
+            result.append({**source, "phases": phases})
+    return result
 
 
 class ContextSourceError(Exception):

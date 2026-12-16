@@ -4,22 +4,12 @@ from __future__ import annotations
 import json
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 import pipeline.server  # noqa: F401
-from pipeline import context_sources as ctxsrc
 from pipeline import planner
 from pipeline.service import PipelineService
 
 GOAL = "Build a CLI todo app."
 GUIDE = "Repo guidance for decomposition."
-
-
-@pytest.fixture(autouse=True)
-def _allow_decompose_phase(monkeypatch):
-    # The phase gate is stubbed so the resolution logic is tested independent
-    # of which phases the validator currently accepts.
-    monkeypatch.setattr(ctxsrc, "SUPPORTED_PHASES", (*ctxsrc.SUPPORTED_PHASES, "decompose"))
 
 
 def _workspace(tmp_path, *, required=True, uri=None, phases=("decompose",)):

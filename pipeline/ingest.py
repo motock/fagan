@@ -39,6 +39,7 @@ from .context_sources import (
     DEFAULT_MAX_TOTAL_CHARS,
     normalize_context_sources,
     validate_context_config,
+    without_repo_only_phases,
 )
 from .ecosystem_detect import (  # noqa: F401
     UNSUPPORTED_MARKERS,
@@ -499,6 +500,7 @@ def _merged_context(plan: dict, repo_root: Path) -> tuple[dict | None, str | Non
     """Merge org and ``.fagan.json`` context sources beneath the plan's own.
 
     On a duplicate source ``name`` plan wins over repo, and repo over org.
+    Repo-only phases (``decompose``) are dropped from the repo sources first.
     Returns ``(context, None)``, ``(None, None)`` when no level declares
     sources, or ``(None, error)`` when the merged list is invalid.
     """
@@ -506,7 +508,7 @@ def _merged_context(plan: dict, repo_root: Path) -> tuple[dict | None, str | Non
     if org_error is not None:
         return None, org_error
     repo_config = load_repo_config(repo_root) or {}
-    repo_sources = repo_config.get("context", {}).get("sources", [])
+    repo_sources = without_repo_only_phases(repo_config.get("context", {}).get("sources", []))
     plan_has_context = "context" in plan
     if plan_has_context:
         errors = validate_context_config(plan["context"])

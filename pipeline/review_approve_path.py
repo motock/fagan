@@ -119,6 +119,12 @@ def finish_approved(
     story["pr_url"] = pr_url
     story.pop("pr_open_failures", None)
     story["status"] = "pr_open"
+    from .story_guidance import drain_queued
+
+    # Guidance queued while the story was in progress sends it back to rework
+    # rather than approving it; the PR is open for the reviewer's comments.
+    if drain_queued(plan_name, story_key, story):
+        return None
     # Without this notice an approval leaves no event: the story history reads
     # as a merge with no review. Name the reviewed commit when it was bound.
     reviewed_sha = story.get("review_verdict_sha") or ""

@@ -18,6 +18,7 @@ plan's approval. A refusal writes nothing to the manifest and records one
 ``refused`` audit event whose only detail is a reason token.
 """
 
+import logging
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -28,7 +29,7 @@ from .actor import current_principal, transport_bound
 from .audit import record_audit
 from .rebase_conflict_feedback import _CI_FEEDBACK_MARKER, _PRIOR_FEEDBACK_HEADER
 
-__all__ = ["SOURCES", "apply_story_guidance", "fence"]
+__all__ = ["SOURCES", "apply_story_guidance", "drain_queued", "fence"]
 
 SOURCES = ("pr_comment",)
 
@@ -182,6 +183,71 @@ def _hold(
         detail=_applied_detail(arguments, "held"),
     )
     return {"ok": True, "outcome": "held"}
+
+
+def drain_queued(plan_name: str, story_key: str, story: dict[str, Any]) -> bool:
+    """Apply the guidance queued while ``story`` was in progress (ftc-07).
+
+    Called from the approval path, which already holds the plan's manifest, so
+    it takes no lock and does not save. Returns False and changes nothing when
+    the queue is empty or absent. Malformed entries are dropped and counted.
+    """
+    queued = story.get("queued_guidance")
+    if not queued:
+        return False
+    entries = [entry for entry in queued if _is_queued_entry(entry)]
+    story.pop("queued_guidance", None)
+    dropped = len(queued) - len(entries)
+    if dropped:
+        logging.getLogger("pipeline").warning(
+            "Story %s: dropped %d malformed queued guidance entries", story_key, dropped,
+        )
+    if not entries:
+        return False
+    if story.get("comment_reopens", 0) >= COMMENT_REOPEN_CAP:
+        story["status"] = "parked"
+        story["parked_reason"] = CAP_PARK_REASON
+        for entry in entries:
+            _record_drained(plan_name, story_key, entry, "capped")
+        return True
+
+    from .rebase_conflict_feedback import _merge_ci_rework_feedback
+
+    story["comment_reopens"] = story.get("comment_reopens", 0) + 1
+    for entry in entries:
+        story["review_feedback"] = _merge_ci_rework_feedback(
+            story.get("review_feedback"),
+            fence(entry["text"], entry["author_label"]),
+        )
+        _record_drained(plan_name, story_key, entry, "applied")
+    _cancel_merge_reverify(story)
+    story.pop("parked_reason", None)
+    story["status"] = "changes_requested"
+    return True
+
+
+def _is_queued_entry(entry: object) -> bool:
+    return (
+        isinstance(entry, dict)
+        and isinstance(entry.get("guidance_id"), str)
+        and isinstance(entry.get("text"), str)
+        and isinstance(entry.get("author_label"), str)
+    )
+
+
+def _record_drained(plan_name: str, story_key: str, entry: dict[str, Any], outcome: str) -> None:
+    record_audit(
+        plan_name,
+        action=_APPLIED_ACTION,
+        outcome="allowed",
+        target=_target(plan_name, story_key),
+        detail={
+            "guidance_id": entry["guidance_id"],
+            "source": entry.get("source"),
+            "outcome": outcome,
+            "drained": True,
+        },
+    )
 
 
 def _send_back(

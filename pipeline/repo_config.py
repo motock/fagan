@@ -10,7 +10,15 @@ from pathlib import Path
 
 from .context_sources import validate_context_config
 
-_ALLOWED_KEYS = {"test_cmd", "test_cwd", "test_globs", "lint_cmd", "build_cmd", "context"}
+_ALLOWED_KEYS = {
+    "test_cmd",
+    "test_cwd",
+    "test_globs",
+    "lint_cmd",
+    "build_cmd",
+    "context",
+    "companion_files",
+}
 _COMMAND_KEYS = ("test_cmd", "lint_cmd", "build_cmd")
 
 
@@ -56,7 +64,77 @@ def load_repo_config(repo_root: Path) -> dict | None:
             )
     if "context" in data:
         _validate_context(data["context"])
+    if "companion_files" in data:
+        _validate_companion_files(data["companion_files"])
     return data
+
+
+_MAX_COMPANION_RULES = 100
+_MAX_COMPANION_WHY = 300
+_COMPANION_CONDITIONS = ("when_files", "when_brief")
+
+
+def _validate_companion_files(value) -> None:
+    if (
+        not isinstance(value, list)
+        or not value
+        or len(value) > _MAX_COMPANION_RULES
+    ):
+        raise RepoConfigError(
+            "companion_files in .fagan.json must be a non-empty list of at most "
+            f"{_MAX_COMPANION_RULES} rules"
+        )
+    for position, rule in enumerate(value):
+        _validate_companion_rule(position, rule)
+
+
+def _validate_companion_rule(position: int, rule) -> None:
+    where = f"companion_files[{position}] in .fagan.json"
+    if not isinstance(rule, dict):
+        raise RepoConfigError(f"{where} must be an object")
+    allowed = {*_COMPANION_CONDITIONS, "needs", "why"}
+    for key in rule:
+        if key not in allowed:
+            raise RepoConfigError(f"{where} has unknown key {key!r}")
+    if not any(key in rule for key in _COMPANION_CONDITIONS):
+        raise RepoConfigError(f"{where} needs when_files or when_brief")
+    for key in _COMPANION_CONDITIONS:
+        if key in rule:
+            _validate_companion_strings(where, key, rule[key])
+    needs = rule.get("needs")
+    if not isinstance(needs, list) or not needs:
+        raise RepoConfigError(f"{where}: needs must be a non-empty list of paths")
+    for path in needs:
+        if not _is_repo_relative_path(path):
+            raise RepoConfigError(
+                f"{where}: needs entry {path!r} must be a repo-relative path"
+            )
+    if "why" in rule:
+        why = rule["why"]
+        if not isinstance(why, str) or not why or len(why) > _MAX_COMPANION_WHY:
+            raise RepoConfigError(
+                f"{where}: why must be a non-empty string of at most "
+                f"{_MAX_COMPANION_WHY} characters"
+            )
+
+
+def _validate_companion_strings(where: str, key: str, value) -> None:
+    if (
+        not isinstance(value, list)
+        or not value
+        or not all(isinstance(item, str) and item for item in value)
+    ):
+        raise RepoConfigError(
+            f"{where}: {key} must be a non-empty list of non-empty strings"
+        )
+
+
+def _is_repo_relative_path(value) -> bool:
+    if not isinstance(value, str) or not value:
+        return False
+    if value.startswith("/") or "\\" in value or "\x00" in value:
+        return False
+    return ".." not in value.split("/")
 
 
 def _validate_context(value) -> None:

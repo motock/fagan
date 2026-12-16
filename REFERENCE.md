@@ -3994,6 +3994,19 @@ Quoted text is fenced with pipeline feedback markers (the CI-rework and prior-fe
 
 The guidance is runtime state outside the approval digest: `review_feedback`, `comment_reopens`, `guidance_ids`, `held_guidance` and `queued_guidance` are not authored fields. Applying guidance never changes the plan's `approval` block or its digest, so it never resets an approval.
 
+### Settle held guidance (route)
+
+`POST /api/plans/{plan_name}/stories/{story_key}/guidance/{guidance_id}` lets a team approver approve or dismiss a comment that draft mode held on the story (ADR 0017, decision 17; `pipeline.story_guidance.settle_held_guidance`, ftc-08). The `guidance_id` is the path tail and may contain `/` and `:`.
+
+- **Body:** `{"action": "approve"}` or `{"action": "dismiss"}`. Any other action is a 400.
+- **Authorisation:** `plan:approve` on the plan (the team approver's action). An agent principal and a caller without it get 403 `not authorized: plan:approve`, and the manifest does not change. The refusal is audited by `authorize`.
+- **Chat origin:** a request with `X-Pipeline-Origin: chat` is refused 403 before any change, as `approve_merge` is.
+- **Approve** removes the held entry and applies the text as `apply_story_guidance` does with `hold` false: a review status sends the story back to `changes_requested` (outcome `applied` or `capped`), any other open status queues it (outcome `queued`). The answer is `{"ok": true, "outcome": ...}`.
+- **Dismiss** removes the held entry. When held guidance alone parked the story (`parked_reason` `PR comment guidance awaiting approval`), no held entry remains and `pr_url` is set, the status returns to `pr_open`; otherwise a story parked for another reason keeps its reason, and a story with no `pr_url` stays parked. The answer is `{"ok": true, "outcome": "dismissed"}`.
+- **Statuses:** 200 on success. 400 `invalid guidance decision` for a bad action or guidance id. 404 `Not found` for an unknown plan, story or guidance id. 409 with `{"reason": ...}` for `story_closed` (a `done` or `failed` story; its held entry is dropped) or `locked` (the plan is busy; retry), or `queue_full` (an approve on a story still in progress whose queue already holds 10 comments; the held entry stays held, nothing changes). 403 as above.
+- **Audit:** `story.guidance_approved` (outcome and actor) or `story.guidance_dismissed` (actor), with the guidance id only. A refusal writes `story.guidance_refused` with the reason token only.
+- **No text:** neither the response nor any audit detail carries the guidance text.
+
 ### Opt-in gates: repo roots, worktree namespace, and plan approval
 
 Three gates ship off by default. Unset, each leaves today's behavior

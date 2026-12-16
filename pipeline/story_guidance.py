@@ -1,9 +1,11 @@
 """Story guidance from a PR comment: the scheduler sends a story back (ftc-05).
 
 A counting PR comment is quoted guidance for its story, not an instruction.
-``apply_story_guidance`` is the only entry point and it is scheduler-only and
-in-process, like ``approve_standing``: not an MCP tool, HTTP route or CLI
-command. Its effect depends on the story's status:
+``apply_story_guidance`` is the scheduler's entry point and is scheduler-only
+and in-process, like ``approve_standing``: not an MCP tool, HTTP route or CLI
+command. A held comment is decided by ``settle_held_guidance`` (ftc-08), the
+one route-facing verb, authorised as ``plan:approve``. Its effect depends on the
+story's status:
 
 - a review status (``pr_open``, ``tests_passed``, ``parked``) is sent back to
   ``changes_requested``, with the comment appended to ``review_feedback`` the
@@ -29,7 +31,7 @@ from .actor import current_principal, transport_bound
 from .audit import record_audit
 from .rebase_conflict_feedback import _CI_FEEDBACK_MARKER, _PRIOR_FEEDBACK_HEADER
 
-__all__ = ["SOURCES", "apply_story_guidance", "drain_queued", "fence"]
+__all__ = ["SOURCES", "apply_story_guidance", "drain_queued", "fence", "settle_held_guidance"]
 
 SOURCES = ("pr_comment",)
 
@@ -63,6 +65,9 @@ _HOLD_PARK_FROM = frozenset({"pr_open", "tests_passed"})
 _REFUSED_ACTION = "story.guidance_refused"
 _APPLIED_ACTION = "story.guidance_applied"
 _HELD_ACTION = "story.guidance_held"
+_DISMISSED_ACTION = "story.guidance_dismissed"
+_APPROVED_ACTION = "story.guidance_approved"
+_SETTLE_ACTIONS = ("approve", "dismiss")
 
 
 def fence(text: str, author_label: str) -> str:
@@ -418,3 +423,148 @@ def _refuse(plan_name: str, story_key: object, reason: str) -> dict[str, Any]:
         detail={"reason": reason},
     )
     return {"ok": False, "reason": reason}
+
+
+def settle_held_guidance(
+    plan_name: str,
+    story_key: str,
+    guidance_id: str,
+    action: str,
+    *,
+    store: Any,
+) -> dict[str, Any]:
+    """Approve or dismiss guidance that draft mode held on ``story_key`` (ftc-08).
+
+    Authorised as ``plan:approve`` (ADR 0017 decision 17). ``approve`` applies
+    the held text as ``apply_story_guidance`` does with ``hold=False``;
+    ``dismiss`` drops it. The result carries the outcome only, never the text.
+    """
+    if not _plan_name_is_valid(plan_name):
+        return {"ok": False, "reason": "bad_argument"}
+    if action not in _SETTLE_ACTIONS or not _is_guidance_id(guidance_id):
+        return _refuse(plan_name, story_key, "bad_argument")
+
+    from .concurrency import command_lock_wait_seconds
+
+    with store.transaction(plan_name, command_lock_wait_seconds()) as acquired:
+        if not acquired:
+            return _refuse(plan_name, story_key, "locked")
+        return _settle_under_lock(plan_name, story_key, guidance_id, action, store)
+
+
+def _settle_under_lock(
+    plan_name: str,
+    story_key: str,
+    guidance_id: str,
+    action: str,
+    store: Any,
+) -> dict[str, Any]:
+    from .authorization import authorize
+    from .bound_records import list_plans
+
+    if plan_name not in list_plans(store):
+        return _refuse(plan_name, story_key, "no_such_plan")
+    manifest = store.get_manifest(plan_name)
+    # authorize records its own denial; the allowed case is audited below.
+    refusal = authorize(
+        "plan:approve", plan_name=plan_name, manifest=manifest, record_allowed=False
+    )
+    if refusal is not None:
+        return {"ok": False, "reason": "not_authorized"}
+
+    stories = manifest.get("stories")
+    story = stories.get(story_key) if isinstance(stories, dict) else None
+    if not isinstance(story, dict):
+        return _refuse(plan_name, story_key, "no_such_story")
+    held = story.get("held_guidance") or []
+    entry = next(
+        (e for e in held if isinstance(e, dict) and e.get("guidance_id") == guidance_id),
+        None,
+    )
+    if entry is None:
+        return _refuse(plan_name, story_key, "not_found")
+    story["held_guidance"] = [e for e in held if e is not entry]
+
+    if story.get("status") in _CLOSED_STATUSES:
+        store.save_manifest(plan_name, manifest)
+        return _refuse(plan_name, story_key, "story_closed")
+    if action == "dismiss":
+        return _dismiss(plan_name, story_key, store, manifest, story, guidance_id)
+    return _approve(plan_name, story_key, store, manifest, story, entry)
+
+
+def _dismiss(
+    plan_name: str,
+    story_key: str,
+    store: Any,
+    manifest: dict[str, Any],
+    story: dict[str, Any],
+    guidance_id: str,
+) -> dict[str, Any]:
+    _unpark_if_only_held_guidance(story)
+    store.save_manifest(plan_name, manifest)
+    record_audit(
+        plan_name,
+        action=_DISMISSED_ACTION,
+        outcome="allowed",
+        target=_target(plan_name, story_key),
+        detail={"guidance_id": guidance_id, "actor": current_principal().subject},
+    )
+    return {"ok": True, "outcome": "dismissed"}
+
+
+def _unpark_if_only_held_guidance(story: dict[str, Any]) -> None:
+    """Restore ``pr_open`` when held guidance alone parked the story (ftc-08).
+
+    A park for another reason keeps its reason, and a story with no PR to
+    return to stays parked.
+    """
+    if story.get("held_guidance"):
+        return
+    if story.get("parked_reason") != HOLD_PARK_REASON or not story.get("pr_url"):
+        return
+    story["status"] = "pr_open"
+    story.pop("parked_reason", None)
+
+
+def _approve(
+    plan_name: str,
+    story_key: str,
+    store: Any,
+    manifest: dict[str, Any],
+    story: dict[str, Any],
+    entry: dict[str, Any],
+) -> dict[str, Any]:
+    checked = _checked_arguments(
+        entry.get("guidance_id"),
+        entry.get("source"),
+        entry.get("text"),
+        entry.get("author_label"),
+        False,
+    )
+    if checked is None:
+        return _refuse(plan_name, story_key, "bad_argument")
+    if story.get("status") in _REVIEW_STATUSES:
+        applied = _send_back(plan_name, story_key, store, manifest, story, checked)
+    else:
+        # The same cap _decide_under_lock applies to a comment; a refused approve
+        # saves nothing, so the held entry stays held in the stored manifest.
+        if len(story.get("queued_guidance") or []) >= QUEUED_CAP:
+            return _refuse(plan_name, story_key, "queue_full")
+        applied = _queue(plan_name, story_key, store, manifest, story, checked)
+    record_audit(
+        plan_name,
+        action=_APPROVED_ACTION,
+        outcome="allowed",
+        target=_target(plan_name, story_key),
+        detail={
+            "guidance_id": checked["guidance_id"],
+            "actor": current_principal().subject,
+            "outcome": applied["outcome"],
+        },
+    )
+    return applied
+
+
+def _is_guidance_id(guidance_id: object) -> bool:
+    return isinstance(guidance_id, str) and _GUIDANCE_ID_RE.fullmatch(guidance_id) is not None

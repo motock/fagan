@@ -39,7 +39,9 @@ import re
 import subprocess
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import quote
 
+from . import forge_auth
 from .forge import (
     CANCELLED,
     FAIL,
@@ -51,6 +53,8 @@ from .forge import (
     CIStatusUnreadable,
     Forge,
 )
+from .forge_github import ForgeMergeRefused
+from .story_evidence import REDACTED, redact
 
 logger = logging.getLogger("pipeline")
 
@@ -93,6 +97,22 @@ _GITLAB_READY_LEGACY = frozenset({"can_be_merged"})
 _CI_CONFIG = ".gitlab-ci.yml"
 
 _URL_RE = re.compile(r"https?://\S+")
+
+# A ``glpat-`` personal or project access token. ``story_evidence.redact`` does
+# not know this shape, so it is masked here before any stderr is quoted.
+_GITLAB_TOKEN_RE = re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")
+
+# The merge-request URL that ``pr_state`` accepts: a host with an optional port,
+# a project path of one or more segments, and a positive iid. Anything else
+# (http, credentials, a GitHub PR, a zero or non-numeric iid) is UNKNOWN.
+_MR_HANDLE_RE = re.compile(
+    r"https://(?P<host>[A-Za-z0-9.-]+(?::[0-9]{1,5})?)/"
+    r"(?P<project>[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*)"
+    r"/-/merge_requests/(?P<iid>[1-9][0-9]*)"
+)
+
+# How much of a refused command's stderr an exception message keeps.
+_STDERR_LIMIT = 500
 
 # GitLab pipeline status -> canonical state. ``manual`` is a PASS: a job that
 # waits for a human is deliberately gated, not failing, so it must not block a
@@ -154,9 +174,33 @@ def _repo_cwd() -> str:
     return str(REPO_ROOT)
 
 
+def _stderr_tail(stderr: str | bytes | None) -> str:
+    """The last ``_STDERR_LIMIT`` characters of ``stderr``, secrets masked.
+
+    Redaction runs before the slice so a token is never cut in half and left
+    unmasked at the start of the tail.
+    """
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", "replace")
+    text = redact(_GITLAB_TOKEN_RE.sub(REDACTED, stderr or "")).strip()
+    return text[-_STDERR_LIMIT:] or "<no stderr>"
+
+
 def _declares_ci(repo_root: str | os.PathLike[str]) -> bool:
     """True when ``repo_root`` holds a ``.gitlab-ci.yml``."""
     return (Path(repo_root) / _CI_CONFIG).is_file()
+
+
+class ForgeOpenRefused(subprocess.CalledProcessError):
+    """An ``open_pr`` refusal that reports glab's cause as its message.
+
+    Like :class:`pipeline.forge_github.ForgeMergeRefused`, it stays a
+    ``CalledProcessError`` for existing callers, and ``str()`` returns the
+    formatted cause rather than Python's "returned non-zero exit status" line.
+    """
+
+    def __str__(self) -> str:
+        return self.output if isinstance(self.output, str) else super().__str__()
 
 
 class GitLabForge(Forge):
@@ -170,7 +214,8 @@ class GitLabForge(Forge):
         """The single place this adapter spawns a process."""
         check = kw.pop("check", False)
         return subprocess.run(
-            argv, check=check, cwd=cwd, capture_output=True, text=True, **kw
+            argv, check=check, cwd=cwd, capture_output=True, text=True,
+            **forge_auth.env_kw(kw.pop("env", None)), **kw,
         )
 
     # -- merge-request verbs ----------------------------------------------
@@ -184,20 +229,52 @@ class GitLabForge(Forge):
         branch.
         """
         existing = self._find_mr(worktree, branch)
+        self._push_branch(worktree, branch)
         if existing:
+            self.update_pr_title(worktree, branch, title)
             return existing
 
-        proc = self._run(
-            [
-                "glab", "mr", "create",
-                "--title", title,
-                "--description", body,
-                "--source-branch", branch,
-                "--yes",
-            ],
-            cwd=worktree,
+        argv = [
+            "glab", "mr", "create",
+            "--title", title,
+            "--description", body,
+            "--source-branch", branch,
+            "--yes",
+        ]
+        try:
+            proc = self._run(argv, cwd=worktree, check=True)
+        except subprocess.CalledProcessError as exc:
+            # The argv carries the title and body, so only the exit code and
+            # the redacted stderr tail are reported.
+            raise ForgeOpenRefused(
+                exc.returncode,
+                ["glab", "mr", "create"],
+                output=(
+                    f"glab mr create failed (exit {exc.returncode}): "
+                    f"{_stderr_tail(exc.stderr)}"
+                ),
+                stderr=exc.stderr,
+            ) from exc
+        url = _mr_url(proc.stdout)
+        if not url:
+            raise ForgeOpenRefused(
+                0,
+                ["glab", "mr", "create"],
+                output="glab mr create printed no merge request URL",
+            )
+        return url
+
+    def _push_branch(self, worktree: str, branch: str) -> None:
+        """Publish ``branch`` to origin; a failed push raises.
+
+        ``--force-with-lease`` for the same reason as the GitHub adapter: a
+        resumed dispatch rewrites the branch's SHAs, and the branch has no
+        other pusher.
+        """
+        self._run(
+            ["git", "push", "--force-with-lease", "-u", "origin", branch],
+            cwd=worktree, check=True,
         )
-        return _mr_url(proc.stdout)
 
     def _find_mr(self, worktree: str, branch: str) -> str:
         """The ``web_url`` of the open MR whose source is ``branch``, or ""."""
@@ -309,7 +386,20 @@ class GitLabForge(Forge):
         argv = ["glab", "mr", "merge", branch, "--squash", "--yes"]
         if subject:
             argv += ["--message", subject]
-        proc = self._run(argv, cwd=worktree)
+        try:
+            proc = self._run(argv, cwd=worktree, check=True)
+        except subprocess.CalledProcessError as exc:
+            # A refusal must raise: land_story records a returned value as a
+            # merge, so a non-zero exit read as stdout would mark a refused MR
+            # merged.
+            message = (
+                f"glab mr merge failed (exit {exc.returncode}): "
+                f"{_stderr_tail(exc.stderr)}\n"
+                f"cmd: {' '.join(argv)}"
+            )
+            raise ForgeMergeRefused(
+                exc.returncode, argv, output=message, stderr=exc.stderr
+            ) from exc
         return (proc.stdout or "").strip()
 
     def pr_title(self, worktree: str, branch: str) -> str:
@@ -332,9 +422,24 @@ class GitLabForge(Forge):
         return str(data.get("title") or "")
 
     def pr_state(self, handle: str) -> str:
-        """One of MERGED | OPEN | CLOSED | UNKNOWN for the MR ``handle``."""
+        """One of MERGED | OPEN | CLOSED | UNKNOWN for the MR ``handle``.
+
+        The handle's own host and project path address the MR, so the query
+        does not depend on the process cwd resolving the right project.
+        """
+        match = _MR_HANDLE_RE.fullmatch(handle or "")
+        if match is None:
+            return UNKNOWN
+        project = match.group("project")
+        if any(segment in (".", "..") for segment in project.split("/")):
+            return UNKNOWN
+        argv = [
+            "glab", "api",
+            "--hostname", match.group("host"),
+            f"projects/{quote(project, safe='')}/merge_requests/{match.group('iid')}",
+        ]
         try:
-            proc = self._run(["glab", "mr", "view", handle, "--output", "json"])
+            proc = self._run(argv)
         except OSError:
             return UNKNOWN
         if proc.returncode != 0:

@@ -371,6 +371,7 @@ def test_parse_notes_drops_system_notes_and_sorts_oldest_first():
 
     assert [note.body for note in notes] == ["first", "second", "third"]
     assert notes[0] == forge_mod.PrNote(
+        note_id="n1",
         author_forge_id="7",
         author_username="reviewer",
         created_at="2026-12-01T10:00:00.000Z",

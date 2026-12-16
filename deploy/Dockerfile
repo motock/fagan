@@ -154,16 +154,17 @@ RUN chmod 0555 ./deploy/entrypoint.sh \
 VOLUME ["/var/lib/pipeline"]
 
 # --------------------------------------------------------------------------
-# Pinned operator tooling: gh (pull requests, merges) and Node + the Claude Code
-# CLI (the Claude backend). Both come from upstream release tarballs whose
+# Pinned operator tooling: gh (GitHub pull requests, merges), glab (GitLab merge
+# requests, ADR 0016), and Node + the Claude Code CLI (the Claude backend). All
+# come from upstream release tarballs whose
 # digests are checked here, so a corrupted or silently re-tagged download fails
 # the build instead of landing in a layer. No compiler toolchain is involved and
 # nothing is fetched from a mutable tag. Runs as root, so it must stay above the
 # USER line below.
 #
-# The three version pins are shell variables, not build args: a build arg would
+# The version pins are shell variables, not build args: a build arg would
 # land in image history and this file declares none, so a rebuild of the same
-# commit resolves the same three URLs. The digests below belong to exactly these
+# commit resolves the same URLs. The digests below belong to exactly these
 # versions -- refresh all of them together, in the same commit.
 #
 # Arch: TARGETARCH is set by BuildKit when the build supplies a platform, and is
@@ -179,19 +180,24 @@ VOLUME ["/var/lib/pipeline"]
 # --------------------------------------------------------------------------
 RUN set -eux; \
     GH_VERSION=2.102.0; \
+    GLAB_VERSION=1.138.0; \
     NODE_VERSION=24.22.0; \
     CLAUDE_CODE_VERSION=2.1.301; \
     case "${TARGETARCH:-$(uname -m)}" in \
         amd64|x86_64) \
             GH_ARCH=amd64; \
+            GLAB_ARCH=amd64; \
             NODE_ARCH=x64; \
             GH_SHA256=bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386; \
+            GLAB_SHA256=e05114f037d4d93a80003c410473c271421808c2939163d490fc30d4107d9971; \
             NODE_SHA256=cc2f601cee82d9a5a233302fe307abc600727035fd7d2c3a3571755989e95008; \
             ;; \
         arm64|aarch64) \
             GH_ARCH=arm64; \
+            GLAB_ARCH=arm64; \
             NODE_ARCH=arm64; \
             GH_SHA256=7862c86c72f43df3a2d93ddde6f473285b4e2af61b494849846827e513ef6484; \
+            GLAB_SHA256=568c4b073c3d5c3740e03652e54fdd879424108571c5d4b91313ad1ca2143f93; \
             NODE_SHA256=fef00bb4d36e1c50104a9775a10359beee98f162b4104dd12472c75065c6a143; \
             ;; \
         *) \
@@ -204,6 +210,12 @@ RUN set -eux; \
     echo "${GH_SHA256}  gh.tar.gz" | sha256sum -c -; \
     tar -xzf gh.tar.gz; \
     install -m 0755 "gh_${GH_VERSION}_linux_${GH_ARCH}/bin/gh" /usr/local/bin/gh; \
+    curl -fsSL -o glab.tar.gz \
+        "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/${GLAB_VERSION}/glab_${GLAB_VERSION}_linux_${GLAB_ARCH}.tar.gz"; \
+    echo "${GLAB_SHA256}  glab.tar.gz" | sha256sum -c -; \
+    mkdir -p glab-extract; \
+    tar -xzf glab.tar.gz -C glab-extract; \
+    install -m 0755 glab-extract/bin/glab /usr/local/bin/glab; \
     curl -fsSL -o node.tar.xz \
         "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"; \
     echo "${NODE_SHA256}  node.tar.xz" | sha256sum -c -; \
@@ -215,11 +227,12 @@ RUN set -eux; \
     npm install -g --prefix /usr/local --omit=dev "@anthropic-ai/claude-code@2.1.301"; \
     npm cache clean --force; \
     test -x /usr/local/bin/gh; \
+    test -x /usr/local/bin/glab; \
     test -x /usr/local/bin/node; \
     test -x /usr/local/bin/npm; \
     test -x /usr/local/bin/npx; \
     test -x /usr/local/bin/claude; \
-    rm -rf gh.tar.gz node.tar.xz "gh_${GH_VERSION}_linux_${GH_ARCH}" /root/.npm; \
+    rm -rf gh.tar.gz glab.tar.gz glab-extract node.tar.xz "gh_${GH_VERSION}_linux_${GH_ARCH}" /root/.npm; \
     apt-get clean; \
     rm -rf /var/lib/apt/lists/*
 

@@ -3384,8 +3384,9 @@ plus the Claude Code CLI's own login before the first dispatch. Set these,
 and leave everything else at its default until you have a concrete reason to
 change it:
 
-A GitLab repo needs `glab` instead of `gh`: install the GitLab CLI, run
-`glab auth login` once, and set `PIPELINE_FORGE=gitlab` (or leave it at `auto`
+A GitLab repo needs `glab` instead of `gh`: the image ships `glab`, and its
+token comes from `GITLAB_TOKEN` (with `GITLAB_HOST` for a self-managed instance)
+rather than a `glab auth login`. Set `PIPELINE_FORGE=gitlab` (or leave it at `auto`
 and let the origin remote's hostname resolve it). The pipeline then drives
 merge requests rather than pull requests; every other verb behaves the same.
 
@@ -3427,7 +3428,7 @@ an unconfigured deployment would 404 on every scheduled tick, burn the
 |---|---|---|
 | `PIPELINE_TICKET_PROVIDER` | `auto` | `auto` \| `none` \| `plane` \| `jira` — see table above, or an operator-supplied provider via `PIPELINE_TICKET_PROVIDER_PLUGIN` |
 | `PIPELINE_FORGE` | `auto` | `auto` \| `github` \| `gitlab` — the code host whose CLI the pipeline drives, or an operator-supplied adapter via `PIPELINE_FORGE_PLUGIN`. `auto` resolves from the origin remote's hostname (falling back to `github` for an unrecognised host); an unknown value raises |
-| `PIPELINE_FORGE=gitlab` | — | Requires the `glab` CLI on `PATH` (install it, then run `glab auth login` once). The pipeline then drives GitLab merge requests instead of GitHub pull requests; CI status is read from the pipelines API, so a failed job's trace is available for rework feedback |
+| `PIPELINE_FORGE=gitlab` | — | The image ships `glab`; outside the image install it. The token is read from `GITLAB_TOKEN`. The pipeline then drives GitLab merge requests instead of GitHub pull requests; CI status is read from the pipelines API, so a failed job's trace is available for rework feedback |
 | `PIPELINE_IDENTITY_PLUGIN` | *(unset → off)* | `module:attr` factory `(secret_reader, env) -> IdentityProvider` — see the "Plugins (operator-supplied adapters)" section |
 | `PIPELINE_AUTHORIZER_PLUGIN` | *(unset → off)* | `module:attr` factory `() -> Authorizer` — see the "Plugins (operator-supplied adapters)" section |
 | `PIPELINE_EVENT_BUS_PLUGIN` | *(unset → off)* | `module:attr` factory `() -> EventBus` — see the "Plugins (operator-supplied adapters)" section |

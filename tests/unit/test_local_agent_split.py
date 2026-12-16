@@ -36,7 +36,7 @@ _BASELINE_SCRIPTS = frozenset({
     "local_agent_recovery.py", "local_agent_repair.py", "local_agent_tools.py",
     "local_success_report.py", "mlx_server_supervisor.py",
     "mlx_server_wrapper.py", "reset_false_positive_tests_passed.py",
-    "smoke_getting_started.py",
+    "smoke_getting_started.py", "smoke_gitlab_forge.py",
 })
 
 # Every top-level function local_agent.py defined before the split: each must

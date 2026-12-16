@@ -15,6 +15,7 @@ function-locally.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import subprocess
@@ -104,12 +105,71 @@ class TestReport:
 
 @dataclass(frozen=True)
 class PrNote:
-    """One human comment on a pull or merge request, text already sanitized."""
+    """One human comment on a pull or merge request, text already sanitized.
+
+    The trailing fields are defaulted so the four original values still build
+    one; ``pr_handle`` is the PR or MR URL the note belongs to.
+    """
 
     author_forge_id: str
     author_username: str
     created_at: str
     body: str
+    note_id: str = ""
+    kind: str = "conversation"
+    path: str | None = None
+    line: int | None = None
+    edited_by_other: bool = False
+    pr_handle: str = ""
+
+
+NOTE_KINDS = ("conversation", "review", "inline")
+
+# The closed vocabulary of why a poll-side read failed. Only these tokens ever
+# leave a read; the forge's own text is matched, never carried.
+READ_ERROR_KINDS = (
+    "auth",
+    "rate_limited",
+    "unavailable",
+    "not_found",
+    "malformed",
+    "unsupported",
+)
+
+
+class ForgeReadError(Exception):
+    """A poll-side forge read failed, with the reason as a bounded token.
+
+    ``str(exc)`` is exactly ``kind``. ``retry_after`` is the seconds the forge
+    asked the caller to wait (``Retry-After``), or ``None`` when it said nothing.
+    """
+
+    def __init__(self, kind: str, retry_after: float | None = None) -> None:
+        if kind not in READ_ERROR_KINDS:
+            raise ValueError(f"unknown forge read error kind {kind!r}")
+        if retry_after is not None and not (
+            math.isfinite(retry_after) and retry_after >= 0
+        ):
+            raise ValueError("retry_after must be a finite, non-negative number")
+        super().__init__(kind)
+        self.kind = kind
+        self.retry_after = None if retry_after is None else float(retry_after)
+
+
+@dataclass(frozen=True)
+class RateBudget:
+    """How much of a forge's API rate limit is left in its current window."""
+
+    remaining: int
+    limit: int
+    reset_at: float | None
+
+    @property
+    def fraction(self) -> float:
+        """The share of the window left; ``0.0`` when there is no limit to share."""
+        if self.limit <= 0:
+            return 0.0
+        return self.remaining / self.limit
 
 
 def sanitize_untrusted(text: str, limit: int) -> str:
@@ -468,15 +528,19 @@ __all__ = [
     "MAX_NOTES",
     "MAX_NOTE_BODY",
     "NONE",
+    "NOTE_KINDS",
     "NOT_STARTED",
     "NOT_STARTED_REASON",
     "PASS",
     "PENDING",
+    "READ_ERROR_KINDS",
     "UNREADABLE",
     "CISnapshot",
     "CIStatusUnreadable",
     "Forge",
+    "ForgeReadError",
     "PrNote",
+    "RateBudget",
     "TestCase",
     "TestReport",
     "get_forge",

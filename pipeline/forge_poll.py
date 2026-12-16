@@ -1,0 +1,132 @@
+"""Poll-side forge reads for the enterprise trigger runner.
+
+The trigger runner polls a (team, repository) slot from the scheduler tick,
+outside any plan. The existing read verbs take their repository from the
+scoped plan checkout, so a poller cannot use them. Every function here:
+
+* names the repository explicitly through ``repo_url``, validated with
+  :func:`pipeline.repo_clone.parse_repo_url`, and never reads a plan's cwd;
+* runs under the bound namespace's token (``forge_auth.env_kw``); the caller
+  binds the namespace, this module never does;
+* returns bounded, sanitised data, and raises only :class:`ForgeReadError`,
+  whose ``str`` is a kind token, so no host output reaches a log, an audit
+  record or a notification.
+
+This module is read-only and holds no state.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from logging import getLogger
+
+from . import forge_auth
+from .forge import ForgeReadError, RateBudget
+from .repo_clone import RepoUrlError, parse_repo_url
+
+logger = getLogger(__name__)
+
+_FORGES = ("github", "gitlab")
+_TIMEOUT_S = 30
+
+_HTTP_STATUS_RE = re.compile(r"HTTP (\d{3})")
+_RETRY_AFTER_RE = re.compile(r"retry-after:\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
+
+
+def rate_budget(forge: str, repo_url: str) -> RateBudget | None:
+    """Return the repository's tighter API budget, or ``None`` when unknown.
+
+    GitHub's ``rate_limit`` endpoint does not count against the limit, so
+    polling it is free. An unknown budget is ``None``, which never blocks the
+    caller. GitLab has no budget read yet, so it is always ``None``.
+    """
+    _check_forge(forge)
+    host = _host(repo_url)
+    if forge == "gitlab":
+        return None
+    return _github_budget(host)
+
+
+def classify_gh_failure(returncode: int, stderr: str) -> ForgeReadError:
+    """Map a failed ``gh`` call to the :class:`ForgeReadError` it means.
+
+    This is the one place ``gh`` stderr is read. The text is matched and then
+    dropped: the exception carries only its kind token and, for a rate limit,
+    the ``Retry-After`` seconds. ``returncode`` is not needed to classify, so
+    the mapping is by the HTTP status the stderr names.
+    """
+    match = _HTTP_STATUS_RE.search(stderr)
+    status = int(match.group(1)) if match else None
+    if status == 401:
+        return ForgeReadError("auth")
+    if status == 403 and "rate limit" in stderr.lower():
+        return ForgeReadError("rate_limited", retry_after=_retry_after(stderr))
+    if status == 429:
+        return ForgeReadError("rate_limited", retry_after=_retry_after(stderr))
+    if status == 403:
+        return ForgeReadError("auth")
+    if status == 404:
+        return ForgeReadError("not_found")
+    return ForgeReadError("unavailable")
+
+
+def _check_forge(forge: str) -> None:
+    if forge not in _FORGES:
+        raise ForgeReadError("unsupported")
+
+
+def _host(repo_url: str) -> str:
+    try:
+        host, _owner, _repo = parse_repo_url(repo_url)
+    except RepoUrlError as exc:
+        raise ForgeReadError("malformed") from exc
+    return host
+
+
+def _retry_after(stderr: str) -> float | None:
+    match = _RETRY_AFTER_RE.search(stderr)
+    return float(match.group(1)) if match else None
+
+
+def _github_budget(host: str) -> RateBudget | None:
+    argv = ["gh", "api", "--hostname", host, "rate_limit"]
+    try:
+        proc = subprocess.run(
+            argv,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=_TIMEOUT_S,
+            **forge_auth.env_kw(),
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.debug("forge rate budget unknown: %s", type(exc).__name__)
+        return None
+    if proc.returncode != 0:
+        logger.debug("forge rate budget unknown: gh exit %d", proc.returncode)
+        return None
+    return _budget_from_payload(proc.stdout)
+
+
+def _budget_from_payload(stdout: str) -> RateBudget | None:
+    try:
+        resources = json.loads(stdout)["resources"]
+        budgets = [_budget(resources[name]) for name in ("core", "graphql")]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        logger.debug("forge rate budget unknown: unreadable payload")
+        return None
+    return min(budgets, key=lambda budget: budget.fraction)
+
+
+def _budget(entry: dict) -> RateBudget:
+    reset = entry.get("reset")
+    return RateBudget(
+        remaining=int(entry["remaining"]),
+        limit=int(entry["limit"]),
+        reset_at=None if reset is None else float(reset),
+    )
+
+
+__all__ = ["classify_gh_failure", "rate_budget"]

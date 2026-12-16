@@ -16,6 +16,7 @@ import signal
 from pathlib import Path
 from typing import Any
 
+from . import process_tree
 from .manifest_revision import StaleManifestError
 
 # The story fields a launch records once the agent is running.
@@ -39,6 +40,8 @@ def _save_launch_record(
     manifest: dict[str, Any],
     launch_fields: dict[str, Any],
     pid: int,
+    *,
+    correlation_id: str | None = None,
 ) -> None:
     """Write the launched story's in_progress fields, re-reading when the plan changed under the launch.
 
@@ -69,16 +72,27 @@ def _save_launch_record(
         plan_name,
         _LAUNCH_SAVE_ATTEMPTS,
     )
-    _stop_launched_agent(pid)
+    _stop_launched_agent(
+        pid,
+        correlation_id=correlation_id,
+        worktree=launch_fields.get("worktree"),
+    )
     raise refusal or StaleManifestError(plan_name, None, None)
 
 
-def _stop_launched_agent(pid: int) -> None:
-    """Terminate the agent that was launched for a story whose in_progress record could not be saved."""
+def _stop_launched_agent(
+    pid: int, *, correlation_id: str | None = None, worktree: str | None = None,
+) -> None:
+    """Terminate the agent that was launched for a story whose in_progress record could not be saved.
+
+    The agent's children and detached processes go with it (see process_tree).
+    """
+    tree = process_tree.snapshot(pid, correlation_id, worktree)
     try:
         os.kill(pid, signal.SIGTERM)
     except ProcessLookupError:
         pass
+    process_tree.stop(tree)
 
 
 def spawn_agent(
@@ -161,7 +175,10 @@ def spawn_agent(
     # rework is routed.
     story["_dispatched_agent_instructions"] = story.get("agent_instructions", "")
     launch_fields = {name: story[name] for name in _LAUNCH_FIELDS if name in story}
-    _save_launch_record(_home._store, plan_name, story_key, manifest, launch_fields, handle.pid)
+    _save_launch_record(
+        _home._store, plan_name, story_key, manifest, launch_fields, handle.pid,
+        correlation_id=story.get("correlation_id"),
+    )
 
     # W4-logging slice: stamp the success event with the story's
     # correlation ID (plus the role/model context already in scope here)

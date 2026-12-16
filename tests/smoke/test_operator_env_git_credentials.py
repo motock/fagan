@@ -94,7 +94,7 @@ def test_mounted_token_configures_the_allowed_hosts(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     assert "credential.https://github.com.helper" in result.stdout
-    assert "credential.https://gitlab.example.helper" in result.stdout
+    assert "credential.https://gitlab.example.helper" not in result.stdout
     # The helper references the token path; it never embeds the secret.
     assert TOKEN_VALUE not in result.stdout
     assert TOKEN_VALUE not in result.stderr

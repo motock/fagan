@@ -130,6 +130,7 @@ agents.
 | `/run/secrets/anthropic_api_key` | `ANTHROPIC_API_KEY_FILE` | `PIPELINE_ANTHROPIC_API_KEY` |
 | `/run/secrets/claude_code_oauth_token` | `CLAUDE_CODE_OAUTH_TOKEN_FILE` | `CLAUDE_CODE_OAUTH_TOKEN` |
 | `/run/secrets/gh_token` | `GH_TOKEN_FILE` | `GH_TOKEN` |
+| `/run/secrets/gitlab_token` | `GITLAB_TOKEN_FILE` | `GITLAB_TOKEN` |
 | `/run/secrets/ollama_api_key` | `OLLAMA_API_KEY_FILE` | `OLLAMA_API_KEY` |
 
 - Each file must be a **regular file, mode `0600`, owned by the uid the
@@ -163,6 +164,9 @@ agents.
     prompt-injectable code running as the same uid, and a bare `env` prints
     them. `CLAUDE_CODE_OAUTH_TOKEN` is additionally the token the agent process
     authenticates with, so it cannot be stripped from that child.
+  - `GITLAB_TOKEN` (from the `gitlab_token` file) is stripped from agent
+    children and from the `claude` CLI child by the same two lists as
+    `GH_TOKEN`.
   - The `claude` CLI child also inherits `GH_TOKEN`:
     `app.backend_claude.py::_first_party_claude_env()` drops only the
     provider-redirect variables (`ANTHROPIC_*`, `CLAUDE_CODE_USE_BEDROCK`,
@@ -190,9 +194,13 @@ agents.
   an operator-supplied key to the `claude` CLI is expected to read this explicit
   variable; nothing in this image maps it to `ANTHROPIC_API_KEY` today, so the
   mounted key does not yet authenticate the CLI.
-- When `GH_TOKEN` is set (from the file only) and `PIPELINE_FORGE` is unset, the
-  entrypoint exports `PIPELINE_FORGE=github`. An explicit `PIPELINE_FORGE=gitlab`
-  is kept.
+- When `GH_TOKEN` is set (from the file only), `PIPELINE_FORGE` is unset,
+  `GITLAB_TOKEN` is unset and `PIPELINE_GITLAB_HOSTS` is empty, the entrypoint
+  exports `PIPELINE_FORGE=github`. A GitLab token or a GitLab host list leaves it
+  unset, and an explicit `PIPELINE_FORGE=gitlab` is kept.
+- When `GITLAB_TOKEN` is set from the file and `PIPELINE_GITLAB_TOKEN_FILE` is
+  unset, it is exported as the resolved `GITLAB_TOKEN_FILE` path. A GitLab host
+  gets that file as username `oauth2`; a GitHub host never does.
 - When `PIPELINE_GIT_TOKEN_FILE` is unset and `GH_TOKEN` was loaded from a secret
   file, it is exported as the resolved `GH_TOKEN_FILE` path (default
   `/run/secrets/gh_token`), so overriding `GH_TOKEN_FILE` moves both. The

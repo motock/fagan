@@ -61,7 +61,7 @@ is_mount_point() {
 # credential is therefore not an error here. The backend that needs it fails
 # closed when it is used.
 #
-# Path indirection without eval: only the six names this image mounts are
+# Path indirection without eval: only the seven names this image mounts are
 # accepted, so no future edit can turn an operator-supplied value into a
 # re-parsed assignment.
 secret_file_path() {
@@ -70,6 +70,7 @@ secret_file_path() {
         CLAUDE_CODE_OAUTH_TOKEN_FILE)
             printf '%s' "${CLAUDE_CODE_OAUTH_TOKEN_FILE:-$2}" ;;
         GH_TOKEN_FILE) printf '%s' "${GH_TOKEN_FILE:-$2}" ;;
+        GITLAB_TOKEN_FILE) printf '%s' "${GITLAB_TOKEN_FILE:-$2}" ;;
         OLLAMA_API_KEY_FILE) printf '%s' "${OLLAMA_API_KEY_FILE:-$2}" ;;
         PIPELINE_NOTIFY_EMAIL_PASSWORD_FILE)
             printf '%s' "${PIPELINE_NOTIFY_EMAIL_PASSWORD_FILE:-$2}" ;;
@@ -110,7 +111,8 @@ assert_no_placeholder_credentials() {
 #   SLACK_WEBHOOK_URL, which this file loads below and which an agent's Bash
 #   tool could otherwise use to post into the operator's Slack workspace.
 #   app.backend_claude._CLAUDE_AGENT_UNUSED_SECRETS drops the same set,
-#   SLACK_WEBHOOK_URL included, from the `claude` CLI child.
+#   SLACK_WEBHOOK_URL included, from the `claude` CLI child. GITLAB_TOKEN is
+#   loaded beside GH_TOKEN and is stripped by both lists in the same way.
 # - Nothing else. PIPELINE_ANTHROPIC_API_KEY, OLLAMA_API_KEY and
 #   CLAUDE_CODE_OAUTH_TOKEN reach agent children as well, and the `claude`
 #   CLI child inherits GH_TOKEN too, because
@@ -206,12 +208,28 @@ load_operator_credentials() {
     load_secret PIPELINE_ANTHROPIC_API_KEY ANTHROPIC_API_KEY_FILE /run/secrets/anthropic_api_key
     load_secret CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN_FILE /run/secrets/claude_code_oauth_token
     load_secret GH_TOKEN GH_TOKEN_FILE /run/secrets/gh_token
+    load_secret GITLAB_TOKEN GITLAB_TOKEN_FILE /run/secrets/gitlab_token
     load_secret OLLAMA_API_KEY OLLAMA_API_KEY_FILE /run/secrets/ollama_api_key
     load_secret PIPELINE_NOTIFY_EMAIL_PASSWORD PIPELINE_NOTIFY_EMAIL_PASSWORD_FILE /run/secrets/notify_email_password
     load_secret SLACK_WEBHOOK_URL SLACK_WEBHOOK_URL_FILE /run/secrets/slack_webhook_url
 
-    # A forge token is the github token unless the operator says otherwise.
-    if [ -n "${GH_TOKEN:-}" ] && [ -z "${PIPELINE_FORGE:-}" ]; then
+    # Same path indirection as the git token below: the GitLab helper reads
+    # the file at call time, so only the path is exported.
+    if [ -n "${GITLAB_TOKEN:-}" ] && [ -z "${PIPELINE_GITLAB_TOKEN_FILE:-}" ]; then
+        _gitlab_token_path=$(secret_file_path GITLAB_TOKEN_FILE /run/secrets/gitlab_token) \
+            || _gitlab_token_path=
+        if [ -n "$_gitlab_token_path" ] && [ -e "$_gitlab_token_path" ]; then
+            PIPELINE_GITLAB_TOKEN_FILE=$_gitlab_token_path
+            export PIPELINE_GITLAB_TOKEN_FILE
+        fi
+        unset _gitlab_token_path
+    fi
+
+    # A forge token is the github token unless the operator says otherwise. A
+    # GitLab token or a GitLab host list is a GitLab signal, so a deployment
+    # that has one is not pinned to GitHub; set PIPELINE_FORGE to choose.
+    if [ -n "${GH_TOKEN:-}" ] && [ -z "${GITLAB_TOKEN:-}" ] \
+        && [ -z "${PIPELINE_GITLAB_HOSTS:-}" ] && [ -z "${PIPELINE_FORGE:-}" ]; then
         PIPELINE_FORGE=github
         export PIPELINE_FORGE
     fi
@@ -235,27 +253,91 @@ load_operator_credentials() {
     configure_git_credentials
 }
 
-# Give every child git process the mounted forge token for the allowed hosts.
-# The helper reads the token file at call time, so the secret never enters
-# .gitconfig, an argv list, or a log line. Scoped to PIPELINE_REPO_URL_HOSTS so
-# the token is never offered to a host the operator did not allow.
+# A host is GitLab by the same rule as pipeline.forge.is_gitlab_host: gitlab.com,
+# a name containing "gitlab", or an exact member of PIPELINE_GITLAB_HOSTS. The
+# port is dropped first and the comparison is case-insensitive.
+host_is_gitlab() {
+    _gl_name=$(printf '%s' "${1%%:*}" | tr '[:upper:]' '[:lower:]')
+    [ -n "$_gl_name" ] || return 1
+    case "$_gl_name" in
+        gitlab.com | *gitlab*) return 0 ;;
+    esac
+    _gl_listed=$(printf ',%s,' "${PIPELINE_GITLAB_HOSTS:-}" \
+        | tr -d ' ' | tr '[:upper:]' '[:lower:]')
+    case "$_gl_listed" in
+        *",$_gl_name,"*) return 0 ;;
+    esac
+    return 1
+}
+
+# A host a credential helper may be written for: a DNS-style name with at most
+# one colon, followed by digits. Anything else is skipped, never interpolated
+# into a config key.
+git_host_is_valid() {
+    case "$1" in
+        "" | *[!A-Za-z0-9.:-]* | *:*:* | :* | *:) return 1 ;;
+        *:*)
+            case "${1#*:}" in
+                *[!0-9]*) return 1 ;;
+            esac
+            ;;
+    esac
+    return 0
+}
+
+# A token file is usable when it is named and readable. The helpers read it at
+# call time, so this only decides whether a helper is written.
+git_token_file_usable() {
+    [ -n "$1" ] && [ -r "$1" ]
+}
+
+# Give every child git process the mounted forge tokens for the allowed hosts.
+# Each host is offered at most one token, chosen by its forge:
+# - a GitLab host gets PIPELINE_GITLAB_TOKEN_FILE as oauth2 (with
+#   PIPELINE_FORGE=gitlab, PIPELINE_GIT_TOKEN_FILE serves GitLab hosts instead);
+# - any other host gets PIPELINE_GIT_TOKEN_FILE as x-access-token, unless
+#   PIPELINE_FORGE=gitlab makes that file a GitLab token.
+# The helpers read the token file at call time, so the secret never enters
+# .gitconfig, an argv list, or a log line. A host with no matching token has any
+# helper a previous start left behind removed, so a stale GitHub helper cannot
+# keep offering the GitHub token to a GitLab host.
 configure_git_credentials() {
-    [ -n "${PIPELINE_GIT_TOKEN_FILE:-}" ] || return 0
-    [ -r "$PIPELINE_GIT_TOKEN_FILE" ] || return 0
     [ -n "${HOME:-}" ] || die "HOME is unset; cannot configure git credentials"
-    _git_helper='!f() { echo username=x-access-token; echo "password=$(cat "$PIPELINE_GIT_TOKEN_FILE")"; }; f'
+    _git_github_file=
+    if git_token_file_usable "${PIPELINE_GIT_TOKEN_FILE:-}" \
+        && [ "${PIPELINE_FORGE:-}" != gitlab ]; then
+        _git_github_file=$PIPELINE_GIT_TOKEN_FILE
+    fi
+    _git_gitlab_helper=
+    if git_token_file_usable "${PIPELINE_GITLAB_TOKEN_FILE:-}"; then
+        _git_gitlab_helper='!f() { echo username=oauth2; echo "password=$(cat "$PIPELINE_GITLAB_TOKEN_FILE")"; }; f'
+    elif [ "${PIPELINE_FORGE:-}" = gitlab ] && git_token_file_usable "${PIPELINE_GIT_TOKEN_FILE:-}"; then
+        _git_gitlab_helper='!f() { echo username=oauth2; echo "password=$(cat "$PIPELINE_GIT_TOKEN_FILE")"; }; f'
+    fi
+    _git_github_helper=
+    if [ -n "$_git_github_file" ]; then
+        _git_github_helper='!f() { echo username=x-access-token; echo "password=$(cat "$PIPELINE_GIT_TOKEN_FILE")"; }; f'
+    fi
     _git_hosts="${PIPELINE_REPO_URL_HOSTS:-github.com}"
     _git_old_ifs=$IFS
     IFS=,
     for _git_host in $_git_hosts; do
-        case "$_git_host" in
-            ""|*[!A-Za-z0-9.-]*) continue ;;
-        esac
+        git_host_is_valid "$_git_host" || continue
+        if host_is_gitlab "$_git_host"; then
+            _git_helper=$_git_gitlab_helper
+        else
+            _git_helper=$_git_github_helper
+        fi
+        if [ -z "$_git_helper" ]; then
+            git config --global --unset-all "credential.https://$_git_host.helper" 2>/dev/null || true
+            continue
+        fi
         git config --global --replace-all "credential.https://$_git_host.helper" "$_git_helper" \
             || die "could not configure git credentials for the mounted token"
     done
     IFS=$_git_old_ifs
-    unset _git_helper _git_hosts _git_host _git_old_ifs
+    unset _git_github_file _git_gitlab_helper _git_github_helper _git_helper
+    unset _git_hosts _git_host _git_old_ifs
     GIT_TERMINAL_PROMPT=0
     export GIT_TERMINAL_PROMPT
 }

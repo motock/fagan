@@ -70,9 +70,8 @@ def _read_one(root: str, name: str) -> InstructionFile:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         return _without_text(name, "not_utf8")
-    labels = ctxsrc.scan_for_secrets(text)
-    if labels:
-        logger.warning("repo instructions file skipped", extra={"file": name, "reason": labels[0]})
+    if ctxsrc.scan_for_secrets(text):
+        logger.warning("repo instructions file skipped", extra={"file": name, "reason": "secret_pattern"})
         return _without_text(name, "secret")
     return InstructionFile(name=name, status="ok", text=text)
 

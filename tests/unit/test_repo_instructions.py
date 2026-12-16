@@ -93,7 +93,10 @@ def test_should_refuse_a_file_matching_a_secret_pattern_and_never_log_its_text(t
     assert item.status == "secret"
     assert item.text is None
     assert secret not in caplog.text
-    assert "repo instructions file skipped" in caplog.text
+    warnings = [record for record in caplog.records if record.getMessage() == "repo instructions file skipped"]
+    assert len(warnings) == 1
+    assert warnings[0].file == "CLAUDE.md"
+    assert warnings[0].reason == "secret_pattern"
 
 
 def test_should_refuse_a_symlink_that_escapes_the_root(tmp_path):

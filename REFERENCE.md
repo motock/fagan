@@ -5332,6 +5332,51 @@ differently cased name such as `claude.md`, is never read.
   use. A `repo_url` that is refused by the allow-list or the access check reads
   nothing and runs no model.
 
+### What counts as a structural change
+
+When the pipeline lands a story, it records whether the story's diff changed
+the repository's structure, so a later story can propose an update to the
+repository's `CLAUDE.md` or `AGENTS.md`. Edits to existing files in place are
+never structural.
+
+The diff is the story branch `HEAD` against the merge base with
+`origin/<default branch>`. It is taken before the merge removes the worktree.
+Five reasons can apply:
+
+- `top_level_directory_added` / `top_level_directory_removed`: the set of
+  top-level directories differs between the merge base and `HEAD`. A directory
+  whose name starts with `.` is ignored, except `.github`.
+- `package_added` / `package_removed`: a package manifest was added or deleted
+  anywhere in the repository. A manifest is a file named `package.json`,
+  `pyproject.toml`, `setup.py`, `setup.cfg`, `Cargo.toml`, `go.mod`, `pom.xml`,
+  `build.gradle`, `build.gradle.kts`, `settings.gradle`, `settings.gradle.kts`,
+  `Gemfile`, `composer.json`, `mix.exs`, `Package.swift`, or any name ending in
+  `.csproj`. A manifest under `node_modules`, `vendor`, `third_party`,
+  `testdata` or `fixtures` never counts. A rename within one directory and a
+  modification never count, so a dependency bump is not structural. A rename
+  into another directory counts as a removal plus an addition.
+- `build_file_changed`: a build entry file at the repository root was added,
+  deleted, modified or renamed. Root build entry files are `Makefile`,
+  `GNUmakefile`, `justfile`, `Justfile`, `Taskfile.yml`, `Taskfile.yaml`,
+  `CMakeLists.txt`, `tox.ini`, `noxfile.py`, `Dockerfile`, any name starting
+  with `Dockerfile.`, `compose.yaml`, `compose.yml`, `docker-compose.yml`,
+  `docker-compose.yaml` and `.gitlab-ci.yml`. A file matching
+  `.github/workflows/*.yml` or `.github/workflows/*.yaml` also counts. A build
+  file in a subdirectory does not count.
+
+`CLAUDE.md` and `AGENTS.md` never count for any reason.
+
+Only a story that the pipeline's own merge lands is recorded. A story merged
+outside the pipeline, or closed with `mark_story_done`, records nothing. A
+merge that fails records nothing either.
+
+The landed story carries a `structure_changes` field only when at least one
+reason applies. It holds `reasons` (the triggered reasons, in the order listed
+above) and `paths` (at most 20 sorted paths that triggered a reason; a
+top-level directory appears as `name/`). Control characters are removed from
+each path, and each path is cut at 200 characters. The field is runtime state:
+it is not an authored field and does not change the plan's approval digest.
+
 ---
 
 ## Development & testing

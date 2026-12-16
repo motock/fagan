@@ -23,7 +23,6 @@ from typing import Any
 
 from pipeline.actor import current_namespace
 from pipeline.ci import context_from_manifest
-from pipeline.live_ref import LiveRef
 from pipeline.repo_clone import RepoUrlError, parse_repo_url
 from pipeline.repo_instructions import present_names, read_instruction_files
 from pipeline.repo_read_access import (
@@ -72,7 +71,6 @@ _FIRST_DRAFT_DESCRIPTION = (
 )
 
 logger = logging.getLogger(__name__)
-_store = LiveRef("_store")
 
 
 def proposal_prefix(identity: str) -> str:
@@ -202,12 +200,15 @@ def _failed(stage: str) -> dict[str, Any]:
     return {"ok": False, "outcome": "failed", "stage": stage}
 
 
-def propose(plan: dict, identity: str, *, now: datetime) -> dict[str, Any]:
+def propose(
+    plan: dict, identity: str, *, records: RecordStore, now: datetime
+) -> dict[str, Any]:
     """File ``plan`` as the day's proposal for ``identity``, unless one is open or filed.
 
-    ``now`` must be timezone-aware; the plan name carries its UTC date.
+    ``records`` is the live store's record view, passed in so this module never
+    reaches into ``pipeline.server``. ``now`` must be timezone-aware; the plan
+    name carries its UTC date.
     """
-    records = _store.records()
     name = proposal_prefix(identity) + now.astimezone(UTC).strftime("%Y%m%d")
     if open_proposal(records, identity) is not None:
         return {"ok": True, "outcome": "proposal_open"}
@@ -225,7 +226,7 @@ def propose(plan: dict, identity: str, *, now: datetime) -> dict[str, Any]:
 
 
 def propose_first_draft(
-    *, repo_url: str, team: str, now: datetime | None = None
+    *, repo_url: str, team: str, records: RecordStore, now: datetime | None = None
 ) -> dict[str, Any]:
     """File a first ``AGENTS.md`` draft for a repository that has no instruction file.
 
@@ -246,4 +247,9 @@ def propose_first_draft(
     if present:
         return {"ok": True, "outcome": "already_present", "files": list(present)}
     plan = build_first_draft_plan(team=team, repo={"repo_url": repo_url}, owner=None)
-    return propose(plan, f"{host}/{owner}/{repo_name}", now=now or datetime.now(UTC))
+    return propose(
+        plan,
+        f"{host}/{owner}/{repo_name}",
+        records=records,
+        now=now or datetime.now(UTC),
+    )

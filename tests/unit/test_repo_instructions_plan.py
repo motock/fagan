@@ -104,14 +104,6 @@ class _Namespaces:
         return (namespace, name) in self._completed
 
 
-class _Store:
-    def __init__(self, records: _Namespaces) -> None:
-        self._records = records
-
-    def records(self) -> _Namespaces:
-        return self._records
-
-
 def _manifest(name: str) -> dict:
     manifest = _records().get_manifest(DEFAULT_NAMESPACE, name)
     assert manifest is not None
@@ -265,7 +257,7 @@ def test_should_file_a_pending_approval_plan_when_the_approval_gate_is_on(clone)
         team=TEAM, repo={"repo_url": REPO_URL}, owner=None
     )
 
-    result = rip.propose(plan, IDENTITY, now=TODAY)
+    result = rip.propose(plan, IDENTITY, records=_records(), now=TODAY)
 
     assert result == {"ok": True, "outcome": "proposed", "plan": TODAY_NAME}
     assert _manifest(TODAY_NAME)["approval"]["status"] == "pending_approval"
@@ -275,12 +267,11 @@ def test_should_answer_proposal_open_when_another_namespace_holds_an_open_propos
     monkeypatch: pytest.MonkeyPatch,
 ):
     other_team = {TEAM_NAMESPACE: {PREFIX + "20261210": {"repo_url": REPO_URL}}}
-    monkeypatch.setattr(rip, "_store", _Store(_Namespaces(other_team)))
     plan = rip.build_first_draft_plan(
         team=TEAM, repo={"repo_url": REPO_URL}, owner=None
     )
 
-    result = rip.propose(plan, IDENTITY, now=TODAY)
+    result = rip.propose(plan, IDENTITY, records=_Namespaces(other_team), now=TODAY)
 
     assert result == {"ok": True, "outcome": "proposal_open"}
 
@@ -297,7 +288,7 @@ def test_should_allow_a_new_proposal_after_the_last_one_completed(clone):
         team=TEAM, repo={"repo_url": REPO_URL}, owner=None
     )
 
-    result = rip.propose(plan, IDENTITY, now=TODAY)
+    result = rip.propose(plan, IDENTITY, records=_records(), now=TODAY)
 
     assert result == {"ok": True, "outcome": "proposed", "plan": TODAY_NAME}
 
@@ -312,7 +303,7 @@ def test_should_allow_a_new_proposal_after_changes_were_requested(clone):
         team=TEAM, repo={"repo_url": REPO_URL}, owner=None
     )
 
-    result = rip.propose(plan, IDENTITY, now=TODAY)
+    result = rip.propose(plan, IDENTITY, records=_records(), now=TODAY)
 
     assert result["outcome"] == "proposed"
 
@@ -323,7 +314,7 @@ def test_should_answer_proposal_exists_today(clone):
         team=TEAM, repo={"repo_url": REPO_URL}, owner=None
     )
 
-    result = rip.propose(plan, IDENTITY, now=TODAY)
+    result = rip.propose(plan, IDENTITY, records=_records(), now=TODAY)
 
     assert result == {"ok": True, "outcome": "proposal_exists_today"}
 
@@ -340,7 +331,7 @@ def test_should_report_the_failed_save_stage_without_echoing_the_error(
         team=TEAM, repo={"repo_url": REPO_URL}, owner=None
     )
 
-    result = rip.propose(plan, IDENTITY, now=TODAY)
+    result = rip.propose(plan, IDENTITY, records=_records(), now=TODAY)
 
     assert result == {"ok": False, "outcome": "failed", "stage": "save"}
     assert "leaked-detail-xyz" not in repr(result)
@@ -358,7 +349,7 @@ def test_should_report_the_failed_ingest_stage_without_echoing_the_error(
         team=TEAM, repo={"repo_url": REPO_URL}, owner=None
     )
 
-    result = rip.propose(plan, IDENTITY, now=TODAY)
+    result = rip.propose(plan, IDENTITY, records=_records(), now=TODAY)
 
     assert result == {"ok": False, "outcome": "failed", "stage": "ingest"}
     assert "leaked-detail-xyz" not in repr(result)
@@ -379,7 +370,9 @@ def test_should_answer_already_present_when_claude_md_exists(
     (tmp_path / "CLAUDE.md").write_text("rules\n")
     _read_root(monkeypatch, tmp_path)
 
-    result = rip.propose_first_draft(repo_url=REPO_URL, team=TEAM, now=TODAY)
+    result = rip.propose_first_draft(
+        repo_url=REPO_URL, team=TEAM, records=_records(), now=TODAY
+    )
 
     assert result == {"ok": True, "outcome": "already_present", "files": ["CLAUDE.md"]}
 
@@ -390,7 +383,9 @@ def test_should_answer_already_present_when_only_agents_md_exists(
     (tmp_path / "AGENTS.md").write_text("rules\n")
     _read_root(monkeypatch, tmp_path)
 
-    result = rip.propose_first_draft(repo_url=REPO_URL, team=TEAM, now=TODAY)
+    result = rip.propose_first_draft(
+        repo_url=REPO_URL, team=TEAM, records=_records(), now=TODAY
+    )
 
     assert result == {"ok": True, "outcome": "already_present", "files": ["AGENTS.md"]}
 
@@ -401,7 +396,9 @@ def test_should_answer_already_present_when_claude_md_is_oversized(
     (tmp_path / "CLAUDE.md").write_text("x" * (32 * 1024 + 1))
     _read_root(monkeypatch, tmp_path)
 
-    result = rip.propose_first_draft(repo_url=REPO_URL, team=TEAM, now=TODAY)
+    result = rip.propose_first_draft(
+        repo_url=REPO_URL, team=TEAM, records=_records(), now=TODAY
+    )
 
     assert result == {"ok": True, "outcome": "already_present", "files": ["CLAUDE.md"]}
     assert _records().list_plans(DEFAULT_NAMESPACE) == []
@@ -416,7 +413,9 @@ def test_should_answer_access_refused_when_the_read_is_refused(
 
     monkeypatch.setattr(rip, "read_root_kwargs", refuse)
 
-    result = rip.propose_first_draft(repo_url=REPO_URL, team=TEAM, now=TODAY)
+    result = rip.propose_first_draft(
+        repo_url=REPO_URL, team=TEAM, records=_records(), now=TODAY
+    )
 
     assert result == {"ok": False, "outcome": "access_refused"}
 
@@ -426,14 +425,16 @@ def test_should_answer_not_available_without_a_clone(
 ):
     _read_root(monkeypatch, tmp_path / "missing")
 
-    result = rip.propose_first_draft(repo_url=REPO_URL, team=TEAM, now=TODAY)
+    result = rip.propose_first_draft(
+        repo_url=REPO_URL, team=TEAM, records=_records(), now=TODAY
+    )
 
     assert result == {"ok": False, "outcome": "not_available"}
 
 
 def test_should_answer_invalid_repository_for_a_malformed_url(clone):
     result = rip.propose_first_draft(
-        repo_url="https://github.com/acme", team=TEAM, now=TODAY
+        repo_url="https://github.com/acme", team=TEAM, records=_records(), now=TODAY
     )
 
     assert result == {"ok": False, "outcome": "invalid_repository"}
@@ -445,7 +446,9 @@ def test_should_file_a_first_draft_owned_by_the_calling_principal(
     _read_root(monkeypatch, tmp_path)
 
     with bind_principal(Principal(subject="alice", auth_method="token")):
-        result = rip.propose_first_draft(repo_url=REPO_URL, team=TEAM, now=TODAY)
+        result = rip.propose_first_draft(
+            repo_url=REPO_URL, team=TEAM, records=_records(), now=TODAY
+        )
 
     assert result == {"ok": True, "outcome": "proposed", "plan": TODAY_NAME}
     manifest = _manifest(TODAY_NAME)

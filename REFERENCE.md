@@ -5401,6 +5401,22 @@ text. The issue is never closed; closing it is the team's decision.
 The GitHub client's failures are logged once per plan and failure kind, with the
 kind only. A handler never raises into the event bus.
 
+### Mirroring a plan's progress to GitLab (`pipeline/gitlab_issues_sync.py`)
+
+Off unless `PIPELINE_GITLAB_ISSUES_ENABLED` is exactly `1`, read on every event
+(the same flag that turns on the GitLab Issues intake). Only a plan named
+`gl-<project name>-<iid>` is mirrored, and only when its team's `gitlab_issues`
+is enabled and its project name is the setting's project. The mirror uses the
+GitHub mirror's checklist, states, cleaning and once-per-kind failure log (see
+above), as notes on the GitLab issue, with one difference: token-shaped text
+(GitLab and GitHub token prefixes followed by a long run of token characters)
+is replaced with `[redacted]` before anything is written. The checklist is one
+note starting with `<!-- fagan-stories -->`, rewritten on each event; a parked
+story adds the "Parked:" note once, and the last finished story adds the
+"All Fagan stories are done" note once and the `fagan-done` label. As on
+GitHub, the issue is never closed. A team whose GitLab origin (`gitlab_base_url`)
+host differs from the host of the setting's `repo_url` is not mirrored.
+
 ### Mirroring a plan's progress to Jira (`pipeline/jira_sync.py`)
 
 Off unless `PIPELINE_JIRA_ENABLED` is exactly `1`, read on every event. Only a

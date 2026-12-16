@@ -12,7 +12,14 @@ from app.plugin_loader import (
     plugin_spec,
 )
 
-from . import actor, github_issues_sync, jira_sync, manifest_source, telemetry
+from . import (
+    actor,
+    github_issues_sync,
+    gitlab_issues_sync,
+    jira_sync,
+    manifest_source,
+    telemetry,
+)
 from .event_guards import check_precondition
 from .events import EventBus, InProcessEventBus, JsonlEventBus
 from .events_nats import NatsEventBus
@@ -279,6 +286,10 @@ def _subscribe_handlers(bus: EventBus) -> EventBus:
     if github_issues_sync.enabled():
         for event_type in github_issues_sync.SUBSCRIBED_EVENT_TYPES:
             bus.subscribe(event_type, github_issues_sync.sync_event)
+    # GitLab mirroring is opt-in on the same terms, with its own flag.
+    if gitlab_issues_sync.enabled():
+        for event_type in gitlab_issues_sync.SUBSCRIBED_EVENT_TYPES:
+            bus.subscribe(event_type, gitlab_issues_sync.sync_event)
     # Lifecycle telemetry is opt-in: with no OTLP endpoint configured this adds
     # no handler at all, so an uninstrumented process pays nothing per tick.
     # The same sink feeds the duration histograms, so a metrics-only deployment

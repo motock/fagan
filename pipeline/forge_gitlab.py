@@ -45,6 +45,7 @@ from . import forge_auth
 from .forge import (
     CANCELLED,
     FAIL,
+    GITLAB_TOKEN_RE,
     NONE,
     PASS,
     PENDING,
@@ -52,8 +53,11 @@ from .forge import (
     CISnapshot,
     CIStatusUnreadable,
     Forge,
+    PrNote,
+    TestReport,
 )
 from .forge_github import ForgeMergeRefused
+from .forge_gitlab_reads import parse_notes, parse_test_report
 from .story_evidence import REDACTED, redact
 
 logger = logging.getLogger("pipeline")
@@ -98,10 +102,6 @@ _CI_CONFIG = ".gitlab-ci.yml"
 
 _URL_RE = re.compile(r"https?://\S+")
 
-# A ``glpat-`` personal or project access token. ``story_evidence.redact`` does
-# not know this shape, so it is masked here before any stderr is quoted.
-_GITLAB_TOKEN_RE = re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")
-
 # The merge-request URL that ``pr_state`` accepts: a host with an optional port,
 # a project path of one or more segments, and a positive iid. Anything else
 # (http, credentials, a GitHub PR, a zero or non-numeric iid) is UNKNOWN.
@@ -136,6 +136,23 @@ _PIPELINE_STATES = {
 # How much of a job trace to keep: enough for the failing assertion, bounded so
 # the rework feedback stays readable.
 _EXCERPT_LIMIT = 4000
+
+
+def _parse_mr_handle(handle: str) -> tuple[str, str, str] | None:
+    """``(host, project path, iid)`` of a merge-request URL, or None.
+
+    The one parser every merge-request read shares, so a handle is accepted
+    or refused the same way by ``pr_state`` and ``pr_notes``. A dot segment in
+    the project path is refused: it would let the request address another
+    project.
+    """
+    match = _MR_HANDLE_RE.fullmatch(handle or "")
+    if match is None:
+        return None
+    project = match.group("project")
+    if any(segment in (".", "..") for segment in project.split("/")):
+        return None
+    return match.group("host"), project, match.group("iid")
 
 
 def _mr_url(text: str) -> str:
@@ -182,7 +199,7 @@ def _stderr_tail(stderr: str | bytes | None) -> str:
     """
     if isinstance(stderr, bytes):
         stderr = stderr.decode("utf-8", "replace")
-    text = redact(_GITLAB_TOKEN_RE.sub(REDACTED, stderr or "")).strip()
+    text = redact(GITLAB_TOKEN_RE.sub(REDACTED, stderr or "")).strip()
     return text[-_STDERR_LIMIT:] or "<no stderr>"
 
 
@@ -427,16 +444,14 @@ class GitLabForge(Forge):
         The handle's own host and project path address the MR, so the query
         does not depend on the process cwd resolving the right project.
         """
-        match = _MR_HANDLE_RE.fullmatch(handle or "")
-        if match is None:
+        parsed = _parse_mr_handle(handle)
+        if parsed is None:
             return UNKNOWN
-        project = match.group("project")
-        if any(segment in (".", "..") for segment in project.split("/")):
-            return UNKNOWN
+        host, project, iid = parsed
         argv = [
             "glab", "api",
-            "--hostname", match.group("host"),
-            f"projects/{quote(project, safe='')}/merge_requests/{match.group('iid')}",
+            "--hostname", host,
+            f"projects/{quote(project, safe='')}/merge_requests/{iid}",
         ]
         try:
             proc = self._run(argv)
@@ -451,6 +466,59 @@ class GitLabForge(Forge):
         if not isinstance(data, dict):
             return UNKNOWN
         return _MR_STATES.get(str(data.get("state") or "").lower(), UNKNOWN)
+
+    # -- read verbs (optional; see the Forge protocol) ---------------------
+    def test_report(self, branch: str, sha: str) -> TestReport | None:
+        """The test report of the latest pipeline for ``sha``, or None.
+
+        Two reads: the commit's latest pipeline, then that pipeline's test
+        report. No pipeline, a failed or unparseable read and a malformed
+        report all answer None, which the caller reads as "not available".
+        """
+        cwd = _repo_cwd()
+        try:
+            pipeline_id = self._latest_pipeline_id(cwd, sha=sha or None, ref=branch)
+            if isinstance(pipeline_id, bool) or not isinstance(pipeline_id, int):
+                return None
+            proc = self._api(
+                f"projects/:id/pipelines/{pipeline_id}/test_report", cwd=cwd
+            )
+            if proc.returncode != 0:
+                return None
+            payload = json.loads(proc.stdout or "{}")
+        except (OSError, ValueError) as exc:
+            logger.debug("test report unreadable (%s)", type(exc).__name__)
+            return None
+        return parse_test_report(payload)
+
+    def pr_notes(self, handle: str, since: str | None) -> list[PrNote]:
+        """Human notes on the MR ``handle``, oldest first; [] on any failure.
+
+        The handle is parsed by the same parser ``pr_state`` uses, so a
+        malformed handle makes no ``glab`` call at all.
+        """
+        parsed = _parse_mr_handle(handle)
+        if parsed is None:
+            return []
+        host, project, iid = parsed
+        argv = [
+            "glab", "api",
+            "--hostname", host,
+            (
+                f"projects/{quote(project, safe='')}/merge_requests/{iid}/notes"
+                "?sort=asc&order_by=created_at&per_page=100"
+            ),
+        ]
+        try:
+            proc = self._run(argv)
+        except OSError:
+            return []
+        if proc.returncode != 0:
+            return []
+        try:
+            return parse_notes(json.loads(proc.stdout or "[]"), since)
+        except ValueError:
+            return []
 
 
     # -- merge preparation ------------------------------------------------

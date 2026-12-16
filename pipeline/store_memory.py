@@ -25,6 +25,7 @@ from pipeline.store_contract_outbox import OutboxContract, OutboxSummaryContract
 from pipeline.store_memory_export import MemoryExportMixin
 from pipeline.store_memory_prune import MemoryPruneMixin
 from pipeline.store_memory_purge import MemoryPurgeMixin
+from pipeline.store_memory_rule_learning import MemoryCorrectionSignalsMixin
 from pipeline.store_purge import DefaultNamespacePurgeError
 from pipeline.store_records import (
     DEFAULT_NAMESPACE,
@@ -55,7 +56,12 @@ _ABSENT = object()
 
 
 class InMemoryRecordStore(
-    MemoryPurgeMixin, MemoryPruneMixin, MemoryExportMixin, OutboxContract, OutboxSummaryContract
+    MemoryPurgeMixin,
+    MemoryPruneMixin,
+    MemoryExportMixin,
+    MemoryCorrectionSignalsMixin,
+    OutboxContract,
+    OutboxSummaryContract,
 ):
     """A thread-safe, non-durable :class:`pipeline.store_records.RecordStore`.
 

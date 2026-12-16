@@ -1,0 +1,193 @@
+"""The JSONL file layout of the correction-signal capability (ADR 0018, decision 7).
+
+Every signal is one JSON line in ``correction-signals.jsonl`` in the plans
+directory, in append order. Appends are flushed and fsynced. Assign and prune
+rewrite the whole file through a temp file and ``os.replace``, under one
+process-wide lock, so a reader sees the old file or the new one, never a
+half-written one.
+
+A line that is not a valid record is skipped on read and logged by line number
+only. It is left in place on every rewrite, so a corrupt line is never silently
+dropped by a later write.
+
+Only the default namespace is served, as :class:`pipeline.store.FileRecords`
+does. The file store is the host of this view and supplies ``_plans_dir``.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import tempfile
+import threading
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from pipeline.rule_learning_records import (
+    DEFAULT_PRUNE_LIMIT,
+    DEFAULT_SIGNAL_LIMIT,
+    DuplicateSignalError,
+    apply_assignment,
+    select_signals,
+    validate_assignment_request,
+    validate_list_args,
+    validate_new_signal,
+    validate_prune_args,
+    validate_signal,
+)
+from pipeline.store_prune import is_older_than
+from pipeline.store_records import (
+    DEFAULT_NAMESPACE,
+    UnknownNamespaceError,
+    validate_namespace,
+)
+
+logger = logging.getLogger(__name__)
+
+SIGNAL_FILE_NAME = 'correction-signals.jsonl'
+
+#: Serialises every access to the signal file within this process.
+_FILE_LOCK = threading.Lock()
+
+
+def _decode(line: str) -> dict | None:
+    """Return the record ``line`` holds, or ``None`` when it is not a valid signal."""
+    try:
+        record = json.loads(line)
+        validate_signal(record)
+    except ValueError:
+        return None
+    return record
+
+
+class FileCorrectionSignals:
+    """The correction-signal capability over one :class:`pipeline.store.FileStore`."""
+
+    def __init__(self, store: Any) -> None:
+        self._store = store
+
+    def _refuse_other_namespace(self, namespace: str) -> None:
+        validate_namespace(namespace)
+        if namespace != DEFAULT_NAMESPACE:
+            raise UnknownNamespaceError('unknown namespace')
+
+    def _path(self) -> Path:
+        return self._store._plans_dir() / SIGNAL_FILE_NAME
+
+    def _read_text(self) -> str:
+        try:
+            return self._path().read_text(encoding='utf-8')
+        except FileNotFoundError:
+            return ''
+
+    def _write_lines(self, lines: list[str]) -> None:
+        """Replace the signal file with ``lines`` atomically."""
+        plans = self._store._plans_dir()
+        fd, tmp_name = tempfile.mkstemp(dir=str(plans), prefix='.correction-signals-', suffix='.tmp')
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+                handle.write(''.join(line + '\n' for line in lines))
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp_name, self._path())
+        except BaseException:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+
+    def append_correction_signal(self, namespace: str, record: dict) -> None:
+        """Append one correction signal; a repeated id is refused and nothing is written."""
+        self._refuse_other_namespace(namespace)
+        validate_new_signal(record)
+        line = json.dumps(record, sort_keys=True)
+        with _FILE_LOCK:
+            text = self._read_text()
+            if any(
+                decoded is not None and decoded['signal_id'] == record['signal_id']
+                for decoded in map(_decode, text.splitlines())
+            ):
+                raise DuplicateSignalError('correction signal id already recorded')
+            # A last line without its newline (a crash mid-write) must not absorb this one.
+            prefix = '' if not text or text.endswith('\n') else '\n'
+            with self._path().open('a', encoding='utf-8') as handle:
+                handle.write(prefix + line + '\n')
+                handle.flush()
+                os.fsync(handle.fileno())
+
+    def list_correction_signals(
+        self,
+        namespace: str,
+        *,
+        team: str | None = None,
+        since: datetime | None = None,
+        unassigned_only: bool = False,
+        limit: int = DEFAULT_SIGNAL_LIMIT,
+    ) -> list[dict]:
+        """Return the matching signals, oldest first; corrupt lines are skipped and logged."""
+        self._refuse_other_namespace(namespace)
+        validate_list_args(since, limit)
+        with _FILE_LOCK:
+            lines = self._read_text().splitlines()
+        rows = []
+        for number, line in enumerate(lines, start=1):
+            decoded = _decode(line)
+            if decoded is None:
+                logger.warning('correction signal line %d is not a valid record; skipped', number)
+                continue
+            rows.append(decoded)
+        return select_signals(
+            rows, team=team, since=since, unassigned_only=unassigned_only, limit=limit
+        )
+
+    def assign_correction_signal(
+        self,
+        namespace: str,
+        signal_id: str,
+        *,
+        assignment: str,
+        lesson_id: str | None = None,
+    ) -> None:
+        """Assign a recorded signal once; an unknown id raises ``KeyError``."""
+        self._refuse_other_namespace(namespace)
+        validate_assignment_request(assignment, lesson_id)
+        with _FILE_LOCK:
+            lines = self._read_text().splitlines()
+            for index, line in enumerate(lines):
+                decoded = _decode(line)
+                if decoded is not None and decoded['signal_id'] == signal_id:
+                    apply_assignment(decoded, assignment, lesson_id)
+                    lines[index] = json.dumps(decoded, sort_keys=True)
+                    self._write_lines(lines)
+                    return
+        raise KeyError('unknown correction signal')
+
+    def prune_correction_signals(
+        self, namespace: str, older_than: datetime, limit: int = DEFAULT_PRUNE_LIMIT
+    ) -> int:
+        """Delete up to ``limit`` signals strictly older than ``older_than``; return the count."""
+        self._refuse_other_namespace(namespace)
+        validate_prune_args(namespace, older_than, limit)
+        with _FILE_LOCK:
+            kept: list[str] = []
+            dropped = 0
+            for line in self._read_text().splitlines():
+                decoded = _decode(line)
+                if (
+                    decoded is not None
+                    and dropped < limit
+                    and is_older_than(decoded['ts'], older_than)
+                ):
+                    dropped += 1
+                else:
+                    kept.append(line)
+            if dropped:
+                self._write_lines(kept)
+            return dropped

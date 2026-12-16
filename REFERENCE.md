@@ -2443,6 +2443,17 @@ still decide what is permitted, and nothing in the block grants an action.
   message) and the ruling proceeds without precedent. A settings record that
   cannot be read counts as `0` for that ruling, so no block is shown.
 
+## Correction signals (ADR 0018)
+
+A correction signal is one record of a correction to the pipeline's work: a reviewer send-back, human guidance, an overturned ruling, a CI failure after approval, or a verified PR comment. ADR 0018 stores each correction once, through the record store, so later lesson and policy work can read them from one place. This section describes the record and its store capability. **Nothing records a signal yet:** the capture stories that write them have not landed, so a store holds no signals until they do.
+
+- **Fields:** `signal_id` (32 lowercase hex), `ts` (ISO-8601 with a timezone), `team`, `repo` (`""` when unknown), `plan`, `story_key`, `source`, `originator` (`reviewer`, `ci`, or a principal id), `files` (repo-relative paths), `excerpt` (may be empty), `ruling_ref` (or `null`), `assignment` (`null` until triaged, then `lesson`, `policy_miss` or `none`) and `lesson_id` (`null` unless the assignment names a lesson, then 32 lowercase hex). No other field is accepted.
+- **Sources:** `review`, `human_guidance`, `overturned_ruling`, `ci`, `pr_comment`.
+- **Bounds:** `team` 1 to 64 characters; `repo` up to 300; `originator` 1 to 200; `excerpt` up to 600; `files` up to 20 paths of 1 to 200 characters, with no NUL; `ruling_ref` up to 64. Out-of-range or unknown values are refused, and the refusal names the field, never its value. A signal is appended without an assignment; `assign` sets it once.
+- **Retention:** the store never decides a period. A caller prunes signals strictly older than a cutoff it passes (`SIGNAL_RETENTION_DAYS` in `pipeline/rule_learning_records.py` names the intended period, 90 days).
+- **Store capability:** an optional capability, not a required store method. The in-memory store and the file store (`correction-signals.jsonl` in the plans directory) implement it, and so may a plugin store that provides `append_correction_signal`, `list_correction_signals`, `assign_correction_signal` and `prune_correction_signals`. A store that lacks them has the feature off. The SQLite store does not offer it in v1.
+- **Corrupt lines:** the file store skips a line that is not a valid signal, logs one `WARNING` by line number, and keeps the line in place on later writes.
+
 ## Park options
 
 When failure triage is enabled (`PIPELINE_AUTO_TRIAGE`), each scheduler tick prepares options for at most one parked story that has none for its current `parked_reason`. The overlord is asked for exactly `park_option_count` options, one marked recommended. Nothing is executed; a person chooses.

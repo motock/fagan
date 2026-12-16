@@ -16,11 +16,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 # pipeline.server must load before pipeline.ingest (circular import order).
-import pipeline.server as p
+import pipeline.server  # noqa: F401  (must load before pipeline.ingest)
 from pipeline import context_sources as ctxsrc
 from pipeline import ingest as ingest_mod
 from pipeline import org_context_hook, planner
-from pipeline import persistence as ppers
 from pipeline.repo_config import RepoConfigError, load_repo_config
 
 GOAL = "Build a CLI todo app."
@@ -28,17 +27,10 @@ GUIDE = "Repo guidance for decomposition."
 REPO_ONLY_ERROR = "is honored only in a repository's .fagan.json"
 
 
-@pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    d = tmp_path / "plans"
-    d.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", d)
-    monkeypatch.setattr(ppers, "PLAN_DIR", d)
+@pytest.fixture(autouse=True)
+def _ingest_isolation(plan_dir, monkeypatch):
     monkeypatch.setenv("PIPELINE_BACKEND_DISPATCH", "claude")
     monkeypatch.delenv("PIPELINE_CONTEXT_CONFIG", raising=False)
-    wt = tmp_path / "worktrees"
-    wt.mkdir()
-    monkeypatch.setattr(p, "WORKTREE_ROOT", wt)
 
     class _Provider:
         enabled = False
@@ -51,7 +43,6 @@ def plan_dir(tmp_path, monkeypatch):
 
     monkeypatch.setattr("pipeline.ticketing.get_ticket_provider", lambda: _Provider())
     monkeypatch.setattr(ingest_mod, "_notify_user", lambda *a, **k: None)
-    return d
 
 
 def _source(**overrides) -> dict:

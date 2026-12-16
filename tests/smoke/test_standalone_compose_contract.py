@@ -98,7 +98,7 @@ def test_keycloak_runs_in_production_start_mode() -> None:
     assert re.search(r"\bstart\b", block)
     assert "start-dev" not in block
     assert "--import-realm" in block
-    assert _image(_text(COMPOSE), "keycloak") == "quay.io/keycloak/keycloak:26.0.7"
+    assert _image(_text(COMPOSE), "keycloak") == "quay.io/keycloak/keycloak:26.8.2"
 
 
 def test_keycloak_trusts_the_proxy_and_persists_its_data() -> None:

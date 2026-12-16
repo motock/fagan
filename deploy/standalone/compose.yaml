@@ -139,13 +139,15 @@ services:
   # a realm that does not exist yet; later edits go through the admin console.
   # ---------------------------------------------------------------------------
   keycloak:
-    image: quay.io/keycloak/keycloak:26.0.7
+    image: quay.io/keycloak/keycloak:26.8.2
     command:
       - start
       - --import-realm
       - --http-port=8080
       - --health-enabled=true
     environment:
+      # Explicit since Keycloak 26.1 deprecated defaulting to it in production mode. dev-file is H2 in keycloak-data; see docs/DEPLOY_STANDALONE.md for moving an existing install.
+      KC_DB: dev-file
       # Keycloak serves plain HTTP on the compose network and trusts the
       # proxy's X-Forwarded-* headers. KC_HOSTNAME pins the issuer to the
       # origin callers use, so `iss` matches PIPELINE_OIDC_ISSUER exactly.

@@ -18,7 +18,7 @@ Only one of them publishes a port on the host.
 | Service | Image | Listens (inside) | Published on the host | Persistent state |
 | --- | --- | --- | --- | --- |
 | `proxy` | `caddy:2.11.9-alpine` | `8443` (TLS), plus the in-network site `proxy:8443` | `${PUBLIC_PORT}` → `8443` | `caddy-data` (internal CA and its private keys), `ca-public` (CA bundle, public material: with `CADDY_TLS=internal` the system roots plus Caddy's local root; with an ACME email the bundle starts as the system roots and gains Caddy's local root once Caddy creates it, within 60 s, which in-network clients of `https://proxy:8443` need) |
-| `keycloak` | `quay.io/keycloak/keycloak:26.0.7` | `8080` | none | `keycloak-data` (users, sessions, realm) |
+| `keycloak` | `quay.io/keycloak/keycloak:26.8.2` | `8080` | none | `keycloak-data` (users, sessions, realm) |
 | `pipeline` | built from `deploy/Dockerfile`, tag `${PIPELINE_IMAGE:-pipeline-standalone:local}` | `8000` (dashboard and OIDC login), `8080` (remote MCP) | none | `pipeline-state` at `/var/lib/pipeline` (plans, manifests, worktrees, the audit chain) |
 | `nats` | `nats:2.10.22` | `4222` (JetStream) | none — it shares the `pipeline` container's network namespace, so the broker is loopback-only | `nats-data` (streams and consumer state) |
 
@@ -867,6 +867,72 @@ container.
 
 After an upgrade, re-export the CA only if you recreated the stack from scratch;
 `caddy-data` keeps the same root CA across a restart.
+
+#### Moving Keycloak from 26.0.x to 26.8.x
+
+Keycloak 26.2 changed the default credentials of its H2 `dev-file` database and
+does not support opening a database created before that. An install made on
+26.0.x therefore does not move to 26.8.x by restarting on the new image: it
+moves its Keycloak data by export and import. The steps, in order:
+
+1. Back up both volumes with the commands in [Backup and restore](#backup-and-restore).
+2. With the stack still on the **old** release, stop Keycloak and export the
+   realm with its users:
+
+   ```sh
+   docker compose -f deploy/standalone/compose.yaml stop keycloak
+   docker compose -f deploy/standalone/compose.yaml run --rm keycloak export --dir /opt/keycloak/data/export --realm pipeline --users realm_file
+   ```
+
+3. Copy the export out of the volume to the host. The realm file is written
+   as `pipeline-realm.json` in that directory:
+
+   ```sh
+   mkdir -p ~/backup/keycloak-export
+   docker run --rm \
+     -v pipeline-standalone_keycloak-data:/data:ro \
+     -v ~/backup/keycloak-export:/out \
+     alpine sh -c 'cp -r /data/export/. /out/'
+   ```
+
+4. Move to the new release (`git pull`), rebuild the pipeline image, remove
+   **only** the `keycloak-data` volume, and start the stack once with the
+   exported realm file mounted in place of the rendered one. The
+   `STANDALONE_REALM_FILE=` prefix applies to this one start; `.env` is not
+   changed:
+
+   ```sh
+   git pull
+   docker compose -f deploy/standalone/compose.yaml build pipeline
+   docker compose -f deploy/standalone/compose.yaml rm -f keycloak
+   docker volume rm pipeline-standalone_keycloak-data
+   STANDALONE_REALM_FILE="$HOME/backup/keycloak-export/pipeline-realm.json" \
+     docker compose -f deploy/standalone/compose.yaml up -d --wait
+   ```
+
+5. Confirm that a sign-in works (the dashboard at
+   `https://${PUBLIC_HOSTNAME}:${PUBLIC_PORT:-8443}`, with a user from the export)
+   and that an `mcp-token` request works:
+
+   ```sh
+   deploy/standalone/mcp-token --cacert ~/.config/pipeline/ca.crt --raw
+   ```
+
+6. Restart once more with the normal `STANDALONE_REALM_FILE` from `.env`. An
+   existing realm is never re-imported, so this start only brings the stack
+   back to its normal configuration:
+
+   ```sh
+   docker compose -f deploy/standalone/compose.yaml up -d --wait
+   ```
+
+Sessions do not survive the move: everyone signs in again. Users and client
+secrets do. The rollback is the volume restore from step 1, run with the stack
+stopped on the previous release.
+
+Other behaviour changes users may notice after the move: refresh tokens now
+follow the session idle timeout (26.8.0), "sign out from other devices" is
+unchecked by default (26.3.0), and the token `sid` is no longer a UUID (26.5.0).
 
 #### Plan approval on an existing server
 

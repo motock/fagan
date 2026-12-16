@@ -208,11 +208,13 @@ services:
   # smoke run only ever restarts the pipeline, never the IdP.
   # ---------------------------------------------------------------------------
   idp:
-    image: quay.io/keycloak/keycloak:26.0.7
+    image: quay.io/keycloak/keycloak:26.8.2
     command:
       - start-dev
       - --import-realm
       - --http-port=8080
+      # Since 26.6 dev mode binds to localhost unless told otherwise; the proxy container must reach it.
+      - --http-host=0.0.0.0
       # Pin the issuer to the URL callers actually use (the proxy origin on the
       # host). Left to derive `iss` per request, the IdP minted one issuer for
       # a direct in-network call and another for a call through the proxy, and

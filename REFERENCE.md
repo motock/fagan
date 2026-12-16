@@ -4725,6 +4725,7 @@ These keys are tenant settings (ADR 0015). Each is stored in the settings Store 
 | `overlord_precedent_limit` | pref, integer 0 to 50 (`0` turns precedent off) | `8` (`0` when the Store cannot be read) | `set_setting` |
 | `test_scope_always` | pref, comma-separated test paths or node ids a `scoped` run always includes | empty (`PIPELINE_TEST_SCOPE_ALWAYS` stands in for the deployment layer) | `set_setting` |
 | `test_scope_related_max` | pref, integer 0 to 2000 (`0` turns the rule off) | `100` (`PIPELINE_TEST_SCOPE_RELATED_MAX` stands in for the deployment layer) | `set_setting` |
+| `repo_instructions_proposals` | pref, boolean | `off` | `set_setting` |
 | `notification_routes` | pref, channel instances and routes | `{}` | `set_setting` (not the `deployment` layer) |
 | `role_routing` | pref, per-role provider/model pins | `{}` | `set_setting` (not the `deployment` layer) |
 
@@ -5377,6 +5378,42 @@ above) and `paths` (at most 20 sorted paths that triggered a reason; a
 top-level directory appears as `name/`). Control characters are removed from
 each path, and each path is cut at 200 characters. The field is runtime state:
 it is not an authored field and does not change the plan's approval digest.
+
+### The proposal plan
+
+When `repo_instructions_proposals` is on for a plan's repository, the pipeline
+can file one draft plan that proposes an update to the repository's
+instructions. Filing goes through the normal save and ingest path, so the
+plan-approval gate applies to it like any plan: with `PIPELINE_PLAN_APPROVAL`
+on it waits as `pending_approval` for a person, and nothing here records an
+approval.
+
+- The plan name is `ri-<12 hex>-<YYYYMMDD>`. The hex is the first 12 characters
+  of the SHA-256 of the repository identity (`host/owner/name`), and the date is
+  the UTC day the plan was filed.
+- The plan has one story. Its `files` lists only the instruction file or files
+  it may change: an update edits whichever of `CLAUDE.md` and `AGENTS.md` the
+  repository already has, and a first draft writes `AGENTS.md`. Any other
+  production path is refused by the scope gate.
+- At most one proposal is open per repository, across every team and namespace.
+  A proposal is open while its plan exists, is not completed and has not had
+  its changes requested. A completed or changes-requested proposal no longer
+  blocks a new one.
+- A first draft writes `AGENTS.md` at the repository root. Its plan is owned by
+  the calling principal and delegates nothing.
+
+`propose_first_draft` answers with an `outcome`, and never raises for these:
+
+| `outcome` | Meaning |
+|---|---|
+| `proposed` | The plan was saved and ingested; `plan` names it. |
+| `proposal_open` | Another open proposal already exists for the repository. |
+| `proposal_exists_today` | Today's proposal is already filed. |
+| `already_present` | `CLAUDE.md` or `AGENTS.md` exists at the root; `files` names it. No plan is filed. |
+| `access_refused` | The repository allow-list or the access hook refused the read. |
+| `not_available` | No clone of the repository is present to read. |
+| `invalid_repository` | The URL is not a repository this deployment accepts. |
+| `failed` | Saving or ingesting the plan failed; `stage` is `save` or `ingest`. The error text is not returned. |
 
 ---
 

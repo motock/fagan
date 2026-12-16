@@ -3126,8 +3126,38 @@ user), when a review has no text once trimmed, or, with `since`, when its
 makes no call. Bodies go through the same control-character strip, secret
 redaction and length bound as the other forge text.
 
-Later stories add the forge reads the poller needs next: the branch head, the
-PRs a commit belongs to, the default-branch CI, and the merge sha.
+`branch_head(forge, repo_url, branch, etag)` returns `(sha, etag)` for the head
+of `branch`, read with `gh api` and `Accept: application/vnd.github.sha`, so the
+body is the bare sha. When the caller passes the `etag` from its last read it is
+sent as `If-None-Match`. A `304` answer means the head has not moved: the call
+returns `(None, etag)`, whatever `gh` exits with. Whether a `304` is free of
+rate cost is documented by GitHub but not asserted here. A body that is not 40
+lowercase hex is `malformed`. `branch` must match `[A-Za-z0-9._/-]{1,200}` with
+no `..`, and `etag` must be 1 to 200 printable ASCII characters; either is a
+`ValueError` before any call.
+
+`commit_prs(forge, repo_url, sha)` returns the `html_url` of the first ten pull
+requests that contain commit `sha`, in the order GitHub lists them. `sha` must be
+40 lowercase hex, else `ValueError`. A missing commit is `not_found`.
+
+`branch_checks(forge, repo_url, sha)` reads the check runs of commit `sha` and
+classifies them with the merge gate's own classifier, so a failing, pending or
+cancelled run maps to the same state the merge gate sees. An empty run list is an
+empty snapshot, which the caller must not read as red. Any failed read or
+unparseable output raises `CIStatusUnreadable` with a fixed message; the forge's
+text is never included.
+
+`compare_commits(forge, repo_url, base_sha, head_sha)` returns the commit shas
+from `base_sha` to `head_sha`, oldest first, at most the newest 50 when the range
+holds more. Both arguments must be 40 lowercase hex, else `ValueError`.
+
+`default_branch(forge, repo_url)` returns the repository's `default_branch`,
+validated with the branch rule above; a name that fails it is `malformed`.
+
+All five are GitHub only in this release. GitLab raises `unsupported`, with no
+call made, until the GitLab reads land.
+
+Later stories add the merge sha read the poller needs next.
 
 ## Plugins (operator-supplied adapters)
 

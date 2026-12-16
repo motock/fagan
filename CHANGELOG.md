@@ -31,6 +31,7 @@ in practice.
 
 ### Added
 
+- **The trigger runner reads GitHub refs for CI polling:** `pipeline/forge_github_refs.py` reads a repository's default branch and its head sha (with `If-None-Match`, so an unchanged head answers `304`), the PRs a commit belongs to (at most ten), the classified check runs of a commit, and the commits between two shas (at most the newest 50). `pipeline/forge_poll.py` exposes each verb with the same `(forge, repo_url, ...)` signature; GitLab refuses with `unsupported` until its reads land.
 - **The trigger runner reads a repository's agent PR notes in one GraphQL call:** `pipeline/forge_github_notes.py` returns the conversation comments, review summaries and inline review comments of every open `agent/` PR, bounded to 50 PRs and their recent notes, with `edited_by_other` taken from GitHub's `editor` field. `post_reply` posts a fixed reply with the body on stdin. `GitHubForge.pr_notes` and the poll-side facade use it; GitLab refuses with `unsupported` until its notes read lands.
 
 - **Poll-side forge reads for the trigger runner:** `pipeline/forge_poll.py` gives the enterprise poller `rate_budget(forge, repo_url)`, which names the repository explicitly and returns the tighter GitHub API budget or `None`, and `classify_gh_failure`, which maps `gh` failures to a `ForgeReadError` kind (`auth`, `rate_limited` with `Retry-After`, `unavailable`, `not_found`). `PrNote` gains the note id, kind, location, edit flag and PR handle, all defaulted. No environment variable is read.

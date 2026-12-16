@@ -322,3 +322,76 @@ def capture_ci_rework(
         text=failing_line + "\n" + gate_error,
         manifest=manifest,
     )
+
+
+def _disagrees(record: dict[str, Any]) -> bool:
+    """True when the human action in ``record`` overturns the ruling it links to.
+
+    Judged by the same rule the overlord precedent pairs rulings with. A record
+    with no usable ruling action or park class is not judged, so it is not a
+    signal.
+    """
+    # Imported here: the precedent module reads the decisions through the
+    # triage outcome writer, which is the caller of this module.
+    from pipeline.overlord_precedent import _agrees
+
+    ruling_action = record.get("ruling_action")
+    park_class = record.get("park_class")
+    if not (isinstance(ruling_action, str) and isinstance(park_class, str)):
+        return False
+    return not _agrees(park_class, ruling_action, record)
+
+
+def _capture_resolution(plan_name: str, record: dict[str, Any]) -> None:
+    story_key = record["story_key"]
+    originator = record["decided_by"]
+    files = record.get("files_added", [])
+    ruling_ref = record.get("ruling_ref")
+    rationale = record.get("rationale")
+    if isinstance(rationale, str) and rationale:
+        capture_signal(
+            plan_name,
+            story_key,
+            source="human_guidance",
+            originator=originator,
+            files=files,
+            text=rationale,
+            ruling_ref=ruling_ref,
+        )
+    if ruling_ref is not None and _disagrees(record):
+        text = f"overlord ruled {record['ruling_action']}; person chose {record['human_action']}"
+        if isinstance(rationale, str) and rationale:
+            text += "\n" + rationale
+        capture_signal(
+            plan_name,
+            story_key,
+            source="overturned_ruling",
+            originator=originator,
+            files=files,
+            text=text,
+            ruling_ref=ruling_ref,
+        )
+
+
+def capture_resolution(plan_name: str, record: dict[str, Any]) -> None:
+    """Capture a human resolution as up to two correction signals. Never raises.
+
+    An inferred backfill is not a person's answer, so it is never captured. A
+    non-empty rationale is one ``human_guidance`` signal; a human action that
+    disagrees with the ruling the record links to is one ``overturned_ruling``
+    signal. A record can give both. The team's ``rule_proposals_enabled``
+    setting decides whether anything is written.
+    """
+    if record.get("inferred"):
+        return
+    try:
+        _capture_resolution(plan_name, record)
+    except Exception as exc:  # noqa: BLE001 - a resolution path never raises; logged by type only
+        logger.warning(
+            "correction signal not recorded for resolution",
+            extra={
+                "plan": plan_name,
+                "story_key": record.get("story_key"),
+                "error_type": type(exc).__name__,
+            },
+        )

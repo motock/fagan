@@ -189,6 +189,10 @@ def record_human_resolution(
         decision_log.append_decision(plan_name, record)
     else:
         persistence._append_decision(plan_name, record)
+    # Imported here, as story_evidence is above: the signal path reaches the precedent module, which imports this one.
+    from . import correction_signals
+
+    correction_signals.capture_resolution(plan_name, record)
     return record
 
 

@@ -119,12 +119,6 @@ def finish_approved(
     story["pr_url"] = pr_url
     story.pop("pr_open_failures", None)
     story["status"] = "pr_open"
-    from .story_guidance import drain_queued
-
-    # Guidance queued while the story was in progress sends it back to rework
-    # rather than approving it; the PR is open for the reviewer's comments.
-    if drain_queued(plan_name, story_key, story):
-        return None
     # Without this notice an approval leaves no event: the story history reads
     # as a merge with no review. Name the reviewed commit when it was bound.
     reviewed_sha = story.get("review_verdict_sha") or ""
@@ -160,6 +154,17 @@ def finish_approved(
     story.pop(_home.REVIEW_LOGIC_FINGERPRINT_KEY, None)
     story.pop("skip_notified_sha", None)
     story.pop("last_review_findings", None)
+    # Queued PR comments are drained after the stale-state cleanup above, so
+    # the fresh feedback is not popped with the earlier rounds.
+    from .story_guidance import drain_queued
+
+    if drain_queued(plan_name, story_key, story):
+        if story["status"] == "parked":
+            event, message = "story_parked", f"{story_key} parked: the limit of PR-comment reopens was reached"
+        else:
+            event = "review_changes_requested"
+            message = f"{story_key} sent back: queued PR comments were applied after the approval"
+        _home._notify_user(plan_name, message, event=event, story_key=story_key, **cid_kwargs)
     return None
 
 

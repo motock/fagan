@@ -20,7 +20,7 @@ import pytest
 import pipeline.persistence
 import pipeline.server
 from app.identity import Principal
-from pipeline import server_tools_read
+from pipeline import correction_signals, server_tools_read
 from pipeline.actor import bind_namespace, bind_principal
 from pipeline.audit import HOST_AUDIT_FILE
 from pipeline.remote_tool_policy import REMOTE_HOST_REFUSED, remote_tool_policy
@@ -83,7 +83,7 @@ def operator_store(monkeypatch: pytest.MonkeyPatch) -> InMemoryRecordStore:
         (NS, _signal(3, hours_ago=3)),
         (OTHER_NS, _signal(4, hours_ago=0.5)),
     )
-    monkeypatch.setattr(pipeline.server, "_store", store)
+    monkeypatch.setattr(correction_signals, "_server_store", lambda: store)
     return store
 
 
@@ -137,7 +137,7 @@ def test_signals_older_than_days_are_not_returned(monkeypatch) -> None:
         (NS, _signal(1, hours_ago=24 * 40)),
         (NS, _signal(2, hours_ago=24)),
     )
-    monkeypatch.setattr(pipeline.server, "_store", store)
+    monkeypatch.setattr(correction_signals, "_server_store", lambda: store)
     assert [s["signal_id"] for s in _read(days=30)["signals"]] == [f"{2:032x}"]
 
 
@@ -146,7 +146,7 @@ def test_team_argument_keeps_only_that_team(monkeypatch) -> None:
         (NS, _signal(1, hours_ago=1, team="acme")),
         (NS, _signal(2, hours_ago=2, team="globex")),
     )
-    monkeypatch.setattr(pipeline.server, "_store", store)
+    monkeypatch.setattr(correction_signals, "_server_store", lambda: store)
     assert [s["signal_id"] for s in _read(team="globex")["signals"]] == [f"{2:032x}"]
 
 
@@ -176,7 +176,7 @@ def test_boundary_arguments_are_accepted(operator_store, arguments) -> None:
 
 
 def test_store_without_the_capability_answers_unavailable(monkeypatch) -> None:
-    monkeypatch.setattr(pipeline.server, "_store", object())
+    monkeypatch.setattr(correction_signals, "_server_store", lambda: object())
     assert _read() == {"ok": True, "available": False, "signals": []}
 
 

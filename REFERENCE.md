@@ -240,9 +240,6 @@ When `PIPELINE_REVIEW_ON_ACCEPTANCE_FAIL=1`, an acceptance-failing dispatch that
 ### Manual status (kept for the human-driven flow)
 - `mark_story_in_progress(plan_name, story_key)`, `mark_story_done(...)`.
 
-### Correction signals (operator read)
-- `list_correction_signals(team=None, days=30, limit=100)` — the bound namespace's correction signals, newest first, within the last `days` (1 to 90) and at most `limit` (1 to 500), optionally only one `team`. Each entry carries `signal_id`, `ts`, `team`, `repo`, `plan`, `story_key`, `source`, `originator`, `files`, `lesson_id` and `excerpt_chars`; the excerpt text is never returned. Answers `{"ok": true, "available": true, "signals": [...]}`, `{"ok": true, "available": false, "signals": []}` when the store has no correction-signal capability, or `{"ok": false, "error": "bad_argument"}`. Local transport only: a remote caller is refused by the default-deny policy.
-
 ---
 
 ## Worktree cleanup on `mark_story_done`

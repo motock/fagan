@@ -11,7 +11,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import repo_listing_hooks, story_worktree_status
+from . import correction_signals, repo_listing_hooks, story_worktree_status
 from .actor import current_correlation_id, current_namespace, current_principal
 from .audit import append_host_audit
 from .module_ref import _ModuleRef
@@ -429,7 +429,7 @@ def list_correction_signals(
         return dict(_BAD_ARGUMENT)
     if team is not None and not isinstance(team, str):
         return dict(_BAD_ARGUMENT)
-    records = signal_records(_store._value())
+    records = signal_records(correction_signals._server_store())
     if records is None:
         return {"ok": True, "available": False, "signals": []}
     since = datetime.now(UTC) - timedelta(days=days)

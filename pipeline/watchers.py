@@ -20,6 +20,7 @@ import time
 from datetime import UTC, datetime
 
 from app.credentials import is_default_namespace
+from app.plugin_loader import PluginError
 
 from . import (
     audit_anchor,
@@ -32,6 +33,7 @@ from . import (
     wake,
     worktree_files,
 )
+from . import forge as forge_registry
 from .actor import current_namespace
 from .ci import CANCELLED, FAIL, PASS, PENDING, _aggregate_ci_states
 from .events import make_event
@@ -332,6 +334,24 @@ def _pending_ci_stories(manifests: dict[str, dict]) -> dict[str, list[tuple[str,
     return pending
 
 
+def _has_github_rollup(repo_root: str) -> bool:
+    """Whether ``repo_root``'s CI is read by the GitHub GraphQL rollup.
+
+    ADR 0016 decision 13: there is no GitLab CI cache in v1, so any other
+    forge - GitLab, a plugin adapter, or one that does not resolve - is skipped
+    here rather than fetched and failed every interval. Only the exception type
+    is logged; a resolution failure must not stop the scan for other repos.
+    """
+    try:
+        adapter = forge_registry.get_forge(repo_root)
+    except (ValueError, PluginError) as exc:
+        logger.debug(
+            "CI rollup skipped: forge did not resolve: %s", type(exc).__name__
+        )
+        return False
+    return isinstance(adapter, forge_github.GitHubForge)
+
+
 def _refresh_ci_rollups(
     manifests: dict[str, dict], bus, events: list[dict]
 ) -> None:
@@ -355,6 +375,8 @@ def _refresh_ci_rollups(
     refreshed: dict[str, dict] = {}
 
     for repo_root, stories in pending.items():
+        if not _has_github_rollup(repo_root):
+            continue
         last = _LAST_ROLLUP_REFRESH.get(repo_root)
         if last is not None and now - last < interval:
             continue

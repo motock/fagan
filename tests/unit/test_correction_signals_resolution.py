@@ -9,12 +9,10 @@ setting and the capture seam are stubbed; the resolution writer is real.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 
 import pipeline.server  # noqa: F401  (pre-existing import cycle: load server first)
-from pipeline import correction_signals, decision_log, server
+from pipeline import correction_signals, decision_log
 from pipeline import triage_outcomes as to
 from pipeline.store_memory import InMemoryRecordStore
 from pipeline.store_records import DEFAULT_NAMESPACE
@@ -31,10 +29,18 @@ MANIFEST = {
 }
 
 
+class _Store(InMemoryRecordStore):
+    """The in-memory store, exposed the way the server's store exposes its record view."""
+
+    def records(self):
+        return self
+
+
 @pytest.fixture
-def store(monkeypatch):
-    memory = InMemoryRecordStore()
-    monkeypatch.setattr(server, "_store", SimpleNamespace(records=lambda: memory))
+def store(seed_merge_gate, monkeypatch):
+    """Signals go to an in-memory store through the capture seam; the decisions stay on the real one."""
+    memory = _Store()
+    monkeypatch.setattr(correction_signals, "_server_store", lambda: memory)
     memory.put_manifest(NS, PLAN, MANIFEST)
     return memory
 
@@ -44,8 +50,8 @@ def feature_on(store, seed_merge_gate):
     seed_merge_gate(rule_proposals_enabled=True)
 
 
-def _seed_ruling(memory: InMemoryRecordStore) -> None:
-    memory.append_decision(NS, PLAN, {
+def _seed_ruling() -> None:
+    decision_log.append_decision(PLAN, {
         "question": "failure triage",
         "story_key": STORY,
         "action": PARK,
@@ -55,7 +61,7 @@ def _seed_ruling(memory: InMemoryRecordStore) -> None:
     })
 
 
-def _signals(memory: InMemoryRecordStore) -> list[dict]:
+def _signals(memory: _Store) -> list[dict]:
     return list(memory.list_correction_signals(NS))
 
 
@@ -66,7 +72,7 @@ def _resolutions() -> list[dict]:
 def test_rationale_with_agreeing_action_records_one_human_guidance_signal(
     store, feature_on
 ) -> None:
-    _seed_ruling(store)
+    _seed_ruling()
 
     to.record_human_resolution(
         PLAN, STORY, human_action="park", new_status="parked", principal="op",
@@ -85,7 +91,7 @@ def test_rationale_with_agreeing_action_records_one_human_guidance_signal(
 def test_disagreeing_action_without_rationale_records_one_overturned_ruling_signal(
     store, feature_on
 ) -> None:
-    _seed_ruling(store)
+    _seed_ruling()
 
     to.record_human_resolution(
         PLAN, STORY, human_action="retry", new_status="in_progress", principal="op",
@@ -100,7 +106,7 @@ def test_disagreeing_action_without_rationale_records_one_overturned_ruling_sign
 
 
 def test_disagreeing_action_with_rationale_records_two_signals(store, feature_on) -> None:
-    _seed_ruling(store)
+    _seed_ruling()
 
     to.record_human_resolution(
         PLAN, STORY, human_action="retry", new_status="in_progress", principal="op",
@@ -129,7 +135,7 @@ def test_rationale_without_ruling_records_guidance_with_no_ruling_ref(store, fea
 
 
 def test_inferred_backfill_resolution_records_no_signal(store, feature_on) -> None:
-    _seed_ruling(store)
+    _seed_ruling()
 
     to.record_human_resolution(
         PLAN, STORY, human_action="retry", new_status="in_progress", principal="op",
@@ -141,7 +147,7 @@ def test_inferred_backfill_resolution_records_no_signal(store, feature_on) -> No
 
 
 def test_agreeing_action_without_rationale_records_no_signal(store, feature_on) -> None:
-    _seed_ruling(store)
+    _seed_ruling()
 
     to.record_human_resolution(
         PLAN, STORY, human_action="park", new_status="parked", principal="op",
@@ -159,7 +165,7 @@ def test_no_ruling_and_no_rationale_records_no_signal(store, feature_on) -> None
 
 
 def test_setting_off_records_no_signal_and_returns_the_same_record(store, monkeypatch) -> None:
-    _seed_ruling(store)
+    _seed_ruling()
     monkeypatch.setattr(
         correction_signals, "capture_resolution", lambda plan_name, record: None, raising=False
     )
@@ -182,7 +188,7 @@ def test_setting_off_records_no_signal_and_returns_the_same_record(store, monkey
 def test_capture_raising_still_returns_the_record_and_appends_the_decision(
     store, feature_on, monkeypatch
 ) -> None:
-    _seed_ruling(store)
+    _seed_ruling()
 
     def _boom(*args, **kwargs):
         raise RuntimeError("signal store unavailable")

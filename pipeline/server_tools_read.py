@@ -8,14 +8,16 @@ import os
 import time
 from collections import deque
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import repo_listing_hooks, story_worktree_status
-from .actor import current_correlation_id, current_principal
+from . import correction_signals, repo_listing_hooks, story_worktree_status
+from .actor import current_correlation_id, current_namespace, current_principal
 from .audit import append_host_audit
 from .module_ref import _ModuleRef
 from .plan_story_read import get_story, list_plan_stories
 from .repo_read_access import RepoReadRefused, RepoUrlNotAllowed, read_root_kwargs
+from .rule_learning_records import MAX_SIGNAL_LIMIT, signal_records
 from .story_ci_read import get_story_ci
 from .story_evidence import (  # noqa: F401  (get_story_events is re-exported)
     REDACTED,
@@ -376,6 +378,72 @@ def search_repository(repo: str, pattern: str) -> dict[str, Any]:
     )
 
 
+_SIGNAL_DAYS_MAX = 90
+_SIGNAL_LIMIT_MAX = 500
+_SIGNAL_SUMMARY_FIELDS = (
+    "signal_id",
+    "ts",
+    "team",
+    "repo",
+    "plan",
+    "story_key",
+    "source",
+    "originator",
+    "files",
+    "lesson_id",
+)
+_BAD_ARGUMENT = {"ok": False, "error": "bad_argument"}
+
+
+def _in_range(value: object, low: int, high: int) -> bool:
+    return (
+        isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+    )
+
+
+def _signal_summary(row: dict[str, Any]) -> dict[str, Any]:
+    """Return the identifiers of one signal; its excerpt stays in the store as its length only."""
+    summary = {field: row[field] for field in _SIGNAL_SUMMARY_FIELDS}
+    summary["excerpt_chars"] = len(row["excerpt"])
+    return summary
+
+
+def list_correction_signals(
+    team: str | None = None, days: int = 30, limit: int = 100
+) -> dict[str, Any]:
+    """
+    Return the bound namespace's correction signals, newest first, for counting and tracing.
+
+    team: optional team name; only that team's signals are returned.
+    days: look-back window in days, 1 to 90.
+    limit: most signals to return, 1 to 500.
+
+    Each entry carries identifiers and ``excerpt_chars``, never the excerpt
+    text. A store without the correction-signal capability answers
+    {"ok": True, "available": False, "signals": []}. Out-of-range or wrongly
+    typed arguments answer {"ok": False, "error": "bad_argument"}.
+    """
+    if not _in_range(days, 1, _SIGNAL_DAYS_MAX) or not _in_range(
+        limit, 1, _SIGNAL_LIMIT_MAX
+    ):
+        return dict(_BAD_ARGUMENT)
+    if team is not None and not isinstance(team, str):
+        return dict(_BAD_ARGUMENT)
+    records = signal_records(correction_signals._server_store())
+    if records is None:
+        return {"ok": True, "available": False, "signals": []}
+    since = datetime.now(UTC) - timedelta(days=days)
+    rows = records.list_correction_signals(
+        current_namespace(), team=team, since=since, limit=MAX_SIGNAL_LIMIT
+    )
+    rows.sort(key=lambda row: datetime.fromisoformat(row["ts"]), reverse=True)
+    return {
+        "ok": True,
+        "available": True,
+        "signals": [_signal_summary(row) for row in rows[:limit]],
+    }
+
+
 TOOLS = (
     list_repositories,
     read_repository_file,
@@ -384,4 +452,5 @@ TOOLS = (
     list_plan_stories,
     get_story,
     get_story_ci,
+    list_correction_signals,
 )

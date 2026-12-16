@@ -37,6 +37,7 @@ in practice.
 
 ### Added
 
+- **Operator MCP read of correction signals (ADR 0018):** `list_correction_signals` answers the bound namespace's correction signals, newest first, with identifiers and excerpt lengths but never excerpt text. It is local only: remote callers are refused before the handler runs. See REFERENCE.md, "Correction signals (ADR 0018)".
 - **Correction signals are captured through one function (ADR 0018):** `capture_signal` stores a correction as a signal only when the team's `rule_proposals_enabled` is on and the store has the capability, with the excerpt redacted and bounded and secrets dropped. `record_correction_signal` is the scheduler-only in-process entry for verified PR comments; it is not an MCP tool, route or CLI command. Nothing calls either from core yet.
 - **Rule-proposal team settings (ADR 0018, registered only):** `rule_proposals_enabled` (a ceiling, off by default, so a deployment `false` is a kill switch), `rule_proposal_min_occurrences` (default 3, range 3 to 20) and `rule_proposal_window_days` (default 30, range 1 to 90) are registered in the settings registry for the org and team layers. Nothing reads them yet.
 - **Correction signals (ADR 0018, record kind only):** a correction signal record kind is an optional store capability with an in-memory and a JSONL file implementation, and its conformance cases for plugin stores. Nothing records a signal yet, and the SQLite store does not offer it in v1. See REFERENCE.md, "Correction signals (ADR 0018)".

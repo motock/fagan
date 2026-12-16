@@ -129,13 +129,8 @@ def _spawn_ssh(cmd: list[str], *, cwd: Path, log_path: Path, append: bool, env: 
 
 
 from app.backend_types import AgentHandle
-from app.credentials import (
-    CredentialMissing,
-    CredentialRef,
-    is_default_namespace,
-    resolve_for_injection,
-)
-from pipeline import tenant_exec
+from app.credentials import is_default_namespace
+from pipeline import forge_auth, tenant_exec
 from pipeline.actor import current_namespace
 from pipeline.sandbox import (
     build_docker_command,
@@ -239,10 +234,15 @@ _AGENT_SECRET_ENV = frozenset({
     "PLANE_API_KEY",
     "GH_TOKEN",
     "GITHUB_TOKEN",
-    # GitLab forge credentials: the same leak risk as the GitHub tokens.
+    # GitLab forge credentials: the same leak risk as the GitHub tokens. The
+    # host aliases glab reads would point a team's token at an operator host.
     "GITLAB_TOKEN",
     "GLAB_TOKEN",
     "CI_JOB_TOKEN",
+    "GITLAB_HOST",
+    "GL_HOST",
+    "GITLAB_URI",
+    "GITLAB_API_HOST",
     # The operator's mounted Anthropic key (the claude driver converts it to
     # ANTHROPIC_API_KEY and drops this carrier) and the Ollama key: a
     # prompt-injected agent must never see the raw mounted secret name nor a
@@ -268,23 +268,19 @@ def _local_agent_env(env: dict | None) -> dict:
 
 
 def _namespace_forge_env(env: dict) -> dict:
-    """Add back only the bound namespace's own forge token, never the process one.
+    """Add back only the bound namespace's own forge values, never the process ones.
 
-    The forge tokens are stripped in every namespace by ``_strip_agent_secrets``.
-    A non-default namespace gets ``GH_TOKEN`` solely from the credential seam,
-    and no token at all when the seam has none for it. The default namespace
+    The forge tokens and GitLab host aliases are stripped in every namespace by
+    ``_strip_agent_secrets``. A non-default namespace gets the values
+    ``forge_auth.team_forge_values`` gives its team commands (``GH_TOKEN``, and
+    ``GITLAB_TOKEN`` with ``GITLAB_HOST`` when usable), solely from the
+    credential seam, and none when the seam has none. The default namespace
     keeps the stripped environment unchanged.
     """
     namespace = current_namespace()
     if is_default_namespace(namespace):
         return env
-    try:
-        token = resolve_for_injection(
-            CredentialRef("forge", "github_token", namespace=namespace)
-        )
-    except CredentialMissing:
-        return env
-    return {**env, "GH_TOKEN": token}
+    return {**env, **forge_auth.team_forge_values(namespace)}
 
 
 def spawn_local(

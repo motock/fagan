@@ -47,6 +47,9 @@ def _no_agent_secrets_in_host_env(monkeypatch):
     """
     for name in _AGENT_SECRET_ENV:
         monkeypatch.delenv(name, raising=False)
+    # An inherited PYTEST_DEBUG_TEMPROOT is kept by with_temproot, so the
+    # expected temp root below only holds when the runner did not set it.
+    monkeypatch.delenv("PYTEST_DEBUG_TEMPROOT", raising=False)
 
 
 def _dispatch(driver, tmp_path):

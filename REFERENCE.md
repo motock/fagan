@@ -2453,6 +2453,7 @@ A correction signal is one record of a correction to the pipeline's work: a revi
 - **Retention:** the store never decides a period. A caller prunes signals strictly older than a cutoff it passes (`SIGNAL_RETENTION_DAYS` in `pipeline/rule_learning_records.py` names the intended period, 90 days).
 - **Store capability:** an optional capability, not a required store method. The in-memory store and the file store (`correction-signals.jsonl` in the plans directory) implement it, and so may a plugin store that provides `append_correction_signal`, `list_correction_signals`, `assign_correction_signal` and `prune_correction_signals`. A store that lacks them has the feature off. The SQLite store does not offer it in v1.
 - **Corrupt lines:** the file store skips a line that is not a valid signal, logs one `WARNING` by line number, and keeps the line in place on later writes.
+- **Settings:** three tenant settings govern rule proposals, all registered in the "Tenant settings" table: `rule_proposals_enabled` (a ceiling, off by default; a deployment `false` turns it off for every team), `rule_proposal_min_occurrences` (default `3`, range 3 to 20) and `rule_proposal_window_days` (default `30`, range 1 to 90). Nothing reads them yet.
 
 ## Park options
 
@@ -4886,6 +4887,9 @@ These keys are tenant settings (ADR 0015). Each is stored in the settings Store 
 | `auto_merge` | ceiling, boolean (off is tighter) | `on` | `set_setting` |
 | `triage_mode` | ceiling, `shadow` \| `execute` (shadow is tighter) | `shadow` | `set_setting` |
 | `overlord_precedent_limit` | pref, integer 0 to 50 (`0` turns precedent off) | `8` (`0` when the Store cannot be read) | `set_setting` |
+| `rule_proposals_enabled` | ceiling, boolean (off is tighter; capture and drafting run only while on) | `off` | `set_setting` (not the `team_repo` layer) |
+| `rule_proposal_min_occurrences` | pref, integer 3 to 20 (never below 3) | `3` | `set_setting` (org and team layers only) |
+| `rule_proposal_window_days` | pref, integer 1 to 90 (never above the 90-day signal retention) | `30` | `set_setting` (org and team layers only) |
 | `test_scope_always` | pref, comma-separated test paths or node ids a `scoped` run always includes | empty (`PIPELINE_TEST_SCOPE_ALWAYS` stands in for the deployment layer) | `set_setting` |
 | `test_scope_related_max` | pref, integer 0 to 2000 (`0` turns the rule off) | `100` (`PIPELINE_TEST_SCOPE_RELATED_MAX` stands in for the deployment layer) | `set_setting` |
 | `repo_instructions_proposals` | pref, boolean | `off` | `set_setting` |

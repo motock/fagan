@@ -1938,6 +1938,14 @@ the manifest's runtime state (`status`, `pr_url`, attempts, ...).
 plan-defining: they are outside `canonical_digest`, so recording them cannot
 reset an approval (see `docs/specs/PLAN_APPROVAL.md` §3).
 
+`merged_sha` is runtime state written when a story lands: after the merge of its
+`pr_url` succeeds, the pipeline reads the pull request's merge commit sha from the
+forge (`gh pr view`, `mergeCommit.oid`, GitHub only until GitLab lands) and stores it
+as a 40-character lowercase sha. It is best effort: a forge that is unreadable, a
+pull request that is not merged, or a failed read leaves it unset and never changes
+the merge. The CI trigger reads it as the first candidate merge for a red default
+branch (ADR 0017 decision 13). It is not in `canonical_digest`.
+
 `triage_diagnosis` and `triage_transient_retries` are runtime state written by the
 overlord's `rebrief` and `retry_transient` executors (`pipeline/triage_rebrief.py`), and
 they are excluded from `canonical_digest` like the other runtime story fields.

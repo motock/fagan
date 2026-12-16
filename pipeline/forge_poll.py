@@ -125,6 +125,17 @@ def default_branch(forge: str, repo_url: str) -> str:
     return forge_github_refs.default_branch(repo_url)
 
 
+def merge_commit(forge: str, handle: str) -> str | None:
+    """The merge commit sha of the merged pull request ``handle``; GitHub only.
+
+    GitLab has no merge commit read until ftc-10, so it is ``None`` there.
+    """
+    _check_forge(forge)
+    if forge != "github":
+        return None
+    return forge_github_refs.merge_commit(handle)
+
+
 def _github_only(forge: str) -> None:
     """Refuse a forge the notes reads do not cover yet (GitLab lands in ftc-09)."""
     _check_forge(forge)

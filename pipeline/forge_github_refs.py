@@ -31,6 +31,10 @@ _CHECK_RUN_FILTER = ".check_runs[] | {name, status, conclusion}"
 _BRANCH_RE = re.compile(r"[A-Za-z0-9._/-]{1,200}")
 _ETAG_RE = re.compile(r"[ -~]{1,200}")
 _SHA_RE = re.compile(r"[0-9a-f]{40}")
+_PR_URL_RE = re.compile(
+    r"https://[A-Za-z0-9.-]{1,253}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}"
+    r"/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}/pull/[0-9]{1,10}"
+)
 _STATUS_LINE_RE = re.compile(r"HTTP/\S+ (\d{3})")
 _HEADER_SPLIT_RE = re.compile(r"\r?\n\r?\n")
 _ETAG_HEADER_RE = re.compile(
@@ -131,6 +135,46 @@ def compare_commits(repo_url: str, base_sha: str, head_sha: str) -> list[str]:
     return shas[-_MAX_COMMITS:]
 
 
+def merge_commit(handle: str) -> str | None:
+    """The merge commit sha of the merged pull request ``handle``, or ``None``.
+
+    ``handle`` must be the pull request's own URL. Anything else, an open or
+    closed-unmerged pull request, a malformed sha and every failure give
+    ``None``; the failure is never raised, since the merge has already landed.
+    """
+    match = _PR_URL_RE.fullmatch(handle) if isinstance(handle, str) else None
+    if match is None:
+        return None
+    try:
+        proc = subprocess.run(
+            ["gh", "pr", "view", handle, "--json", "mergeCommit,state"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=_TIMEOUT_S,
+            **forge_auth.env_kw(),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return _merged_oid(proc.stdout)
+
+
+def _merged_oid(stdout: str) -> str | None:
+    try:
+        view = json.loads(stdout or "")
+    except ValueError:
+        return None
+    if not isinstance(view, dict) or view.get("state") != "MERGED":
+        return None
+    commit = view.get("mergeCommit")
+    oid = commit.get("oid") if isinstance(commit, dict) else None
+    if not isinstance(oid, str) or not _SHA_RE.fullmatch(oid):
+        return None
+    return oid
+
+
 def default_branch(repo_url: str) -> str:
     """The repository's default branch name, validated as a branch name."""
     host, owner, name = _coords(repo_url)
@@ -221,4 +265,5 @@ __all__ = [
     "commit_prs",
     "compare_commits",
     "default_branch",
+    "merge_commit",
 ]

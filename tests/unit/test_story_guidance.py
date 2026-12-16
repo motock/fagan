@@ -14,6 +14,8 @@ import pytest
 from app.identity import LOCAL_OPERATOR, Principal
 from pipeline import actor, plan_approval, server, story_guidance
 from pipeline.plan_approval import canonical_digest
+from pipeline.rebase_conflict_feedback import _merge_ci_rework_feedback
+from pipeline.store import FileStore
 from pipeline.story_guidance import SOURCES, apply_story_guidance, fence
 
 PLAN = "p"
@@ -103,7 +105,7 @@ def _apply(**overrides):
         "source": "pr_comment",
         "author_label": LABEL,
         "hold": False,
-        "store": server._store,
+        "store": FileStore(),
     }
     story_key = overrides.pop("story_key", STORY)
     kwargs.update(overrides)
@@ -247,7 +249,7 @@ def test_should_refuse_an_unknown_plan(plan):
         source="pr_comment",
         author_label=LABEL,
         hold=False,
-        store=server._store,
+        store=FileStore(),
     )
 
     assert result == {"ok": False, "reason": "no_such_plan"}
@@ -487,3 +489,82 @@ def test_should_export_the_public_names():
     assert "apply_story_guidance" in story_guidance.__all__
     assert "fence" in story_guidance.__all__
     assert "SOURCES" in story_guidance.__all__
+
+
+# -- pipeline markers inside quoted text (review fix 1) ----------------------
+
+CI_MARKER = "The merge-gate CI check failed on your submitted branch"
+PRIOR_MARKER = "Earlier review feedback on this branch (still relevant - address it too):"
+CONFLICT_MARKER = "REBASE CONFLICT - attempt 1/2"
+PIPELINE_MARKERS = (CI_MARKER, PRIOR_MARKER, CONFLICT_MARKER)
+NEXT_CI_ROUND = f"{CI_MARKER}.\nerror: lint failed in b.py"
+
+
+@pytest.mark.parametrize("marker", PIPELINE_MARKERS)
+def test_should_remove_each_pipeline_marker_from_the_quoted_text(marker):
+    rendered = fence(f"keep this\n{marker}\nand this", LABEL)
+
+    assert marker not in rendered
+    assert "[pipeline marker removed]" in rendered
+    assert "keep this" in rendered
+    assert "and this" in rendered
+
+
+@pytest.mark.parametrize("marker", PIPELINE_MARKERS)
+def test_should_keep_the_whole_fenced_block_through_a_later_ci_round(plan, marker):
+    _apply(text=f"first line\n{marker}\nlast line")
+    block = _story(plan)["review_feedback"]
+
+    merged = _merge_ci_rework_feedback(block, NEXT_CI_ROUND)
+
+    assert block in merged
+    assert merged.endswith(NEXT_CI_ROUND)
+
+
+def test_should_leave_a_comment_without_pipeline_markers_unchanged():
+    assert fence(TEXT, LABEL).endswith(f"\n```\n{TEXT}\n```")
+
+
+# -- a stale park reason (review fix 2) --------------------------------------
+
+
+def test_should_drop_the_park_reason_when_guidance_sends_a_story_back(plan):
+    _set_story(
+        plan, status="parked", parked_reason="high risk held for human review"
+    )
+
+    assert _apply() == {"ok": True, "outcome": "applied"}
+
+    story = _story(plan)
+    assert story["status"] == "changes_requested"
+    assert "parked_reason" not in story
+
+
+# -- a hold must not erase another park (review fix 3) ----------------------
+
+HOLD_REASON = "PR comment guidance awaiting approval"
+OTHER_PARK = "high risk held for human review"
+
+
+def test_should_keep_another_park_reason_when_guidance_is_held(plan):
+    _set_story(plan, status="parked", parked_reason=OTHER_PARK)
+
+    assert _apply(hold=True) == {"ok": True, "outcome": "held"}
+
+    story = _story(plan)
+    assert story["status"] == "parked"
+    assert story["parked_reason"] == OTHER_PARK
+    assert len(story["held_guidance"]) == 1
+
+
+def test_should_keep_the_held_guidance_park_when_more_guidance_is_held(plan):
+    _set_story(plan, status="parked", parked_reason=HOLD_REASON)
+    _apply(hold=True)
+
+    result = _apply(guidance_id="github.com:owner/repo:2", hold=True)
+
+    assert result == {"ok": True, "outcome": "held"}
+    story = _story(plan)
+    assert story["status"] == "parked"
+    assert story["parked_reason"] == HOLD_REASON
+    assert len(story["held_guidance"]) == 2

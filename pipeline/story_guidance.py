@@ -26,6 +26,7 @@ from app.identity import LOCAL_OPERATOR
 
 from .actor import current_principal, transport_bound
 from .audit import record_audit
+from .rebase_conflict_feedback import _CI_FEEDBACK_MARKER, _PRIOR_FEEDBACK_HEADER
 
 __all__ = ["SOURCES", "apply_story_guidance", "fence"]
 
@@ -48,8 +49,16 @@ _FENCE_HEADER = (
     "reviewer's request about this story's change):"
 )
 _BACKTICK_RUN_RE = re.compile(r"`+")
+_PIPELINE_MARKERS = (
+    _CI_FEEDBACK_MARKER,
+    _PRIOR_FEEDBACK_HEADER,
+    # rch-01's _CONFLICT_FEEDBACK_MARKER; literal until that lands on this branch.
+    "REBASE CONFLICT - attempt",
+)
+_MARKER_REPLACEMENT = "[pipeline marker removed]"
 _CLOSED_STATUSES = frozenset({"done", "failed"})
 _REVIEW_STATUSES = frozenset({"pr_open", "tests_passed", "parked"})
+_HOLD_PARK_FROM = frozenset({"pr_open", "tests_passed"})
 _REFUSED_ACTION = "story.guidance_refused"
 _APPLIED_ACTION = "story.guidance_applied"
 _HELD_ACTION = "story.guidance_held"
@@ -61,10 +70,22 @@ def fence(text: str, author_label: str) -> str:
     The fence is one backtick longer than the longest backtick run in ``text``
     (and at least three), so no run inside the quoted text can close it.
     """
+    text = _without_pipeline_markers(text)
     longest = max((len(run) for run in _BACKTICK_RUN_RE.findall(text)), default=0)
     ticks = "`" * max(3, longest + 1)
     header = _FENCE_HEADER.format(label=_label(author_label))
     return f"{header}\n{ticks}\n{text}\n{ticks}"
+
+
+def _without_pipeline_markers(text: str) -> str:
+    """Drop the phrases the pipeline uses to find its own feedback blocks.
+
+    ``_merge_ci_rework_feedback`` cuts earlier feedback at these phrases, so a
+    comment that quoted one would lose its closing fence at the next CI round.
+    """
+    for marker in _PIPELINE_MARKERS:
+        text = text.replace(marker, _MARKER_REPLACEMENT)
+    return text
 
 
 def apply_story_guidance(
@@ -147,7 +168,9 @@ def _hold(
     entry = {**_entry(arguments), "held_at": _now()}
     story["held_guidance"] = [*(story.get("held_guidance") or []), entry]
     _remember_guidance_id(story, arguments["guidance_id"])
-    if story.get("status") in _REVIEW_STATUSES:
+    # Only a story not yet parked is parked here: a park for another reason
+    # keeps its reason, so dismissing the guidance cannot lift it.
+    if story.get("status") in _HOLD_PARK_FROM:
         story["status"] = "parked"
         story["parked_reason"] = HOLD_PARK_REASON
     store.save_manifest(plan_name, manifest)
@@ -185,6 +208,7 @@ def _send_back(
         fence(arguments["text"], arguments["author_label"]),
     )
     _cancel_merge_reverify(story)
+    story.pop("parked_reason", None)
     story["status"] = "changes_requested"
     store.save_manifest(plan_name, manifest)
     _record_applied(plan_name, story_key, arguments, "applied")

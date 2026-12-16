@@ -3966,13 +3966,15 @@ request.
 
 | Story status | `hold` false | `hold` true |
 | --- | --- | --- |
-| `pr_open`, `tests_passed`, `parked` | Sent back: status `changes_requested`, the comment fenced into `review_feedback` after any earlier feedback, `comment_reopens` incremented, a pending `merge_reverify` cancelled. Outcome `applied`. Once the story has 5 reopens, the next comment parks it with `parked_reason` `comment_cap` and is not applied (outcome `capped`). | Parked with `parked_reason` `PR comment guidance awaiting approval`, and the comment appended to `held_guidance`. Outcome `held`. |
+| `pr_open`, `tests_passed`, `parked` | Sent back: status `changes_requested`, the comment fenced into `review_feedback` after any earlier feedback, `comment_reopens` incremented, a pending `merge_reverify` cancelled, and any `parked_reason` removed. Outcome `applied`. Once the story has 5 reopens, the next comment parks it with `parked_reason` `comment_cap` and is not applied (outcome `capped`). | `pr_open` and `tests_passed` are parked with `parked_reason` `PR comment guidance awaiting approval`. A story already `parked` keeps its status and its `parked_reason`, so a hold never lifts another park. The comment is appended to `held_guidance` either way. Outcome `held`. |
 | `todo`, `in_progress`, `running`, `interrupted`, `changes_requested` (and any other open status) | Appended to `queued_guidance`; status unchanged. Outcome `queued`. The next transition into review drains the queue. | Appended to `held_guidance`; status unchanged. Outcome `held`. |
 | `done`, `failed` | Refused `story_closed`. | Refused `story_closed`. |
 
 Caps: 5 reopens per story (`comment_reopens`), 10 held entries (an 11th is refused `held_full`), 10 queued entries (an 11th is refused `queue_full`). `guidance_ids` keeps the newest 200 ids, and a repeated `guidance_id` is refused `duplicate`.
 
 A refusal writes nothing to the manifest and records one `story.guidance_refused` audit event whose only detail is the reason token: `not_scheduler`, `bad_argument`, `no_such_plan`, `no_such_story`, `locked`, `story_closed`, `duplicate`, `held_full` or `queue_full`. A plan name that is not a valid key is refused without an audit record, because the audit file is named after the plan. Accepted applications record `story.guidance_applied` (or `story.guidance_held`) with the plan, story key, `guidance_id`, `source` and outcome. They never carry the comment text or the author label.
+
+Quoted text is fenced with pipeline feedback markers (the CI-rework and prior-feedback headers, and the rebase-conflict brief's opening phrase) replaced by `[pipeline marker removed]`, so a later CI round never cuts the fence short.
 
 The guidance is runtime state outside the approval digest: `review_feedback`, `comment_reopens`, `guidance_ids`, `held_guidance` and `queued_guidance` are not authored fields. Applying guidance never changes the plan's `approval` block or its digest, so it never resets an approval.
 

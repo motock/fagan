@@ -91,10 +91,9 @@ def _retry_after(stderr: str) -> float | None:
 
 
 def _github_budget(host: str) -> RateBudget | None:
-    argv = ["gh", "api", "--hostname", host, "rate_limit"]
     try:
         proc = subprocess.run(
-            argv,
+            ["gh", "api", "--hostname", host, "rate_limit"],
             check=False,
             capture_output=True,
             text=True,

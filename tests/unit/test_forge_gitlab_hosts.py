@@ -133,6 +133,12 @@ def test_gitlab_hosts_reads_environment_on_every_call(monkeypatch):
     assert forge_mod.gitlab_hosts() == frozenset({"second.example.com"})
 
 
+def test_gitlab_hosts_accepts_host_name_at_253_character_limit():
+    name = "a" * 253
+
+    assert forge_mod.gitlab_hosts({_VAR: name}) == frozenset({name})
+
+
 @pytest.mark.parametrize(
     "entry",
     [

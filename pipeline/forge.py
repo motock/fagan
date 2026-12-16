@@ -204,7 +204,25 @@ def _hostname(url: str) -> str | None:
 # Self-managed GitLab hosts that do not contain "gitlab" in their name. Read on
 # every call, never cached, so a changed environment is seen at once.
 _GITLAB_HOSTS_ENV = "PIPELINE_GITLAB_HOSTS"
-_BARE_HOST_RE = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?")
+_BARE_HOST_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789.-")
+_BARE_HOST_EDGES = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
+_BARE_HOST_MAX_LENGTH = 253
+
+
+def _is_bare_host(entry: str) -> bool:
+    """True for a lowercase host name: letters, digits, dots and hyphens,
+    starting and ending with a letter or digit, at most 253 characters.
+
+    Written as a character check rather than a regular expression: the
+    equivalent pattern has an overlapping repetition that static analysis
+    flags as a possible ReDoS, and this check needs no backtracking.
+    """
+    return (
+        0 < len(entry) <= _BARE_HOST_MAX_LENGTH
+        and set(entry) <= _BARE_HOST_CHARS
+        and entry[0] in _BARE_HOST_EDGES
+        and entry[-1] in _BARE_HOST_EDGES
+    )
 
 
 def gitlab_hosts(environ: Mapping[str, str] | None = None) -> frozenset[str]:
@@ -221,7 +239,7 @@ def gitlab_hosts(environ: Mapping[str, str] | None = None) -> frozenset[str]:
         entry = item.strip().lower()
         if not entry:
             continue
-        if not _BARE_HOST_RE.fullmatch(entry):
+        if not _is_bare_host(entry):
             raise ValueError(f"{_GITLAB_HOSTS_ENV} lists a value that is not a host name")
         hosts.add(entry)
     return frozenset(hosts)

@@ -569,10 +569,10 @@ def test_github_test_report_is_none_without_calling_gh(monkeypatch):
     assert GitHubForge().test_report(BRANCH, SHA) is None
 
 
-def test_github_pr_notes_is_empty_without_calling_gh(monkeypatch):
-    def refuse(*args, **kwargs):
-        raise AssertionError("GitHubForge.pr_notes must not call a subprocess")
+def test_github_pr_notes_is_empty_when_gh_fails(monkeypatch):
+    def fail(*args, **kwargs):
+        raise OSError("gh not installed")
 
-    monkeypatch.setattr("pipeline.forge_github.subprocess.run", refuse)
+    monkeypatch.setattr("pipeline.forge_github_notes.subprocess.run", fail)
 
     assert GitHubForge().pr_notes("https://github.com/g/p/pull/42", None) == []

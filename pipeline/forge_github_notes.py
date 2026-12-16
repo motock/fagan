@@ -145,11 +145,9 @@ def post_reply(handle: str, body: str) -> None:
 
 def _graphql(host: str, query: str, variables: list[str]) -> dict:
     """Run one GraphQL query and return its ``data`` object."""
-    argv = ["gh", "api", "--hostname", host, "graphql", "-f", f"query={query}"]
-    argv.extend(variables)
     try:
         proc = subprocess.run(
-            argv,
+            ["gh", "api", "--hostname", host, "graphql", "-f", f"query={query}", *variables],
             check=False,
             capture_output=True,
             text=True,

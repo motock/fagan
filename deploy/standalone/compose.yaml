@@ -146,7 +146,7 @@ services:
       - --http-port=8080
       - --health-enabled=true
     environment:
-      # Explicit since Keycloak 26.1 deprecated defaulting to it in production mode. dev-file is H2 in keycloak-data; see docs/DEPLOY_STANDALONE.md for moving an existing install.
+      # Explicit since Keycloak 26.1 deprecated defaulting to it in production mode. dev-file is H2 in keycloak-data; see docs/KEYCLOAK_26_8_UPGRADE.md for moving an existing install.
       KC_DB: dev-file
       # Keycloak serves plain HTTP on the compose network and trusts the
       # proxy's X-Forwarded-* headers. KC_HOSTNAME pins the issuer to the

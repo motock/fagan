@@ -17,10 +17,11 @@ SMOKE_COMPOSE = DEPLOY / "compose.yaml"
 STANDALONE_COMPOSE = DEPLOY / "standalone" / "compose.yaml"
 STANDALONE_DOC = REPO_ROOT / "docs" / "DEPLOY_STANDALONE.md"
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
+MIGRATION_PAGE = REPO_ROOT / "docs" / "KEYCLOAK_26_8_UPGRADE.md"
 
 KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.8.2"
 OLD_TAG = "26.0.7"
-MIGRATION_HEADING = "#### Moving Keycloak from 26.0.x to 26.8.x"
+MIGRATION_TITLE = "# Moving Keycloak from 26.0.x to 26.8.x"
 EXPORT_COMMAND = (
     "docker compose -f deploy/standalone/compose.yaml run --rm keycloak "
     "export --dir /opt/keycloak/data/export --realm pipeline --users realm_file"
@@ -100,18 +101,21 @@ def test_standalone_doc_services_table_names_the_new_tag() -> None:
     assert f"`quay.io/keycloak/keycloak:{OLD_TAG}`" not in doc
 
 
-def test_standalone_doc_has_the_moving_subsection_under_upgrading() -> None:
+def test_standalone_doc_links_the_migration_page_under_upgrading() -> None:
     doc = _text(STANDALONE_DOC)
+    upgrading = doc[doc.index("### Upgrading") : doc.index("### Backup and restore")]
 
-    assert MIGRATION_HEADING in doc
-    assert doc.index("### Upgrading") < doc.index(MIGRATION_HEADING)
-    assert doc.index(MIGRATION_HEADING) < doc.index("### Backup and restore")
+    assert "(KEYCLOAK_26_8_UPGRADE.md)" in upgrading
 
 
-def test_standalone_doc_gives_the_export_command() -> None:
-    section = _text(STANDALONE_DOC).split(MIGRATION_HEADING, 1)[1]
+def test_migration_page_has_the_moving_title() -> None:
+    page = _text(MIGRATION_PAGE)
 
-    assert EXPORT_COMMAND in section
+    assert page.splitlines()[0] == MIGRATION_TITLE
+
+
+def test_migration_page_gives_the_export_command() -> None:
+    assert EXPORT_COMMAND in _text(MIGRATION_PAGE)
 
 
 def test_changelog_unreleased_names_keycloak_26_8_2() -> None:

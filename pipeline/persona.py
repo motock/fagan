@@ -18,6 +18,7 @@ from .context_sources import render_files_pointer
 from .file_size_policy_dispatch import file_size_advisory_note
 from .paths import AGENTS_DIR
 from .persona_source import provenance_of, resolve_persona
+from .rebase_conflict_feedback import conflict_round_is_current
 
 _FRONTMATTER_RE = re.compile(r"^---\s*\n.*?\n---\s*\n", re.DOTALL)
 
@@ -102,6 +103,37 @@ def _with_files_pointers(context_block: str, pointers: list[dict[str, Any]]) -> 
         render_files_pointer(p["name"], p["path"], p["files"]) for p in pointers
     ]
     return "\n".join(part for part in [context_block, *sections] if part)
+
+
+_REMOTE_STATE_CLOSING = (
+    "The pipeline owns this branch's remote state: never run git pull, "
+    "git merge, or git rebase against origin — just commit and push. "
+    "If a push is rejected, stop and report it rather than merging.\n\n"
+    "When finished, commit your work, push the branch, and exit."
+)
+
+# A conflict round defers the rebase and the push to the conflict brief above,
+# which the agent is told to follow; it never forbids the rebase.
+_CONFLICT_ROUND_CLOSING = (
+    "The pipeline owns this branch's remote state: never run git pull or "
+    "git merge. This run was handed a rebase conflict: rebase onto the origin "
+    "default branch exactly as the conflict instructions above say, and let "
+    "those instructions decide whether to push. If a push is rejected, stop "
+    "and report it rather than merging.\n\n"
+    "When finished, commit your work and exit."
+)
+
+
+def _closing_instruction(story: dict[str, Any]) -> str:
+    """The closing paragraph of the dispatch prompt, read from the story.
+
+    The story is the source, not the ``review_feedback`` argument: a local
+    backend resuming from its transcript passes None, and the handoff flag
+    is still set at this point (dispatch_spawn clears it after launch).
+    """
+    if conflict_round_is_current(story):
+        return _CONFLICT_ROUND_CLOSING
+    return _REMOTE_STATE_CLOSING
 
 
 def _test_scope_instruction(story: dict[str, Any]) -> str:
@@ -202,6 +234,7 @@ def _build_dispatch_command(
             f"The code reviewer REQUESTED CHANGES on the previous attempt. "
             f"Address this feedback before finishing:\n{review_feedback}\n\n"
         )
+    closing_instruction = _closing_instruction(story)
     # Reference data goes after the brief and before the rework instruction.
     context_section = f"{context_block}\n\n" if context_block else ""
     if resume_journal:
@@ -221,10 +254,7 @@ def _build_dispatch_command(
             f"{rework_instruction}"
             f"{checkpoint_instruction}"
             f"{no_wakeup_instruction}"
-            f"The pipeline owns this branch's remote state: never run git pull, "
-            f"git merge, or git rebase against origin — just commit and push. "
-            f"If a push is rejected, stop and report it rather than merging.\n\n"
-            f"When finished, commit your work, push the branch, and exit."
+            f"{closing_instruction}"
         )
     else:
         prompt = (
@@ -236,10 +266,7 @@ def _build_dispatch_command(
             f"{rework_instruction}"
             f"{checkpoint_instruction}"
             f"{no_wakeup_instruction}"
-            f"The pipeline owns this branch's remote state: never run git pull, "
-            f"git merge, or git rebase against origin — just commit and push. "
-            f"If a push is rejected, stop and report it rather than merging.\n\n"
-            f"When finished, commit your work, push the branch, and exit."
+            f"{closing_instruction}"
         )
     model = (
         story.get("model")

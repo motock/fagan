@@ -251,6 +251,7 @@ load_operator_credentials() {
     fi
 
     configure_git_credentials
+    configure_forge_ca
 }
 
 # A host is GitLab by the same rule as pipeline.forge.is_gitlab_host: gitlab.com,
@@ -350,6 +351,75 @@ configure_git_credentials() {
     unset _git_hosts _git_host _git_old_ifs _git_forge
     GIT_TERMINAL_PROMPT=0
     export GIT_TERMINAL_PROMPT
+}
+
+# A CA bundle file is usable when it is an absolute path to a readable regular
+# file that holds a PEM certificate. Its content is never echoed.
+forge_ca_file_is_valid() {
+    case "$1" in
+        /*) ;;
+        *) return 1 ;;
+    esac
+    [ -f "$1" ] && [ -r "$1" ] \
+        && grep -q -F -- '-----BEGIN CERTIFICATE-----' "$1"
+}
+
+# A host entry for the forge CA: host or host:port, the same rule as
+# pipeline.forge_ca. The host is DNS-style labels with no empty label; the port
+# is 1-65535 with no leading zero. Anything else is refused, never interpolated.
+forge_ca_host_is_valid() {
+    case "$1" in
+        "" | .* | *. | *..* | *.:* | *:*:* | :* | *[!a-z0-9.:-]*) return 1 ;;
+    esac
+    case "$1" in
+        *:*)
+            _ca_port=${1#*:}
+            case "$_ca_port" in
+                [1-9] | [1-9][0-9] | [1-9][0-9][0-9] | [1-9][0-9][0-9][0-9] | [1-9][0-9][0-9][0-9][0-9]) ;;
+                *) return 1 ;;
+            esac
+            [ "$_ca_port" -le 65535 ] || return 1
+            ;;
+    esac
+    return 0
+}
+
+# Trust the operator's CA for each host in PIPELINE_FORGE_CA_HOSTS, through the
+# global git config, as http.https://<host>/.sslCAInfo. Both variables unset is
+# no CA. Otherwise both must be set and valid, the same rules pipeline.forge_ca
+# applies, or start-up stops. The log names the host count only.
+configure_forge_ca() {
+    if [ -z "${PIPELINE_FORGE_CA_FILE:-}" ] && [ -z "${PIPELINE_FORGE_CA_HOSTS:-}" ]; then
+        return 0
+    fi
+    forge_ca_file_is_valid "${PIPELINE_FORGE_CA_FILE:-}" \
+        || die "PIPELINE_FORGE_CA_FILE must name a readable PEM certificate bundle"
+    [ -n "${PIPELINE_FORGE_CA_HOSTS:-}" ] \
+        || die "PIPELINE_FORGE_CA_HOSTS must list comma-separated host or host:port entries"
+    [ -n "${HOME:-}" ] || die "HOME is unset; cannot configure the forge CA"
+    # A trailing comma lets one loop read every entry, and an empty entry (a
+    # doubled or trailing comma) is refused like any other malformed one.
+    _ca_rest="$PIPELINE_FORGE_CA_HOSTS,"
+    _ca_seen=,
+    _ca_count=0
+    while [ -n "$_ca_rest" ]; do
+        _ca_piece=${_ca_rest%%,*}
+        _ca_rest=${_ca_rest#*,}
+        _ca_host=$(printf '%s' "$_ca_piece" \
+            | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')
+        forge_ca_host_is_valid "$_ca_host" \
+            || die "PIPELINE_FORGE_CA_HOSTS must list comma-separated host or host:port entries"
+        case "$_ca_seen" in
+            *",$_ca_host,"*) continue ;;
+        esac
+        _ca_seen="$_ca_seen$_ca_host,"
+        git config --global --replace-all "http.https://$_ca_host/.sslCAInfo" "$PIPELINE_FORGE_CA_FILE" \
+            || die "could not configure the forge CA"
+        _ca_count=$((_ca_count + 1))
+    done
+    unset _ca_rest _ca_seen _ca_piece _ca_host _ca_port
+    log "forge CA configured for $_ca_count hosts"
+    unset _ca_count
 }
 
 # The repository root the server owns; everything the clone path is allowed to

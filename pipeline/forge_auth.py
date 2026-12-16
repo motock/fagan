@@ -31,6 +31,7 @@ from app.credentials import (
     is_default_namespace,
     resolve_for_injection,
 )
+from pipeline import forge_ca
 from pipeline.actor import current_namespace
 from pipeline.repo_clone import allowed_hosts
 
@@ -200,6 +201,7 @@ def env_kw(base: dict | None = None) -> dict:
             env,
             ((f"credential.{values['GITLAB_HOST']}.helper", _GITLAB_CREDENTIAL_HELPER),),
         )
+    _append_git_config(env, tuple(forge_ca.git_ca_config()))
     return {"env": env}
 
 

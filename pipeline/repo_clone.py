@@ -71,6 +71,8 @@ from collections.abc import Mapping
 from pathlib import Path, PosixPath
 from urllib.parse import SplitResult, urlsplit
 
+from pipeline import forge_ca
+
 # ``_askpass``, ``_token_file`` and the helper script are re-exported for callers
 # and tests that imported them from here before they moved to repo_clone_auth.
 from pipeline.repo_clone_auth import (  # noqa: F401
@@ -393,7 +395,25 @@ def _child_env(auth: Mapping[str, str] | None = None) -> dict[str, str]:
     }
     if auth:
         env.update(auth)
+    _add_forge_ca(env)
     return env
+
+
+def _add_forge_ca(env: dict[str, str]) -> None:
+    """Trust the operator's CA for its forge hosts through ``GIT_CONFIG_*`` pairs.
+
+    The askpass mapping never sets ``GIT_CONFIG_*`` keys, so the pairs are
+    numbered from 0. A misconfigured CA is refused here, before any git runs.
+    """
+    try:
+        pairs = forge_ca.git_ca_config()
+    except ValueError as exc:
+        raise RepoCloneError(str(exc)) from exc
+    for index, (key, value) in enumerate(pairs):
+        env[f"GIT_CONFIG_KEY_{index}"] = key
+        env[f"GIT_CONFIG_VALUE_{index}"] = value
+    if pairs:
+        env["GIT_CONFIG_COUNT"] = str(len(pairs))
 
 
 def _safe_opts(target: Path) -> list[str]:

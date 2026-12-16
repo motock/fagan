@@ -27,6 +27,7 @@ from pipeline import (
     worktree_files,
 )
 from pipeline.actor import current_namespace
+from pipeline.clean_env import AGENT_KEPT_SETTINGS, without_operator_settings
 from pipeline.pytest_temproot import with_temproot
 
 # Vars that can redirect the `claude` CLI off the first-party Anthropic API
@@ -151,6 +152,21 @@ def _first_party_claude_env() -> dict:
     if oauth is not None:
         env["CLAUDE_CODE_OAUTH_TOKEN"] = oauth.reveal()
     return env
+
+
+def _dispatch_child_env() -> dict:
+    """Environment for the native `claude` dispatch child.
+
+    With no command wrap configured, the agent's shell has the operator
+    settings removed so its test run matches the graded run; the correlation
+    id stays so the process tree can find the story's processes. A configured
+    wrap is a job client that reads those settings itself and forwards an
+    allow-list, so its environment is passed through unchanged.
+    """
+    env = _first_party_claude_env()
+    if tenant_exec.is_configured():
+        return env
+    return without_operator_settings(env, keep=AGENT_KEPT_SETTINGS)
 
 
 class ProviderIdentityMismatch(RuntimeError):
@@ -422,7 +438,7 @@ class ClaudeCliDriver:
 
         handle = execution.spawn_harness(
             cmd, cwd=cwd, log_path=log_path, append=append,
-            env=with_temproot(_first_party_claude_env(), cwd),
+            env=with_temproot(_dispatch_child_env(), cwd),
             line_filter=_capture_raw_and_translate,
         )
         handle.model = model

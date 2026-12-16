@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **A native `claude` agent's shell has the operator settings removed, as the graded run does:** `pipeline/clean_env.py` drops `PIPELINE_*`, `LOCAL_AGENT_*` and `REPO_ROOT` from the agent's environment, keeping `PIPELINE_CORRELATION_ID`, so its test run matches the grade. A deployment with `PIPELINE_COMMAND_WRAP_PLUGIN` is unchanged. See REFERENCE.md, "Test scope".
+
 - **The trigger runner can read GitLab branch heads, merge-request commits, pipelines, commit ranges and merge commits:** `pipeline/forge_gitlab_poll.py` adds `branch_head`, `commit_prs`, `branch_checks`, `compare_commits`, `default_branch` and `merge_commit` (ADR 0017, decisions 5, 6 and 13). `pipeline/forge_poll.py` routes all six verbs with `gitlab` to it, so the facade reads GitLab through `glab` and never calls `gh`. See REFERENCE.md, "Poll-side forge reads".
 
 - **GitLab merge-request notes are readable by the poller:** `glab` reads one merge request's notes at a time (`pipeline/forge_gitlab_poll.py`), notes whose `updated_at` differs from `created_at` are flagged `edited_by_other` and ignored, and the GitLab rate budget comes from the last read's response headers. See REFERENCE.md, "Forge read verbs" (ADR 0017).

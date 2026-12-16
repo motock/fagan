@@ -15,6 +15,7 @@ from .build_detect import (
     detect_test_command,
     failed_node_ids,
 )
+from .clean_env import without_operator_settings
 from .pytest_temproot import with_temproot
 from .test_scope_run import host_tests_skipped, is_scoped
 
@@ -44,14 +45,7 @@ def _baseline_test_env(worktree_path: Path) -> dict[str, str]:
     developer default - either one surviving into the run false-fails the
     suite for every story in the pipeline repo itself.
     """
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith("PIPELINE_")
-        and not k.startswith("LOCAL_AGENT_")
-        and k != "REPO_ROOT"
-    }
-    return with_temproot(env, worktree_path)
+    return with_temproot(without_operator_settings(os.environ), worktree_path)
 
 
 def _cache_dir() -> Path:

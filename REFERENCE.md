@@ -2073,6 +2073,15 @@ or the runner cannot be scoped to files, no tests run on the host and
 `test_scope_grade.no_tests` is recorded on the story; the full suite never runs
 locally.
 
+The graded test run, and the dispatch baseline, run with the operator settings
+removed: every `PIPELINE_*` and `LOCAL_AGENT_*` variable and `REPO_ROOT` are
+dropped (`pipeline/clean_env.py`). A native `claude` agent's shell gets the same
+removal, except `PIPELINE_CORRELATION_ID`, which the process tree needs to find
+the story's processes, so a test that passes for the agent passes for the
+grade. A deployment with `PIPELINE_COMMAND_WRAP_PLUGIN` set is unchanged: the
+wrap is the job client that reads those settings and forwards its own
+allow-list.
+
 Local-family dispatches of a `scoped` story receive `LOCAL_AGENT_TEST_SCOPE`
 (JSON: acceptance paths, CI failing ids on a `ci_rework`, base branch), so the
 agent's own done-gate runs the same scope instead of the full suite. The

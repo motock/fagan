@@ -106,10 +106,10 @@ def _with_files_pointers(context_block: str, pointers: list[dict[str, Any]]) -> 
 
 
 _REMOTE_STATE_CLOSING = (
-    "The pipeline owns this branch's remote state: never run git pull, "
-    "git merge, or git rebase against origin — just commit and push. "
-    "If a push is rejected, stop and report it rather than merging.\n\n"
-    "When finished, commit your work, push the branch, and exit."
+    "The pipeline owns this branch's remote state and pushes the branch for "
+    "you: never run git push, git pull, git merge, or git rebase against "
+    "origin — just commit.\n\n"
+    "When finished, commit your work and exit."
 )
 
 # A conflict round defers the rebase and the push to the conflict brief above,

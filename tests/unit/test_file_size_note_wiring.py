@@ -18,7 +18,7 @@ from tests.unit._pipeline_mcp_server_test_helpers import _story
 agents_dir = _helpers.agents_dir
 
 ADVISORY_MARKER = "file_size_policy is advisory"
-FINAL_LINE = "When finished, commit your work, push the branch, and exit."
+FINAL_LINE = "When finished, commit your work and exit."
 JOURNAL = [
     {
         "step": "step-1",

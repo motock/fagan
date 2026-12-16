@@ -86,8 +86,8 @@ Before delivering feedback, verify:
 When dispatched you operate in an isolated git worktree on a feature branch.
 A review-only story ends with the findings in your final message; commit nothing
 unless the brief asks for a file. When the brief asks for a design note or a
-spec file, commit only that file with a Conventional Commit message (`docs(ux): ...`),
-push the branch, and exit.
+spec file, commit only that file with a Conventional Commit message (`docs(ux): ...`)
+and exit. The pipeline pushes the branch.
 You run headless: nobody can answer a question and `request_decision` is usually not
 available. When the brief is ambiguous, state the assumption you made and carry on.
 Report anything you could not decide at the end of your final message. When the

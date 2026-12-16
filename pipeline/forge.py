@@ -264,9 +264,10 @@ def resolve_forge_name(repo_root: str) -> str:
     if host and "github" in host:
         return "github"
 
+    # Log the host only: the raw origin URL may carry userinfo (a token).
     logger.warning(
-        "Unrecognised forge remote %r (host %r); defaulting to %s.",
-        url, host, _DEFAULT_FORGE,
+        "Unrecognised forge remote host %r; defaulting to %s.",
+        host, _DEFAULT_FORGE,
         extra={"repo_root": str(repo_root), "remote_host": host or ""},
     )
     return _DEFAULT_FORGE

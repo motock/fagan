@@ -193,3 +193,15 @@ def test_is_gitlab_host_malformed_list_raises():
 @pytest.mark.parametrize("name", ["gitlab_hosts", "is_gitlab_host"])
 def test_new_helpers_are_exported(name):
     assert name in forge_mod.__all__
+
+
+def test_auto_unrecognised_remote_warning_omits_url_credentials(monkeypatch, caplog):
+    _patch_remote(monkeypatch, "https://ci-bot:s3cr3t-token@code.acme.com/o/r.git")
+
+    with caplog.at_level(logging.WARNING, logger="pipeline.forge"):
+        assert forge_mod.resolve_forge_name("/repo") == "github"
+
+    logged = " ".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
+    assert "s3cr3t-token" not in logged
+    assert "ci-bot" not in logged
+    assert "code.acme.com" in logged

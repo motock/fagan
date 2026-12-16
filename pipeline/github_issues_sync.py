@@ -152,8 +152,8 @@ def _run(client, number: int, event_type: object, story_key: object, stories: di
     comments = client.list_comments(number, MAX_LIST_RESULTS)
     _write_checklist(client, number, comments, stories)
     if event_type == "parked":
-        _add_once(client, number, comments, PARKED_COMMENT.format(story=_clean(story_key)))
-    elif event_type == "story_done" and _all_done(stories):
+        _add_once(client, number, comments, PARKED_COMMENT.format(story=clean_text(story_key)))
+    elif event_type == "story_done" and all_done(stories):
         _finish_once(client, number, comments)
 
 
@@ -166,7 +166,7 @@ def _answer_guidance(client, number: int) -> None:
     from pipeline.github_issues_intake import NEEDS_GUIDANCE_LABEL, _label_names
 
     comments = client.list_comments(number, MAX_LIST_RESULTS)
-    if _has_comment(comments, GUIDANCE_RESOLVED_COMMENT):
+    if has_comment(comments, GUIDANCE_RESOLVED_COMMENT):
         return
     if NEEDS_GUIDANCE_LABEL in _label_names(client.get_issue(number)):
         client.remove_label(number, NEEDS_GUIDANCE_LABEL)
@@ -174,7 +174,7 @@ def _answer_guidance(client, number: int) -> None:
 
 
 def _write_checklist(client, number: int, comments: list[dict], stories: dict) -> None:
-    body = _checklist(stories)
+    body = checklist_body(stories)
     for comment in comments:
         if isinstance(comment.get("body"), str) and comment["body"].startswith(MARKER):
             if comment["body"] != body:
@@ -183,7 +183,7 @@ def _write_checklist(client, number: int, comments: list[dict], stories: dict) -
     client.add_comment(number, body)
 
 
-def _checklist(stories: dict) -> str:
+def checklist_body(stories: dict) -> str:
     lines = [MARKER]
     for key, story in stories.items():
         if isinstance(story, dict) and isinstance(key, str):
@@ -192,9 +192,9 @@ def _checklist(stories: dict) -> str:
 
 
 def _line(key: str, story: dict) -> str:
-    summary = _summary(story.get("summary")) or _clean(key)
+    summary = _summary(story.get("summary")) or clean_text(key)
     box, state = _state(story)
-    return f"- [{box}] {_clean(key)}: {summary} ({state})"
+    return f"- [{box}] {clean_text(key)}: {summary} ({state})"
 
 
 def _state(story: dict) -> tuple[str, str]:
@@ -218,32 +218,32 @@ def _pr_number(pr_url: object) -> str | None:
 
 
 def _summary(value: object) -> str:
-    return _clean(value)[:SUMMARY_MAX].rstrip()
+    return clean_text(value)[:SUMMARY_MAX].rstrip()
 
 
-def _clean(value: object) -> str:
+def clean_text(value: object) -> str:
     """Remove markup characters and collapse whitespace, so the text stays on one line."""
     if not isinstance(value, str):
         return ""
     return " ".join(value.translate(_CLEAN_TABLE).split())
 
 
-def _all_done(stories: dict) -> bool:
+def all_done(stories: dict) -> bool:
     return bool(stories) and all(
         isinstance(story, dict) and story.get("status") == "done" for story in stories.values()
     )
 
 
-def _has_comment(comments: list[dict], text: str) -> bool:
+def has_comment(comments: list[dict], text: str) -> bool:
     return any(comment.get("body") == text for comment in comments)
 
 
 def _add_once(client, number: int, comments: list[dict], text: str) -> None:
-    if not _has_comment(comments, text):
+    if not has_comment(comments, text):
         client.add_comment(number, text)
 
 
 def _finish_once(client, number: int, comments: list[dict]) -> None:
-    if not _has_comment(comments, DONE_COMMENT):
+    if not has_comment(comments, DONE_COMMENT):
         client.add_labels(number, [DONE_LABEL])
         client.add_comment(number, DONE_COMMENT)

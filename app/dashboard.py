@@ -73,6 +73,7 @@ from app.dashboard_routes import (
     get_story_replay,
     list_repositories_route,
 )
+from app.dashboard_routes_guidance import settle_guidance_route
 from app.dashboard_routes_plan import (
     advance_all_plans,
     advance_pipeline,
@@ -962,6 +963,7 @@ app.post("/api/plans/{plan_name}/stories/{story_key}/patch")(patch_story_route)
 app.post("/api/plans/{plan_name}/stories/{story_key}/review")(review_story_route)
 app.post("/api/plans/{plan_name}/stories/{story_key}/approve_merge", responses={202: {"description": "Approval recorded; the scheduler lands the story."}})(approve_merge_route)
 app.post("/api/plans/{plan_name}/stories/{story_key}/done")(mark_story_done_route)
+app.post("/api/plans/{plan_name}/stories/{story_key}/guidance/{guidance_id:path}")(settle_guidance_route)
 app.post("/api/plans/{plan_name}/stories/{story_key}/retry", responses={200: {"model": dashboard_schemas.RetryParkedStoryResponse}})(retry_parked_story_route)
 app.get("/api/plans/{plan_name}/stories/{story_key}/park-options", responses={200: {"model": dashboard_schemas.ParkOptionsResponse}})(get_park_options_route)
 app.post("/api/plans/{plan_name}/stories/{story_key}/park-options/{option_id}/choose", responses={200: {"model": dashboard_schemas.ChooseParkOptionResponse}})(choose_park_option_route)

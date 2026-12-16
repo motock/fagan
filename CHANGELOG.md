@@ -9,6 +9,10 @@ in practice.
 
 ## [Unreleased]
 
+### Added
+
+- **A team approver decides held PR-comment guidance:** `POST /api/plans/{plan}/stories/{story}/guidance/{guidance_id}` with `{"action": "approve"}` applies a comment that draft mode held on the story, and `{"action": "dismiss"}` drops it; a dismiss that leaves a story parked only by that hold restores `pr_open` when the story has a pull request. It needs `plan:approve`, refuses the chat origin, and answers without the comment text (ADR 0017, decision 17).
+
 ### Changed
 
 - **Human resolutions are recorded as correction signals:** a human resolution with a non-empty rationale records a `human_guidance` signal, and one whose human action disagrees with the overlord's ruling records an `overturned_ruling` signal (ADR 0018, decision 2). Both are written from the resolution record only while the team's `rule_proposals_enabled` setting is on; inferred backfill resolutions never produce a signal, and the resolution itself is unchanged. See REFERENCE.md, "Correction signals (ADR 0018)".

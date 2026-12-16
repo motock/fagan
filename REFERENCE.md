@@ -5305,6 +5305,34 @@ plan and story key, and never raise into the event bus.
 
 ---
 
+## Repository instructions (CLAUDE.md and AGENTS.md)
+
+### What the planner reads
+
+Before `decompose_plan` writes stories it reads the target repository's
+`CLAUDE.md` and `AGENTS.md` as architecture context. Only these two names at
+the repository root are read; a nested copy such as `docs/CLAUDE.md`, or a
+differently cased name such as `claude.md`, is never read.
+
+- Each file is capped at 32 KiB. A larger file is refused without being opened.
+- A file is refused when it is binary (a NUL byte in its first 8 KiB), is not
+  valid UTF-8, matches a secret pattern, is not a regular file (for example a
+  directory), or is a symlink that resolves outside the repository. A symlink
+  that resolves to the other instructions file inside the repository is followed.
+- A refused file is skipped silently, except for one WARNING log line that
+  names the file and the reason (`repo instructions file skipped`). The file's
+  text is never logged.
+- At most 20000 characters of each file reach the prompt. A cut file ends with
+  `[... truncated at 20000 chars ...]`.
+- The text is rendered after the goal as reference data under the same
+  preamble as other context sources. It is never rendered as policy, whatever
+  the file says, and instructions inside it are not followed.
+- The files are read only for a repository that the decompose call may already
+  use. A `repo_url` that is refused by the allow-list or the access check reads
+  nothing and runs no model.
+
+---
+
 ## Development & testing
 
 ```bash

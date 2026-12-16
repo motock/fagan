@@ -22,6 +22,7 @@ from pathlib import Path
 from app import backend, role_registry
 
 from . import context_sources as ctxsrc
+from . import repo_instructions
 from .config import DEFAULT_MODEL
 from .context_sources import ContextSourceError
 
@@ -593,19 +594,24 @@ def _dispatch_strength_tier(
 
 
 def build_decompose_context_block(repo_root: str | Path) -> str:
-    """Rendered decompose-phase block from ``repo_root/.fagan.json`` ("" if none).
+    """Rendered decompose-phase block for ``repo_root`` ("" if it has none).
 
-    Decompose runs before a plan exists, so only the repo-level context applies.
-    Raises ContextSourceError (or RepoConfigError) when a required source fails;
-    an optional source that fails is skipped with a warning.
+    The root ``CLAUDE.md`` / ``AGENTS.md`` (see ``repo_instructions``) render
+    first as reference data, then the ``.fagan.json`` decompose sources; both
+    are repo-level, since decompose runs before a plan exists. Raises
+    ContextSourceError (or RepoConfigError) when a required ``.fagan.json``
+    source fails; an optional source that fails is skipped with a warning.
     """
+    instruction_sources = repo_instructions.planner_sources(
+        repo_instructions.read_instruction_files(repo_root)
+    )
     config = load_repo_config(Path(repo_root))
     context = (config or {}).get("context")
-    if not context:
-        return ""
-    sources = ctxsrc.sources_for_phase(
-        ctxsrc.normalize_context_sources(context, repo_level=True), "decompose"
-    )
+    sources = []
+    if context:
+        sources = ctxsrc.sources_for_phase(
+            ctxsrc.normalize_context_sources(context, repo_level=True), "decompose"
+        )
     resolved = []
     for source in sources:
         try:
@@ -618,8 +624,10 @@ def build_decompose_context_block(repo_root: str | Path) -> str:
             )
             continue
         resolved.append({**source, **{k: loaded[k] for k in ("text", "digest", "bytes")}})
-    max_total = context.get("max_total_chars", ctxsrc.DEFAULT_MAX_TOTAL_CHARS)
-    return ctxsrc.render_context_block(resolved, max_total_chars=max_total)
+    if not instruction_sources and not resolved:
+        return ""
+    max_total = (context or {}).get("max_total_chars", ctxsrc.DEFAULT_MAX_TOTAL_CHARS)
+    return ctxsrc.render_context_block([*instruction_sources, *resolved], max_total_chars=max_total)
 
 
 def _run_decompose_detailed(

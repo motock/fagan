@@ -3962,7 +3962,7 @@ request.
 
 ### apply_story_guidance (scheduler-only)
 
-`pipeline.story_guidance.apply_story_guidance` (ADR 0017, decisions 16, 17 and 21) applies one counting PR comment to a story as quoted guidance. It is in-process and scheduler-only: it refuses any transport-bound principal and any principal other than `LOCAL_OPERATOR`. It is not an MCP tool, HTTP route or CLI command, and no environment variable gates it. Its arguments are `guidance_id` (`^[A-Za-z0-9_.:/-]{1,200}$`, built by the caller as `<host>:<repo>:<note_id>`), `text` (sanitised, at most 4000 characters), `source` (exactly `pr_comment`), `author_label` (kept to `[A-Za-z0-9_.-]`, at most 64 characters, other characters as `-`) and `hold`.
+`pipeline.story_guidance.apply_story_guidance` (ADR 0017, decisions 16, 17 and 21) applies one counting PR comment to a story as quoted guidance. It is in-process and scheduler-only: it refuses any transport-bound principal and any principal other than `LOCAL_OPERATOR`. It is not an MCP tool, HTTP route or CLI command, and no environment variable gates it. Its arguments are `guidance_id` (`^[A-Za-z0-9_.:/-]{1,200}$`, built by the caller as `<host>:<repo>:<note_id>`), `text` (sanitised, at most 4000 characters), `source` (exactly `pr_comment`), `author_label` (kept to `[A-Za-z0-9_.-]`, at most 64 characters, other characters as `-`), `hold` and `store` (the plan's record store, passed by the scheduler, so the module reads no `pipeline.server` binding).
 
 | Story status | `hold` false | `hold` true |
 | --- | --- | --- |

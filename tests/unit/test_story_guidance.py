@@ -12,7 +12,7 @@ import json
 import pytest
 
 from app.identity import LOCAL_OPERATOR, Principal
-from pipeline import actor, persistence, plan_approval, server, story_guidance
+from pipeline import actor, plan_approval, server, story_guidance
 from pipeline.plan_approval import canonical_digest
 from pipeline.story_guidance import SOURCES, apply_story_guidance, fence
 
@@ -51,18 +51,16 @@ def _manifest(status="pr_open"):
 
 
 @pytest.fixture
-def plan(tmp_path, monkeypatch):
-    """An approved plan with one pr_open story, PLAN_DIR redirected."""
-    monkeypatch.setattr(server, "PLAN_DIR", tmp_path)
-    monkeypatch.setattr(persistence, "PLAN_DIR", tmp_path)
+def plan(plan_dir):
+    """An approved plan with one pr_open story in the shared plan_dir fixture."""
     manifest = _manifest()
     manifest["approval"] = {
         "status": "approved",
         "digest": canonical_digest(manifest),
         "digest_version": plan_approval.APPROVAL_DIGEST_VERSION,
     }
-    _write(tmp_path, manifest)
-    return tmp_path
+    _write(plan_dir, manifest)
+    return plan_dir
 
 
 def _manifest_path(plan_dir):
@@ -105,6 +103,7 @@ def _apply(**overrides):
         "source": "pr_comment",
         "author_label": LABEL,
         "hold": False,
+        "store": server._store,
     }
     story_key = overrides.pop("story_key", STORY)
     kwargs.update(overrides)
@@ -248,6 +247,7 @@ def test_should_refuse_an_unknown_plan(plan):
         source="pr_comment",
         author_label=LABEL,
         hold=False,
+        store=server._store,
     )
 
     assert result == {"ok": False, "reason": "no_such_plan"}

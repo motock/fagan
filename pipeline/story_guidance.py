@@ -76,8 +76,12 @@ def apply_story_guidance(
     source: str,
     author_label: str,
     hold: bool,
+    store: Any,
 ) -> dict[str, Any]:
     """Apply one PR comment's guidance to ``story_key`` in ``plan_name``.
+
+    ``store`` is the record store the scheduler already holds, passed in rather
+    than read from ``pipeline.server`` so this module adds no server seam.
 
     Returns ``{"ok": True, "outcome": ...}`` for ``applied``, ``held``,
     ``queued`` or ``capped``, or ``{"ok": False, "reason": ...}`` for a refusal.
@@ -93,12 +97,11 @@ def apply_story_guidance(
         return _refuse(plan_name, story_key, "bad_argument")
 
     from .concurrency import command_lock_wait_seconds
-    from .server import _store
 
-    with _store.transaction(plan_name, command_lock_wait_seconds()) as acquired:
+    with store.transaction(plan_name, command_lock_wait_seconds()) as acquired:
         if not acquired:
             return _refuse(plan_name, story_key, "locked")
-        return _decide_under_lock(plan_name, story_key, _store, arguments)
+        return _decide_under_lock(plan_name, story_key, store, arguments)
 
 
 def _decide_under_lock(

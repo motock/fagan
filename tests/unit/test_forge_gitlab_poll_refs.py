@@ -438,3 +438,71 @@ def test_facade_routes_gitlab_merge_commit_to_the_merge_request_read():
         assert forge_poll.merge_commit("gitlab", HANDLE) == SQUASH_SHA
 
     assert _argv(run)[-1] == f"projects/{PROJECT}/merge_requests/42"
+
+
+# ---------------------------------------------------------------------------
+# forge_poll facade: the five ref verbs route "gitlab" to the GitLab reads
+# ---------------------------------------------------------------------------
+
+
+def test_facade_routes_gitlab_branch_head_to_the_branch_read():
+    body = json.dumps({"commit": {"id": SHA}})
+    with patch(GLAB_RUN, return_value=_completed(stdout=body)) as glab:
+        sha, etag = forge_poll.branch_head("gitlab", REPO_URL, "main", None)
+
+    assert (sha, etag) == (SHA, None)
+    assert _argv(glab)[-1] == f"projects/{PROJECT}/repository/branches/main"
+    assert glab.call_count == 1 and _argv(glab)[0] == "glab"
+
+
+def test_facade_routes_gitlab_commit_prs_to_the_commit_read():
+    body = json.dumps(
+        [{"web_url": "https://gitlab.com/acme/widgets/-/merge_requests/7"}]
+    )
+    with patch(GLAB_RUN, return_value=_completed(stdout=body)) as glab:
+        urls = forge_poll.commit_prs("gitlab", REPO_URL, SHA)
+
+    assert urls == ["https://gitlab.com/acme/widgets/-/merge_requests/7"]
+    assert _argv(glab)[-1] == (
+        f"projects/{PROJECT}/repository/commits/{SHA}/merge_requests"
+    )
+    assert glab.call_count == 1 and _argv(glab)[0] == "glab"
+
+
+def test_facade_routes_gitlab_branch_checks_to_the_pipeline_read():
+    with patch(GLAB_RUN, return_value=_completed(stdout=_pipelines("success"))) as glab:
+        snapshot = forge_poll.branch_checks("gitlab", REPO_URL, SHA)
+
+    assert dict(snapshot) == {"pipeline": PASS}
+    assert _argv(glab)[-1] == f"projects/{PROJECT}/pipelines?sha={SHA}&per_page=1"
+    assert glab.call_count == 1 and _argv(glab)[0] == "glab"
+
+
+def test_facade_routes_gitlab_compare_commits_to_the_range_read():
+    body = json.dumps({"commits": [{"id": SHA}, {"id": OTHER_SHA}]})
+    with patch(GLAB_RUN, return_value=_completed(stdout=body)) as glab:
+        shas = forge_poll.compare_commits("gitlab", REPO_URL, SHA, OTHER_SHA)
+
+    assert shas == [SHA, OTHER_SHA]
+    assert _argv(glab)[-1] == (
+        f"projects/{PROJECT}/repository/compare?from={SHA}&to={OTHER_SHA}&straight=true"
+    )
+    assert glab.call_count == 1 and _argv(glab)[0] == "glab"
+
+
+def test_facade_routes_gitlab_default_branch_to_the_project_read():
+    body = json.dumps({"default_branch": "main"})
+    with patch(GLAB_RUN, return_value=_completed(stdout=body)) as glab:
+        branch = forge_poll.default_branch("gitlab", REPO_URL)
+
+    assert branch == "main"
+    assert _argv(glab)[-1] == f"projects/{PROJECT}"
+    assert glab.call_count == 1 and _argv(glab)[0] == "glab"
+
+
+def test_facade_still_refuses_an_unknown_forge_without_a_call():
+    with patch(GLAB_RUN) as glab, pytest.raises(ForgeReadError) as excinfo:
+        forge_poll.default_branch("bitbucket", REPO_URL)
+
+    assert str(excinfo.value) == "unsupported"
+    glab.assert_not_called()

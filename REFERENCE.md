@@ -3161,10 +3161,10 @@ project from `repo_url` and encodes it (and any branch) in the path:
 | `default_branch(repo_url)` | `projects/<path>` | the `default_branch`, validated as a branch name |
 | `merge_commit(handle)` | `projects/<path>/merge_requests/<iid>` | `squash_commit_sha`, else `merge_commit_sha`, when the request is `merged` and the sha is 40 lowercase hex; otherwise `None`, and every failure is `None` |
 
-A malformed sha or branch raises `ValueError` before any call. `forge_poll.merge_commit`
-routes `gitlab` to this read. The other five verbs are not yet routed by
-`forge_poll`, which still answers `unsupported` for GitLab; they are reachable only
-through `pipeline.forge_gitlab_poll` until that routing is decided.
+A malformed sha or branch raises `ValueError` before any call. `forge_poll` routes
+all six verbs with `gitlab` to this module, so the facade (`pipeline.forge_poll`, same
+signatures as the GitHub verbs) reads GitLab through `glab` and never calls `gh`.
+An unknown forge still answers `unsupported`.
 
 `repo_notes(forge, repo_url, since)` returns the human notes on the open agent
 PRs of one repository, from one `gh api graphql` call per poll. The call reads
@@ -3227,8 +3227,9 @@ holds more. Both arguments must be 40 lowercase hex, else `ValueError`.
 `default_branch(forge, repo_url)` returns the repository's `default_branch`,
 validated with the branch rule above; a name that fails it is `malformed`.
 
-All five are GitHub only in this release. GitLab raises `unsupported`, with no
-call made, until the GitLab reads land.
+The facade routes `gitlab` to the GitLab reads for all five verbs, so `forge_poll.branch_head`,
+`commit_prs`, `branch_checks`, `compare_commits` and `default_branch` return the GitLab values
+above. The facade still raises `unsupported` for any other forge, with no call made.
 
 Later stories add the merge sha read the poller needs next.
 

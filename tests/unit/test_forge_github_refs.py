@@ -487,7 +487,7 @@ def test_facade_branch_head_delegates_for_github():
         "default_branch",
     ],
 )
-@pytest.mark.parametrize("forge", ["gitlab", "bitbucket"])
+@pytest.mark.parametrize("forge", ["bitbucket"])
 def test_facade_refuses_non_github_forges_without_a_call(call, forge):
     with (
         patch("pipeline.forge_github_refs.subprocess.run") as run,

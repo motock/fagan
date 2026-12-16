@@ -240,6 +240,9 @@ When `PIPELINE_REVIEW_ON_ACCEPTANCE_FAIL=1`, an acceptance-failing dispatch that
 ### Manual status (kept for the human-driven flow)
 - `mark_story_in_progress(plan_name, story_key)`, `mark_story_done(...)`.
 
+### Correction signals (operator read)
+- `list_correction_signals(team=None, days=30, limit=100)` — the bound namespace's correction signals, newest first, within the last `days` (1 to 90) and at most `limit` (1 to 500), optionally only one `team`. Each entry carries `signal_id`, `ts`, `team`, `repo`, `plan`, `story_key`, `source`, `originator`, `files`, `lesson_id` and `excerpt_chars`; the excerpt text is never returned. Answers `{"ok": true, "available": true, "signals": [...]}`, `{"ok": true, "available": false, "signals": []}` when the store has no correction-signal capability, or `{"ok": false, "error": "bad_argument"}`. Local transport only: a remote caller is refused by the default-deny policy.
+
 ---
 
 ## Worktree cleanup on `mark_story_done`
@@ -2467,6 +2470,7 @@ A correction signal is one record of a correction to the pipeline's work: a revi
   - `not_recorded`: capture wrote nothing, because the setting is off or the store has no capability.
 - **Repository identity (`repo_identity_from_url`, `pipeline/repo_identity.py`):** accepts `https://`, `ssh://git@` and scp-like `git@host:owner/name` URLs. It returns `host/owner/name` with the host lower-cased and a trailing `/` or `.git` removed, or `None` for anything else, including credentials, a port, a query, a fragment or a path that is not exactly two segments. It never logs the URL.
 - **Human resolutions (`record_human_resolution`, `pipeline/triage_outcomes.py`):** a resolution with a non-empty rationale records a `human_guidance` signal, and one whose human action disagrees with the ruling it links to records an `overturned_ruling` signal, both only while `rule_proposals_enabled` is on. Inferred backfill resolutions (`inferred=True`) never produce a signal.
+- **Operator read (`list_correction_signals`, `pipeline/server_tools_read.py`):** the operator reads the namespace's signals through an MCP tool that answers identifiers and `excerpt_chars` only, never excerpt text. It is host-scoped and refused to remote callers before the handler runs (`REMOTE_HOST_REFUSED` in `pipeline/remote_tool_policy.py`).
 
 ## Park options
 

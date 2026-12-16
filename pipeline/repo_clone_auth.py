@@ -37,7 +37,41 @@ from pipeline.forge import is_gitlab_host
 # Defined here, not in repo_clone, so this module does not import its importer.
 # repo_clone re-exports it, so ``pipeline.repo_clone.RepoCloneError`` is the same.
 class RepoCloneError(RuntimeError):
-    """git could not clone or fetch. The message never carries a credential."""
+    """git could not clone or fetch. The message never carries a credential.
+
+    ``cause`` is one of the fixed ``CAUSE_*`` tokens, or None when it is not known.
+    It never carries git's text.
+    """
+
+    def __init__(self, message: str, *, cause: str | None = None) -> None:
+        super().__init__(message)
+        self.cause = cause
+
+
+CAUSE_ACCESS_DENIED = "clone_access_denied"
+CAUSE_TIMED_OUT = "clone_timed_out"
+CAUSE_FAILED = "clone_failed"
+
+# git's stderr, lowercased, that means the forge refused the credential or does
+# not show the repository to it. GitHub answers a private repository with
+# "not found" for a caller without access, so that marker counts too.
+_ACCESS_DENIED_MARKERS = (
+    "could not read username",
+    "could not read password",
+    "authentication failed",
+    "invalid username or",
+    "repository not found",
+    "the requested url returned error: 401",
+    "the requested url returned error: 403",
+)
+
+
+def cause_of(stderr: str) -> str:
+    """Return the cause token for git's stderr; the text itself is never kept."""
+    text = stderr.lower()
+    if any(marker in text for marker in _ACCESS_DENIED_MARKERS):
+        return CAUSE_ACCESS_DENIED
+    return CAUSE_FAILED
 
 
 GITHUB_USERNAME = "x-access-token"

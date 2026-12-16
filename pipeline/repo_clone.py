@@ -77,9 +77,11 @@ from pipeline import forge_ca
 # and tests that imported them from here before they moved to repo_clone_auth.
 from pipeline.repo_clone_auth import (  # noqa: F401
     _ASKPASS_SCRIPT,
+    CAUSE_TIMED_OUT,
     RepoCloneError,
     _askpass,
     _token_file,
+    cause_of,
     clone_auth,
     select_token,
 )
@@ -473,7 +475,9 @@ def _run(
                 "url": safe_url,
             },
         )
-        raise RepoCloneError(f"git {operation} timed out for {safe_url}") from None
+        raise RepoCloneError(
+            f"git {operation} timed out for {safe_url}", cause=CAUSE_TIMED_OUT
+        ) from None
     except OSError as exc:
         LOG.warning(
             "git command could not start",
@@ -497,7 +501,10 @@ def _run(
                 "stderr": _loggable(proc.stderr or proc.stdout or ""),
             },
         )
-        raise RepoCloneError(f"git {operation} failed for {safe_url}")
+        raise RepoCloneError(
+            f"git {operation} failed for {safe_url}",
+            cause=cause_of(proc.stderr or ""),
+        )
     return proc.stdout or ""
 
 

@@ -489,7 +489,12 @@ the read, logged once as WARNING `repo_read_refresh_failed` with the repository 
 and the error class name. The clone starts only after every check above has passed, so a
 refused or off-allow-list repository never triggers one. `repository_not_available`
 therefore means the clone could not be made: git failed, or the last attempt failed
-less than 60 seconds ago and is not retried yet. Each failed attempt is logged as one
+less than 60 seconds ago and is not retried yet. A read inside that back-off answers the cause of the last attempt. When the failure
+had a known cause, the answer also carries `cause`, one of three fixed values: `clone_access_denied` means the
+forge refused the credential, or says the repository does not exist for it (GitHub answers both the same way),
+so check that the team's forge token is valid and covers this repository; `clone_timed_out` means git did not
+finish in time; `clone_failed` means git ran and failed for any other reason. No `cause` means none is known,
+and `repository_access_refused` never carries one. Each failed attempt is logged as one
 WARNING (`repo_first_read_clone_failed`) with the repository identity and the
 failure's class name, never git's output or a credential. The dashboard's
 `/api/workspace/{file,files,search}?repo_url=` routes behave the same way: a first

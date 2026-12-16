@@ -43,6 +43,9 @@ _clock = time.monotonic
 #: Keyed by namespace too: the managed path is shared, so one team's failure
 #: must not back off another team's attempt.
 _FAILED_AT: dict[tuple[str, str], float] = {}
+#: (namespace, managed path) -> the cause token of that last failed first-read clone.
+#: Only set for a failure that had a known cause, and read only after the access hook grants.
+_FAILED_CAUSE: dict[tuple[str, str], str] = {}
 #: How stale a clone may be before a read refreshes it; a read is at most this behind.
 READ_REFRESH_SECONDS = 60.0
 #: Upper bound on one refresh's git work; a refresh that overruns is a failed refresh.
@@ -118,20 +121,36 @@ def _clone_on_first_read(repo_url: str, root: str) -> None:
         failed_at = _FAILED_AT.get(failed_key)
         if failed_at is not None and _clock() - failed_at < FAILED_CLONE_RETRY_SECONDS:
             return
-        error_type = _clone_error_type(repo_url)
+        error_type, cause = _clone_outcome(repo_url)
         if error_type is None:
             _FAILED_AT.pop(failed_key, None)
+            _FAILED_CAUSE.pop(failed_key, None)
             _REFRESHED_AT[root] = _clock()
             return
         _FAILED_AT[failed_key] = _clock()
+        if cause is None:
+            _FAILED_CAUSE.pop(failed_key, None)
+        else:
+            _FAILED_CAUSE[failed_key] = cause
         LOG.warning(
             "repository first-read clone failed",
             extra={
                 "event": "repo_first_read_clone_failed",
                 "repository": _repo_identity(repo_url),
                 "error_type": error_type,
+                "cause": cause,
             },
         )
+
+
+def clone_failure_cause(root: str) -> str | None:
+    """Return the cause of the bound namespace's last failed first-read clone of ``root``.
+
+    Keyed by namespace, so one team never receives another team's cause. A caller
+    must first have passed :func:`read_root_kwargs`, which is where the access hook
+    grants the read; this is not an existence check on its own.
+    """
+    return _FAILED_CAUSE.get((current_namespace(), root))
 
 
 def _refresh_existing_clone(repo_url: str, root: str) -> None:
@@ -171,22 +190,22 @@ def _refresh_due(root: str) -> bool:
     return refreshed_at is None or _clock() - refreshed_at >= READ_REFRESH_SECONDS
 
 
-def _clone_error_type(repo_url: str) -> str | None:
-    """Clone ``repo_url`` and return None, or the failure's class name.
+def _clone_outcome(repo_url: str) -> tuple[str | None, str | None]:
+    """Clone ``repo_url`` and return ``(None, None)``, or ``(class name, cause)``.
 
-    Only the class name leaves this function: git's stderr and the clone's
-    message are never logged. ``clone_root_for`` reports its own refusals and
-    git failures as an error dict; any other exception (a filesystem error
-    while making parent directories, say) is caught here so it cannot raise
-    out of a read.
+    The cause is a fixed token or None when it is not known. Only the class name
+    and the token leave this function: git's stderr and the clone's message are
+    never logged. ``clone_root_for`` reports its own refusals and git failures as
+    an error dict; any other exception (a filesystem error while making parent
+    directories, say) is caught here so it cannot raise out of a read.
     """
     try:
         _, err = clone_root_for(repo_url, checked=True)
     except Exception as exc:  # noqa: BLE001 - a clone failure must answer a missing clone; the class name is returned
-        return type(exc).__name__
+        return type(exc).__name__, None
     if err is None:
-        return None
-    return "clone_refused"
+        return None, None
+    return "clone_refused", err.get("cause")
 
 
 def _lock_for(root: str) -> threading.Lock:

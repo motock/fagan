@@ -2395,6 +2395,11 @@ notice (joined by a semicolon with the headroom advice when both fire) saying
 the brief's Docs section edits files not declared in `files`, so add them or
 the scope gate will park the story.
 
+A repository can also declare companion files in `.fagan.json`
+(`companion_files`, see "Declaring commands in `.fagan.json`"); ingest and
+plan review then name each undeclared companion a matching story omits, as an
+advisory warning that never edits `files`.
+
 ---
 
 ## Overlord precedent
@@ -2625,6 +2630,31 @@ optional; any other top-level key is an error.
   `context` block (see "Plan-level `context` block"). Validated with the
   same rules; `max_total_chars` is not allowed here (set it on the plan).
   These sources are merged beneath the plan's own at `ingest_plan`.
+- `companion_files` — optional list of at most 100 rules naming files a
+  story should declare in `files` when it touches a predictable companion
+  (for example a runbook line that a test enforces). Each rule has `needs`
+  (a non-empty list of repo-relative paths, required), at least one of
+  `when_files` (glob strings matched against the story's declared `files`)
+  and `when_brief` (literal, case-sensitive strings searched in the story's
+  brief), and an optional `why` (at most 300 characters). A rule applies
+  when every condition it declares matches. Matching is advisory only: ingest
+  and plan review name each undeclared path, and nothing blocks, changes
+  `files` or alters the approval digest. Literal strings only, no regular
+  expressions. A core older than this key rejects `.fagan.json` as having an
+  unknown key, so upgrade the core before you add it.
+
+  ```json
+  {
+    "companion_files": [
+      {
+        "when_files": ["pipeline/audit_*.py"],
+        "when_brief": ["audit action"],
+        "needs": ["docs/RUNBOOK.md"],
+        "why": "every audit action is listed in the runbook"
+      }
+    ]
+  }
+  ```
 
 An invalid `.fagan.json` (bad JSON, an unknown key, or a malformed value)
 does not fall back to detection: the affected gate fails visibly with the

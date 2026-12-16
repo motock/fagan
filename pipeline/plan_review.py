@@ -35,6 +35,7 @@ def review_warnings(manifest: dict) -> dict[str, list[str]]:
         return {}
 
     from . import build_detect, ingest
+    from .companion_rules import companion_gaps, companion_text
 
     role_config = manifest.get("role_config")
     repo_root = manifest.get("repo_root") or ""
@@ -59,6 +60,9 @@ def review_warnings(manifest: dict) -> dict[str, list[str]]:
             isolation = build_detect._isolation_only_acceptance_warning(story)
             if isolation:
                 found.append(isolation)
+            gaps = companion_gaps(story, repo_root)
+            if gaps:
+                found.append(companion_text(gaps))
         except Exception as exc:  # noqa: BLE001 - one bad story must not abort the rest
             logger.warning("plan review warning check failed: %s", type(exc).__name__)
             found = ["warning check failed"]

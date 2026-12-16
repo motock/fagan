@@ -1,0 +1,258 @@
+"""Capture a correction signal (ADR 0018, decisions 2 and 7).
+
+:func:`capture_signal` is the one path that turns a correction into a stored
+signal. It prepares the excerpt, applies the team's feature gate, and never
+raises into the correction path that called it: a failure is logged by its
+exception type and the answer is ``None``.
+
+:func:`record_correction_signal` is the in-process entry the enterprise uses for
+verified PR comments. It is scheduler-only and is not an MCP tool, HTTP route
+or CLI command.
+
+Nothing here logs or returns correction text: logs carry identifiers, counts,
+exception types and reason tokens only.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import unicodedata
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from app.identity import LOCAL_OPERATOR
+from pipeline.actor import (
+    bind_namespace,
+    current_namespace,
+    current_principal,
+    transport_bound,
+)
+from pipeline.authorization import DEFAULT_TEAM
+from pipeline.context_sources import scan_for_secrets
+from pipeline.repo_identity import repo_identity_from_url
+from pipeline.rule_learning_records import (
+    EXCERPT_MAX,
+    MAX_PATH_CHARS,
+    MAX_SIGNAL_FILES,
+    signal_records,
+)
+from pipeline.settings_store import effective_setting
+from pipeline.store_records import (
+    InvalidRecordKeyError,
+    validate_namespace,
+    validate_plan_name,
+    validate_story_key,
+)
+from pipeline.story_evidence import redact
+
+logger = logging.getLogger(__name__)
+
+SETTING_KEY = "rule_proposals_enabled"
+ORIGINATOR_MAX = 200
+PR_COMMENT_SOURCE = "pr_comment"
+
+_ANSI_SEQUENCE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+_KEY_BLOCK_HEADER = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
+_BLANK_LINE_RUN = re.compile(r"\n{4,}")
+
+
+def _strip_control_characters(text: str) -> str:
+    return "".join(
+        char for char in text if char in "\n\t" or unicodedata.category(char) != "Cc"
+    )
+
+
+def prepare_excerpt(text: object) -> str:
+    """Return the storable form of a correction's text, or ``""`` when it cannot be kept.
+
+    A private key block is dropped outright, because redaction would only
+    replace it with a placeholder. Any other secret that survives redaction
+    also drops the text. Never raises.
+    """
+    if not isinstance(text, str):
+        return ""
+    cleaned = _strip_control_characters(_ANSI_SEQUENCE.sub("", text))
+    if _KEY_BLOCK_HEADER.search(cleaned):
+        return ""
+    redacted = redact(cleaned)
+    if scan_for_secrets(redacted):
+        return ""
+    return _BLANK_LINE_RUN.sub("\n\n\n", redacted)[:EXCERPT_MAX]
+
+
+def _kept_files(files: Any) -> list[str]:
+    kept: list[str] = []
+    for path in files:
+        if (
+            not isinstance(path, str)
+            or not 1 <= len(path) <= MAX_PATH_CHARS
+            or "\x00" in path
+        ):
+            continue
+        kept.append(path)
+        if len(kept) == MAX_SIGNAL_FILES:
+            break
+    return kept
+
+
+def _capture(
+    plan_name: str,
+    story_key: str,
+    *,
+    source: str,
+    originator: str,
+    files: Any,
+    text: str,
+    ruling_ref: str | None,
+    manifest: dict | None,
+) -> str | None:
+    # Imported here: pipeline.server imports this package's callers at load time.
+    from pipeline import server
+
+    namespace = current_namespace()
+    # records() is on the concrete stores, not the Store base type.
+    store: Any = server._store
+    if manifest is None:
+        manifest = store.records().get_manifest(namespace, plan_name)
+    if manifest is None:
+        return None
+    team = manifest.get("team") or DEFAULT_TEAM
+    repo = repo_identity_from_url(manifest.get("repo_url")) or ""
+    # Data minimisation: a team with the feature off keeps no correction text.
+    if (
+        effective_setting(SETTING_KEY, namespace=namespace, team=team, repo="")["value"]
+        is not True
+    ):
+        return None
+    capability = signal_records(store)
+    if capability is None:
+        return None
+    signal_id = uuid.uuid4().hex
+    capability.append_correction_signal(
+        namespace,
+        {
+            "signal_id": signal_id,
+            "ts": datetime.now(UTC).isoformat(),
+            "team": team,
+            "repo": repo,
+            "plan": plan_name,
+            "story_key": story_key,
+            "source": source,
+            "originator": originator,
+            "files": _kept_files(files),
+            "excerpt": prepare_excerpt(text),
+            "ruling_ref": ruling_ref,
+            "assignment": None,
+            "lesson_id": None,
+        },
+    )
+    return signal_id
+
+
+def capture_signal(
+    plan_name: str,
+    story_key: str,
+    *,
+    source: str,
+    originator: str,
+    files: Any = (),
+    text: str = "",
+    ruling_ref: str | None = None,
+    manifest: dict | None = None,
+) -> str | None:
+    """Store one correction signal and return its id, or ``None`` when nothing was written.
+
+    The manifest is read from the bound namespace unless ``manifest`` is given.
+    Writes only when the team's ``rule_proposals_enabled`` setting is ``True`` and
+    the store offers the correction-signal capability. Never raises.
+    """
+    try:
+        return _capture(
+            plan_name,
+            story_key,
+            source=source,
+            originator=originator,
+            files=files,
+            text=text,
+            ruling_ref=ruling_ref,
+            manifest=manifest,
+        )
+    except Exception as exc:  # noqa: BLE001 - a correction path never raises; logged by type only
+        logger.warning(
+            "correction signal not recorded",
+            extra={
+                "plan": plan_name,
+                "story_key": story_key,
+                "source": source,
+                "error_type": type(exc).__name__,
+            },
+        )
+        return None
+
+
+def _arguments_valid(
+    namespace: object, plan_name: object, story_key: object, originator: object
+) -> bool:
+    if not (
+        isinstance(namespace, str)
+        and isinstance(plan_name, str)
+        and isinstance(story_key, str)
+    ):
+        return False
+    try:
+        validate_namespace(namespace)
+        validate_plan_name(plan_name)
+        validate_story_key(story_key)
+    except InvalidRecordKeyError:
+        return False
+    return isinstance(originator, str) and 1 <= len(originator) <= ORIGINATOR_MAX
+
+
+def _has_story(manifest: dict | None, story_key: str) -> bool:
+    if not isinstance(manifest, dict):
+        return False
+    stories = manifest.get("stories")
+    return isinstance(stories, dict) and story_key in stories
+
+
+def record_correction_signal(
+    namespace: str,
+    *,
+    plan_name: str,
+    story_key: str,
+    originator: str,
+    files: Any = (),
+    text: str = "",
+) -> dict:
+    """Record a verified PR comment as a correction signal. Scheduler-only.
+
+    Answers ``{"ok": True, "signal_id": ...}`` or a refusal with a ``reason``:
+    ``not_scheduler``, ``bad_argument``, ``no_such_story`` or ``not_recorded``.
+    The source is always ``pr_comment``.
+    """
+    if transport_bound() or current_principal() is not LOCAL_OPERATOR:
+        return {"ok": False, "reason": "not_scheduler"}
+    if not _arguments_valid(namespace, plan_name, story_key, originator):
+        return {"ok": False, "reason": "bad_argument"}
+
+    from pipeline import server
+
+    store: Any = server._store
+    with bind_namespace(namespace):
+        manifest = store.records().get_manifest(namespace, plan_name)
+        if not _has_story(manifest, story_key):
+            return {"ok": False, "reason": "no_such_story"}
+        signal_id = capture_signal(
+            plan_name,
+            story_key,
+            source=PR_COMMENT_SOURCE,
+            originator=originator,
+            files=files,
+            text=text,
+            manifest=manifest,
+        )
+    if signal_id is None:
+        return {"ok": False, "reason": "not_recorded"}
+    return {"ok": True, "signal_id": signal_id}

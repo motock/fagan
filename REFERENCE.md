@@ -815,8 +815,8 @@ tick instead of being lost; once the marker exists the plan stays all-done
 but no second notification is ever emitted. The same summary is also written to `<plan>.report.md` in `PLAN_DIR` as a durable per-plan report (best effort: a write failure is logged and never blocks the notification). The notification history and the plan-completion record (the once-only mark and the report) are kept in the plan's namespace: the one bound when the event is made, so a team namespace's plan reads and writes only its own rows.
 
 **Story links.** A story-level notification (`story_parked`, `dispatch_failed`,
-`tests_failed`, `agent_gave_up`, `story_stalled`, `merge_conflict_rework`)
-carries a direct link, and the Slack and e-mail channels append it as a final
+`tests_failed`, `agent_gave_up`, `story_stalled`, `merge_conflict_rework`,
+`story_comment_guidance`) carries a direct link, and the Slack and e-mail channels append it as a final
 `Open: <link>` line. The link is `{origin}{path}?plan=<plan>&story=<story key>`
 (both URL-quoted), built in `pipeline/notification_links.py`. The origin is
 `PIPELINE_DASHBOARD_PUBLIC_URL` (a bare `https` origin, as for the approval
@@ -826,7 +826,7 @@ query, `..` or empty segment. Both are read on every call. When the origin is
 unset, or either value is invalid, the link is omitted (an invalid value logs
 one warning naming the variable, never the value) and the notification is sent
 without the `Open:` line. Plan-level events carry no story link; plan-approval
-notices keep their review link inside the message.
+notices keep their review link inside the message. `default_branch_red` and `trigger_stopped` (plan-level) and `story_comment_guidance` (story-level) are sent by the enterprise forge-trigger runner (enterprise ADR 0017); core only labels them.
 
 **Outbox sink.** `pipeline.notification_outbox.outbox_sink` enqueues selected
 notifications on a per-plan `<plan>.outbox.jsonl` queue in `PLAN_DIR`

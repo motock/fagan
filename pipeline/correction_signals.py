@@ -97,10 +97,18 @@ def _kept_files(files: Any) -> list[str]:
     return kept
 
 
+def _server_store() -> Any:
+    # Imported here: pipeline.server imports this package's callers at load time.
+    from pipeline import server
+
+    return server._store
+
+
 def _capture(
     plan_name: str,
     story_key: str,
     *,
+    store: Any,
     source: str,
     originator: str,
     files: Any,
@@ -108,12 +116,7 @@ def _capture(
     ruling_ref: str | None,
     manifest: dict | None,
 ) -> str | None:
-    # Imported here: pipeline.server imports this package's callers at load time.
-    from pipeline import server
-
     namespace = current_namespace()
-    # records() is on the concrete stores, not the Store base type.
-    store: Any = server._store
     if manifest is None:
         manifest = store.records().get_manifest(namespace, plan_name)
     if manifest is None:
@@ -161,17 +164,20 @@ def capture_signal(
     text: str = "",
     ruling_ref: str | None = None,
     manifest: dict | None = None,
+    store: Any = None,
 ) -> str | None:
     """Store one correction signal and return its id, or ``None`` when nothing was written.
 
     The manifest is read from the bound namespace unless ``manifest`` is given.
-    Writes only when the team's ``rule_proposals_enabled`` setting is ``True`` and
-    the store offers the correction-signal capability. Never raises.
+    The store is the server's unless ``store`` is given. Writes only when the
+    team's ``rule_proposals_enabled`` setting is ``True`` and the store offers the
+    correction-signal capability. Never raises.
     """
     try:
         return _capture(
             plan_name,
             story_key,
+            store=_server_store() if store is None else store,
             source=source,
             originator=originator,
             files=files,
@@ -225,6 +231,7 @@ def record_correction_signal(
     originator: str,
     files: Any = (),
     text: str = "",
+    store: Any = None,
 ) -> dict:
     """Record a verified PR comment as a correction signal. Scheduler-only.
 
@@ -237,9 +244,7 @@ def record_correction_signal(
     if not _arguments_valid(namespace, plan_name, story_key, originator):
         return {"ok": False, "reason": "bad_argument"}
 
-    from pipeline import server
-
-    store: Any = server._store
+    store = _server_store() if store is None else store
     with bind_namespace(namespace):
         manifest = store.records().get_manifest(namespace, plan_name)
         if not _has_story(manifest, story_key):
@@ -252,6 +257,7 @@ def record_correction_signal(
             files=files,
             text=text,
             manifest=manifest,
+            store=store,
         )
     if signal_id is None:
         return {"ok": False, "reason": "not_recorded"}

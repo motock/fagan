@@ -8,7 +8,7 @@ import re
 import pytest
 
 from app.identity import LOCAL_OPERATOR, Principal
-from pipeline import correction_signals, server
+from pipeline import correction_signals
 from pipeline.actor import bind_namespace, bind_principal
 from pipeline.correction_signals import (
     capture_signal,
@@ -52,33 +52,17 @@ class _FailingAppend(_Store):
         raise RuntimeError("disk full while writing the signal text")
 
 
-def _store_with(manifest=MANIFEST, *, cls=_Store, enabled=True):
+def _store_with(manifest=MANIFEST, *, cls=_Store):
     store = cls()
     if manifest is not None:
         store.records().put_manifest(NS, PLAN, manifest)
-    if enabled:
-        store.records().put_settings(
-            DEFAULT_NAMESPACE,
-            "deployment",
-            "",
-            "",
-            {"rule_proposals_enabled": True},
-            [],
-            "ops",
-            None,
-        )
     return store
 
 
 @pytest.fixture
-def bound(monkeypatch):
-    """Bind the tenant namespace; a fresh in-memory store is the server's store."""
-
-    def _use(store):
-        monkeypatch.setattr(server, "_store", store)
-        return bind_namespace(NS)
-
-    return _use
+def rule_proposals_on(seed_merge_gate):
+    """Turn the team feature on in the server's own settings store (deployment layer)."""
+    seed_merge_gate(rule_proposals_enabled=True)
 
 
 def _signals(store):
@@ -135,9 +119,9 @@ def test_should_return_empty_for_non_str_input(value):
 # ---------- capture_signal ----------
 
 
-def test_should_write_one_record_with_the_manifest_team_and_repo(bound):
+def test_should_write_one_record_with_the_manifest_team_and_repo(rule_proposals_on):
     store = _store_with()
-    with bound(store):
+    with bind_namespace(NS):
         signal_id = capture_signal(
             PLAN,
             STORY,
@@ -146,6 +130,7 @@ def test_should_write_one_record_with_the_manifest_team_and_repo(bound):
             files=["pipeline/a.py"],
             text="use the helper",
             ruling_ref="R-7",
+            store=store,
         )
 
     [row] = _signals(store)
@@ -163,50 +148,61 @@ def test_should_write_one_record_with_the_manifest_team_and_repo(bound):
     assert row["lesson_id"] is None
 
 
-def test_should_default_team_and_leave_repo_empty_when_manifest_names_neither(bound):
+def test_should_default_team_and_leave_repo_empty_when_manifest_names_neither(
+    rule_proposals_on,
+):
     store = _store_with(manifest={"stories": {STORY: {}}})
-    with bound(store):
-        capture_signal(PLAN, STORY, source="ci", originator="ci-bot")
+    with bind_namespace(NS):
+        capture_signal(PLAN, STORY, source="ci", originator="ci-bot", store=store)
 
     [row] = _signals(store)
     assert row["team"] == "local"
     assert row["repo"] == ""
 
 
-def test_should_write_nothing_and_return_none_when_the_setting_is_off(bound):
-    store = _store_with(enabled=False)
-    with bound(store):
+def test_should_write_nothing_and_return_none_when_the_setting_is_off():
+    store = _store_with()
+    with bind_namespace(NS):
         result = capture_signal(
-            PLAN, STORY, source="review", originator="r", text="secret-free"
+            PLAN,
+            STORY,
+            source="review",
+            originator="r",
+            text="secret-free",
+            store=store,
         )
 
     assert result is None
     assert _signals(store) == []
 
 
-def test_should_return_none_when_the_plan_has_no_manifest(bound):
+def test_should_return_none_when_the_plan_has_no_manifest(rule_proposals_on):
     store = _store_with(manifest=None)
-    with bound(store):
-        result = capture_signal(PLAN, STORY, source="review", originator="r")
+    with bind_namespace(NS):
+        result = capture_signal(
+            PLAN, STORY, source="review", originator="r", store=store
+        )
 
     assert result is None
     assert _signals(store) == []
 
 
-def test_should_return_none_when_the_store_has_no_signal_capability(bound):
+def test_should_return_none_when_the_store_has_no_signal_capability(rule_proposals_on):
     store = _store_with(cls=_NoCapability)
-    with bound(store):
-        result = capture_signal(PLAN, STORY, source="review", originator="r", text="x")
+    with bind_namespace(NS):
+        result = capture_signal(
+            PLAN, STORY, source="review", originator="r", text="x", store=store
+        )
 
     assert result is None
 
 
 def test_should_return_none_and_log_only_the_error_type_when_the_store_raises(
-    bound, caplog
+    caplog, rule_proposals_on
 ):
     store = _store_with(cls=_FailingAppend)
     with (
-        bound(store),
+        bind_namespace(NS),
         caplog.at_level(logging.WARNING, logger="pipeline.correction_signals"),
     ):
         result = capture_signal(
@@ -215,6 +211,7 @@ def test_should_return_none_and_log_only_the_error_type_when_the_store_raises(
             source="review",
             originator="r",
             text="the private correction text",
+            store=store,
         )
 
     assert result is None
@@ -227,14 +224,18 @@ def test_should_return_none_and_log_only_the_error_type_when_the_store_raises(
     assert "disk full" not in caplog.text
 
 
-def test_should_keep_the_first_twenty_valid_file_paths_and_drop_a_nul_path(bound):
+def test_should_keep_the_first_twenty_valid_file_paths_and_drop_a_nul_path(
+    rule_proposals_on,
+):
     files = [f"pipeline/f{i}.py" for i in range(25)]
     files[3] = "bad\x00path.py"
     files[4] = ""
     files[5] = "x" * 201
     store = _store_with()
-    with bound(store):
-        capture_signal(PLAN, STORY, source="review", originator="r", files=files)
+    with bind_namespace(NS):
+        capture_signal(
+            PLAN, STORY, source="review", originator="r", files=files, store=store
+        )
 
     [row] = _signals(store)
     assert len(row["files"]) == 20
@@ -246,25 +247,32 @@ def test_should_keep_the_first_twenty_valid_file_paths_and_drop_a_nul_path(bound
 # ---------- record_correction_signal ----------
 
 
-def _record(namespace=NS, plan=PLAN, story=STORY, originator="pr-reviewer", **kwargs):
+def _record(
+    store, namespace=NS, plan=PLAN, story=STORY, originator="pr-reviewer", **kwargs
+):
     return record_correction_signal(
-        namespace, plan_name=plan, story_key=story, originator=originator, **kwargs
+        namespace,
+        plan_name=plan,
+        story_key=story,
+        originator=originator,
+        store=store,
+        **kwargs,
     )
 
 
-def test_should_refuse_a_transport_bound_principal_and_write_nothing(bound):
+def test_should_refuse_a_transport_bound_principal_and_write_nothing(rule_proposals_on):
     store = _store_with()
-    with bound(store), bind_principal(HUMAN):
-        result = _record(text="a comment")
+    with bind_namespace(NS), bind_principal(HUMAN):
+        result = _record(store, text="a comment")
 
     assert result == {"ok": False, "reason": "not_scheduler"}
     assert _signals(store) == []
 
 
-def test_should_refuse_the_dashboard_login_bound_as_local_operator(bound):
+def test_should_refuse_the_dashboard_login_bound_as_local_operator(rule_proposals_on):
     store = _store_with()
-    with bound(store), bind_principal(LOCAL_OPERATOR):
-        result = _record(text="a comment")
+    with bind_namespace(NS), bind_principal(LOCAL_OPERATOR):
+        result = _record(store, text="a comment")
 
     assert result == {"ok": False, "reason": "not_scheduler"}
     assert _signals(store) == []
@@ -283,37 +291,37 @@ def test_should_refuse_the_dashboard_login_bound_as_local_operator(bound):
         {"originator": 7},
     ],
 )
-def test_should_refuse_bad_arguments_as_bad_argument(bound, kwargs):
+def test_should_refuse_bad_arguments_as_bad_argument(kwargs, rule_proposals_on):
     store = _store_with()
-    with bound(store):
-        result = _record(**kwargs)
+    with bind_namespace(NS):
+        result = _record(store, **kwargs)
 
     assert result == {"ok": False, "reason": "bad_argument"}
     assert _signals(store) == []
 
 
-def test_should_refuse_an_unknown_story_as_no_such_story(bound):
+def test_should_refuse_an_unknown_story_as_no_such_story(rule_proposals_on):
     store = _store_with()
-    with bound(store):
-        result = _record(story="missing-story", text="a comment")
+    with bind_namespace(NS):
+        result = _record(store, story="missing-story", text="a comment")
 
     assert result == {"ok": False, "reason": "no_such_story"}
     assert _signals(store) == []
 
 
-def test_should_refuse_an_unknown_plan_as_no_such_story(bound):
+def test_should_refuse_an_unknown_plan_as_no_such_story(rule_proposals_on):
     store = _store_with()
-    with bound(store):
-        result = _record(plan="other-plan", text="a comment")
+    with bind_namespace(NS):
+        result = _record(store, plan="other-plan", text="a comment")
 
     assert result == {"ok": False, "reason": "no_such_story"}
 
 
-def test_should_record_a_pr_comment_signal_with_the_given_originator(bound):
+def test_should_record_a_pr_comment_signal_with_the_given_originator(rule_proposals_on):
     store = _store_with()
-    with bound(store):
+    with bind_namespace(NS):
         result = _record(
-            originator="pr-reviewer", files=["pipeline/a.py"], text="rename it"
+            store, originator="pr-reviewer", files=["pipeline/a.py"], text="rename it"
         )
 
     assert result["ok"] is True
@@ -324,10 +332,10 @@ def test_should_record_a_pr_comment_signal_with_the_given_originator(bound):
     assert row["excerpt"] == "rename it"
 
 
-def test_should_answer_not_recorded_when_the_setting_is_off(bound):
-    store = _store_with(enabled=False)
-    with bound(store):
-        result = _record(text="a comment")
+def test_should_answer_not_recorded_when_the_setting_is_off():
+    store = _store_with()
+    with bind_namespace(NS):
+        result = _record(store, text="a comment")
 
     assert result == {"ok": False, "reason": "not_recorded"}
     assert _signals(store) == []

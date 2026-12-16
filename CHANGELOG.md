@@ -25,6 +25,7 @@ in practice.
 
 ### Added
 
+- **Plan guidance accepts the source kind `linear`:** a plan's guidance record may name `linear` as its source, with a ref such as `ENG-123`, for the enterprise Linear intake. Core adds no Linear client, setting or intake; `jira` and `github` are unchanged.
 - **Self-managed GitLab hosts under `auto`:** `PIPELINE_GITLAB_HOSTS` lists bare host names (comma-separated) that `auto` resolves as GitLab, so a remote such as `code.acme.com` no longer falls back to GitHub. Unset keeps the old rule; a malformed entry is a resolve error that names the variable, not the value.
 - **GitLab CLI in the image:** the runtime image ships a pinned, checksummed `glab` (1.138.0, amd64 and arm64), installed the same way as `gh`, so `PIPELINE_FORGE=gitlab` works without installing the CLI by hand. The token is read from `GITLAB_TOKEN`; `glab auth login` is no longer needed in the image.
 - **Persona provenance on the story:** a story now records which persona text it ran with. `persona_provenance` is set when its dispatch starts, and `review_persona_provenance` and `security_review_persona_provenance` are set beside each review verdict. Each is `{name, source, scope, version, sha}` (`source` is `shipped`, `tenant`, `shipped_fallback`, or `unavailable` when the persona file cannot be read, which records no digest and never fails the review), never the text, so a shipped persona can be told from a team's version 3 in the plan and the console. REFERENCE.md lists the three fields.

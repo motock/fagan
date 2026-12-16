@@ -276,6 +276,46 @@ def test_refuses_a_malformed_source_ref(plan, enabled, notices, ref):
     assert notices == []
 
 
+def test_raising_with_linear_source_writes_the_record_with_that_source(plan, enabled):
+    result = _raise(kind="linear", ref="ENG-123")
+
+    assert result["ok"] is True
+    record = _read(plan)["guidance"]
+    assert record["status"] == "needed"
+    assert record["source"] == {"kind": "linear", "ref": "ENG-123"}
+
+
+def test_raising_with_linear_source_sends_exactly_one_notice_without_the_questions(
+    plan, enabled, notices
+):
+    _raise(kind="linear", ref="ENG-123")
+
+    assert len(notices) == 1
+    assert notices[0]["event"] == NEEDS
+    assert notices[0]["plan"] == "p"
+    assert "Which database should it use?" not in notices[0]["message"]
+
+
+@pytest.mark.parametrize("kind", ["Linear", "linear ", "LINEAR"],
+                         ids=["capitalised", "trailing_space", "upper_case"])
+def test_refuses_a_linear_kind_that_is_not_exact_and_writes_nothing(
+    plan, enabled, notices, kind
+):
+    result = _raise(kind=kind, ref="ENG-123")
+
+    assert result == {"ok": False, "error": "invalid_source"}
+    assert "guidance" not in _read(plan)
+    assert notices == []
+
+
+def test_refuses_a_linear_ref_with_a_space_and_writes_nothing(plan, enabled, notices):
+    result = _raise(kind="linear", ref="ENG 1")
+
+    assert result == {"ok": False, "error": "invalid_source"}
+    assert "guidance" not in _read(plan)
+    assert notices == []
+
+
 def test_refuses_a_non_string_excerpt(plan, enabled):
     result = _raise(excerpt={"text": "x"})
 

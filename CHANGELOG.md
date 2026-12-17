@@ -9,6 +9,10 @@ in practice.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A configured command wrap gets the operator settings in its test runs:** with `PIPELINE_COMMAND_WRAP_PLUGIN` set, the graded test run, the dispatch baseline and the native `claude` agent keep the `PIPELINE_*` and `LOCAL_AGENT_*` settings and `REPO_ROOT` (`pipeline/clean_env.py`, `test_run_env`), because the wrap's job client reads them to start. Before, a hosted run failed with exit 126 (`toolchain setting unreadable`). Without a wrap the settings are still removed. A dispatch baseline that the wrap could not complete (exit 124, 125 or 126 with a `job runner: <reason>` last stderr line, `pipeline/tenant_exec.py`, `incomplete_run_reason`) is not recorded, and a cached one from before this change is run again. See REFERENCE.md, "Test scope" and "Command wrap".
+
 ### Changed
 
 - **Masking forge text takes linear time:** `pipeline/story_evidence.py` redacts a long unbroken run of name characters, or a secret name followed by many spaces, without quadratic backtracking, so one long forge comment can no longer hold a scheduler tick. The masked text is unchanged.

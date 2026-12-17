@@ -15,7 +15,7 @@ from .build_detect import (
     detect_test_command,
     failed_node_ids,
 )
-from .clean_env import without_operator_settings
+from .clean_env import test_run_env
 from .pytest_temproot import with_temproot
 from .test_scope_run import host_tests_skipped, is_scoped
 
@@ -44,8 +44,11 @@ def _baseline_test_env(worktree_path: Path) -> dict[str, str]:
     REPO_ROOT is a per-plan sentinel (/nonexistent-...) that isn't a
     developer default - either one surviving into the run false-fails the
     suite for every story in the pipeline repo itself.
+
+    With a command wrap configured the operator settings are kept, because
+    the wrap's job client needs them to start (see ``test_run_env``).
     """
-    return with_temproot(without_operator_settings(os.environ), worktree_path)
+    return with_temproot(test_run_env(os.environ), worktree_path)
 
 
 def _cache_dir() -> Path:
@@ -176,6 +179,20 @@ def _prune_cache(cache_dir: Path, keep: Path) -> None:
         pass
 
 
+def _is_incomplete_snapshot(snapshot: dict) -> bool:
+    """True for a cached snapshot a wrap recorded as not completing the run.
+
+    Entries stored before a wrap's incomplete run was excluded still exist for
+    up to the cache TTL; they are re-run rather than trusted.
+    """
+    return (
+        tenant_exec.incomplete_run_reason(
+            snapshot.get("returncode"), snapshot.get("stderr_tail")
+        )
+        is not None
+    )
+
+
 def _run_baseline_test_snapshot_uncached(worktree_path: Path) -> dict | None:
     """Run the detected test command once against a freshly created
     worktree, BEFORE the dispatched agent (or the test-author/planner
@@ -211,6 +228,9 @@ def _run_baseline_test_snapshot_uncached(worktree_path: Path) -> dict | None:
         # whether it was ALREADY failing, and the snapshot must never hold the
         # dispatch path open indefinitely (the docstring's "never block or
         # slow down a normal dispatch").
+        return None
+    if tenant_exec.incomplete_run_reason(r.returncode, r.stderr) is not None:
+        # The wrap could not run the suite at all: nothing about the repository.
         return None
     return {
         "cmd": test_cmd,
@@ -261,7 +281,7 @@ def _run_baseline_test_snapshot(worktree_path: Path) -> dict | None:
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         cached = _read_cache(path)
-        if cached is not None:
+        if cached is not None and not _is_incomplete_snapshot(cached):
             logger.info("dispatch baseline cache hit sha=%s hit=true", sha[:12])
             return cached
         result = _run_baseline_test_snapshot_uncached(worktree_path)
@@ -312,6 +332,8 @@ def baseline_snapshot_for(story: dict, full_snapshot):
                 env=_baseline_test_env(worktree_path), timeout=_BASELINE_TEST_TIMEOUT_S,
             )
         except subprocess.TimeoutExpired:
+            return None
+        if tenant_exec.incomplete_run_reason(r.returncode, r.stderr) is not None:
             return None
         return {
             "cmd": scoped_cmd,

@@ -14,7 +14,7 @@ from typing import Any
 from . import bound_records, persistence, server_bindings, tenant_exec
 from . import ci as _ci
 from .build_detect import _acceptance_rel_paths, _is_pytest_cmd
-from .clean_env import without_operator_settings
+from .clean_env import test_run_env
 from .detached_grade import _baseline_exempted_failures
 from .pytest_temproot import with_temproot
 from .story_status_records import _record_test_check
@@ -121,7 +121,11 @@ def story_test_env(worktree: Path) -> dict[str, str]:
     # tests (the dashboard worktree is the pipeline repo, so its full suite
     # includes test_local_agent.py). REPO_ROOT is a per-plan sentinel
     # (/nonexistent-...) that likewise isn't a developer default.
-    return with_temproot(without_operator_settings(os.environ), worktree)
+    #
+    # A configured command wrap is the exception: its job client reads those
+    # settings to start (PIPELINE_STORE, PIPELINE_SETTINGS_KEYS_PLUGIN) and
+    # forwards its own allow-list, so the run keeps them. See test_run_env.
+    return with_temproot(test_run_env(os.environ), worktree)
 
 
 def resolve_test_result(

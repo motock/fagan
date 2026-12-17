@@ -19,12 +19,17 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from typing import Any
 
 WRAP_PLUGIN_ENV = "PIPELINE_COMMAND_WRAP_PLUGIN"
 WRAP_KINDS = frozenset(
     {"agent", "review", "test", "build", "setup", "lint", "validate"}
 )
+
+# The last stderr line a wrap writes when it could not complete the command.
+_INCOMPLETE_EXIT_CODES = frozenset({124, 125, 126})
+_INCOMPLETE_LINE = re.compile(r"job runner: ([a-z0-9_]{1,64})")
 
 _SEAM = "command_wrap"
 _REFUSED = "command wrap refused"
@@ -41,6 +46,23 @@ class CommandWrapError(RuntimeError):
 def is_configured() -> bool:
     """Return True when ``PIPELINE_COMMAND_WRAP_PLUGIN`` is set and not blank."""
     return bool(os.environ.get(WRAP_PLUGIN_ENV, "").strip())
+
+
+def incomplete_run_reason(returncode: int | None, stderr: str | None) -> str | None:
+    """Return the reason a wrap gave for not completing a command, else None.
+
+    A configured wrap that could not run the command exits 124, 125 or 126 and
+    writes ``job runner: <reason>`` as the last non-blank stderr line. The
+    reason is that name only; no other stderr text is ever returned. Without a
+    wrap there is no such answer, so the result is None.
+    """
+    if not is_configured() or returncode not in _INCOMPLETE_EXIT_CODES:
+        return None
+    lines = [line.strip() for line in (stderr or "").splitlines() if line.strip()]
+    if not lines:
+        return None
+    match = _INCOMPLETE_LINE.fullmatch(lines[-1])
+    return match.group(1) if match else None
 
 
 def wrap(argv: list[str], *, cwd: str, kind: str) -> list[str]:

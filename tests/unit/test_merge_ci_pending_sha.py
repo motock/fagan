@@ -189,7 +189,7 @@ class TestSecondTickSkipsRebase:
         # Story already has a recorded pending SHA from a prior tick.
         _write_manifest(
             plan_dir, "go",
-            {"P1": _story(ci_pending_sha="recordedsha", ci_pending_since=datetime.now(UTC).isoformat())},
+            {"P1": _story(ci_pending_sha="stub-head", ci_pending_since=datetime.now(UTC).isoformat())},
         )
 
         _advance_pipeline_locked("go")
@@ -210,11 +210,11 @@ class TestSecondTickSkipsRebase:
         _patch_merge_boundaries(monkeypatch, ci_once, rebase_push=rebase_push)
         _write_manifest(
             plan_dir, "go",
-            {"P1": _story(ci_pending_sha="recordedsha", ci_pending_since=datetime.now(UTC).isoformat())},
+            {"P1": _story(ci_pending_sha="stub-head", ci_pending_since=datetime.now(UTC).isoformat())},
         )
 
         _advance_pipeline_locked("go")
-        assert polled == ["recordedsha"]
+        assert polled == ["stub-head"]
 
     def test_second_tick_preserves_recorded_ci_pending_sha(
         self, plan_dir, monkeypatch
@@ -229,13 +229,13 @@ class TestSecondTickSkipsRebase:
         _patch_merge_boundaries(monkeypatch, ci_once, rebase_push=rebase_push)
         _write_manifest(
             plan_dir, "go",
-            {"P1": _story(ci_pending_sha="recordedsha", ci_pending_since=datetime.now(UTC).isoformat())},
+            {"P1": _story(ci_pending_sha="stub-head", ci_pending_since=datetime.now(UTC).isoformat())},
         )
 
         _advance_pipeline_locked("go")
         man = _read_manifest(plan_dir, "go")
         story = man["stories"]["P1"]
-        assert story.get("ci_pending_sha") == "recordedsha"
+        assert story.get("ci_pending_sha") == "stub-head"
 
 
 # ---------------------------------------------------------------------------
@@ -249,7 +249,7 @@ class TestResolvedClearsBoth:
         _patch_merge_boundaries(monkeypatch, ci_once)
         _write_manifest(
             plan_dir, "go",
-            {"P1": _story(ci_pending_sha="recordedsha", ci_pending_since=datetime.now(UTC).isoformat())},
+            {"P1": _story(ci_pending_sha="stub-head", ci_pending_since=datetime.now(UTC).isoformat())},
         )
 
         _advance_pipeline_locked("go")
@@ -267,7 +267,7 @@ class TestResolvedClearsBoth:
         _patch_merge_boundaries(monkeypatch, ci_once)
         _write_manifest(
             plan_dir, "go",
-            {"P1": _story(ci_pending_sha="recordedsha", ci_pending_since=datetime.now(UTC).isoformat())},
+            {"P1": _story(ci_pending_sha="stub-head", ci_pending_since=datetime.now(UTC).isoformat())},
         )
 
         _advance_pipeline_locked("go")
@@ -289,7 +289,7 @@ class TestResolvedClearsBoth:
             plan_dir, "go",
             {"P1": _story(
                 merge_attempts=1,
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=datetime.now(UTC).isoformat(),
             )},
         )
@@ -310,7 +310,7 @@ class TestResolvedClearsBoth:
             plan_dir, "go",
             {"P1": _story(
                 ci_rerun_attempted=True,
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=datetime.now(UTC).isoformat(),
             )},
         )
@@ -338,7 +338,7 @@ class TestExpiryPath:
             plan_dir, "go",
             {"P1": _story(
                 merge_attempts=1,
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=old,
             )},
         )
@@ -365,7 +365,7 @@ class TestExpiryPath:
         _write_manifest(
             plan_dir, "go",
             {"P1": _story(
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=old,
             )},
         )

@@ -6,6 +6,7 @@ time (``_home``); the names bound in ``pipeline.advance`` go through
 ``_ModuleRef`` exactly as they do there.
 """
 
+import logging
 import subprocess
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -23,6 +24,8 @@ _merge_gate_ci_status = _ModuleRef("pipeline.advance", "_merge_gate_ci_status")
 _notify_user = _ModuleRef("pipeline.advance", "_notify_user")
 _rebase_and_push_for_merge = _ModuleRef("pipeline.advance", "_rebase_and_push_for_merge")
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class CiGate:
@@ -39,6 +42,27 @@ class CiGate:
     wait: bool
 
 
+def _discard_stale_pending_sha(key: str, story: dict[str, Any]) -> None:
+    """Drop a pending CI record that names a commit other than the reviewed one.
+
+    A story sent back for rework keeps the ``ci_pending_sha`` of its last
+    pending poll. Once a newer commit is approved, polling that old sha would
+    bind the new approval to it, so the record and its clock are dropped.
+    """
+    pending = story.get("ci_pending_sha")
+    reviewed = story.get("review_verdict_sha")
+    if not pending or not reviewed or pending == reviewed:
+        return
+    for field in ("ci_pending_sha", "ci_pending_since", "ci_rerun_attempted"):
+        story.pop(field, None)
+    logger.info(
+        "discarded stale CI pending record for %s: pending %s, reviewed %s",
+        key,
+        str(pending)[:12],
+        str(reviewed)[:12],
+    )
+
+
 def _select_gate_sha(
     plan_name: str,
     key: str,
@@ -50,6 +74,7 @@ def _select_gate_sha(
     from .review_merge_binding import rebind_after_pipeline_push
 
     gate_error = ""
+    _discard_stale_pending_sha(key, story)
     # S5: a story already polling a pending CI run must not
     # re-rebase/force-push on every tick - with the non-blocking CI
     # poll that mints a new SHA whenever origin/master moved,

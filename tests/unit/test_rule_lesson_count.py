@@ -1,7 +1,8 @@
 """Lesson counting and lifecycle (ADR 0018, decisions 3, 4, 5, 10 and 15).
 
-Each test runs against core's in-memory store with ``pipeline.server._store``
-bound to it, so the settings reader and the lifecycle read the same records.
+Each test runs against core's in-memory store: ``rule_lesson_count._server_store``
+and the settings reader's ``settings_store._store`` both resolve to it, so the
+threshold and the lifecycle read the same records.
 Time is a fixed ``NOW``; no test reads the clock, the network or a model.
 """
 
@@ -11,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from pipeline import rule_lesson_count, server
+from pipeline import rule_lesson_count, settings_store
 from pipeline.rule_lesson_count import (
     LessonCount,
     at_threshold,
@@ -44,7 +45,9 @@ class _ServerStore:
 @pytest.fixture
 def store(monkeypatch):
     memory = InMemoryRecordStore()
-    monkeypatch.setattr(server, '_store', _ServerStore(memory))
+    view = _ServerStore(memory)
+    monkeypatch.setattr(rule_lesson_count, '_server_store', lambda: view)
+    monkeypatch.setattr(settings_store, '_store', view)
     return memory
 
 
@@ -367,7 +370,7 @@ def test_a_never_or_accepted_lesson_is_never_changed(store, status):
 
 
 def test_a_store_without_the_capabilities_gives_all_zeros(monkeypatch):
-    monkeypatch.setattr(server, '_store', object())
+    monkeypatch.setattr(rule_lesson_count, '_server_store', lambda: object())
     counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW)
     assert counts == {
         'signals_pruned': 0,

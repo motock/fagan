@@ -197,7 +197,16 @@ def test_should_log_the_sso_door_without_the_login_hint(login_ready, caplog) -> 
     started = [r for r in caplog.records if r.getMessage() == "OIDC login started"]
     assert len(started) == 1
     assert started[0].door == "sso"
-    assert "alice" not in caplog.text
+    # Only the app's own records are checked. The ``httpx2`` client logger
+    # records the test client's own request URL, which carries the hint by
+    # design; that is harness output, not something the app logged.
+    app_records = [
+        r for r in caplog.records if r.name.startswith(("pipeline", "app"))
+    ]
+    assert app_records
+    for record in app_records:
+        assert "alice" not in record.getMessage()
+        assert "alice" not in str(record.__dict__)
 
 
 def test_should_not_tag_the_default_door_in_the_log(login_ready, caplog) -> None:

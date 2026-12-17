@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from . import forge_auth, forge_github_notes
+from .check_findings import check_run_findings
 from .ci_failing_tests import extract_failing_tests, format_failing_tests
 from .forge import (
     CANCELLED,
@@ -555,28 +556,48 @@ class GitHubForge(Forge):
 
         Reads the log of each failing check run on the branch head (at most
         three, in id order), so the excerpt comes from the job that failed and
-        not from whichever workflow run is newest. When no failing check run
-        yields a log, falls back to the most recent workflow run's log via
-        ``gh run list`` and ``gh run view``. Returns a bounded tail (~800 chars)
-        of the log, led by a ``Failing tests:`` block when the log names failing
-        node ids, or ``None`` on any failure so callers can fall back to the
+        not from whichever workflow run is newest. A check run with no job log
+        (an app's check, such as CodeQL) contributes its annotations instead,
+        as findings led by a ``Check findings`` block that is not cut. The
+        log tail (~800 chars, led by a ``Failing tests:`` block when the log
+        names failing node ids) follows the findings.
+
+        When no failing check run is listed, or the listing fails, falls back
+        to the most recent workflow run's log via ``gh run list`` and ``gh run
+        view``. When a listed failing check gives neither a log nor findings,
+        returns ``None``: the newest run's log belongs to another run. Returns
+        ``None`` on any failure so callers can fall back to the
         classification-only ``error``. Never raises.
         """
         from .ci import _scoped_repo_cwd
 
         cwd = _scoped_repo_cwd()
-        job_logs = self._failing_job_logs(branch, cwd)
-        if job_logs:
-            return _log_excerpt(job_logs)
-        return self._latest_run_log_excerpt(branch, cwd)
+        check_ids = self._failing_check_run_ids(branch, cwd)
+        if not check_ids:
+            return self._latest_run_log_excerpt(branch, cwd)
+        logs, blocks = [], []
+        for check_id in check_ids:
+            log = _check_job_log(check_id, cwd)
+            if log:
+                logs.append(log)
+                continue
+            block = check_run_findings(check_id, lambda endpoint: _gh_json([endpoint], cwd))
+            if block:
+                blocks.append(block)
+        if not logs and not blocks:
+            return None
+        findings = "\n\n".join(blocks)
+        if not logs:
+            return findings
+        excerpt = _log_excerpt("\n".join(logs))
+        return f"{findings}\n\n{excerpt}" if findings else excerpt
 
     @staticmethod
-    def _failing_job_logs(branch: str, cwd: str) -> str:
-        """The logs of up to three failing check runs of ``branch``'s head.
+    def _failing_check_run_ids(branch: str, cwd: str) -> list[int] | None:
+        """Up to three failing check run ids of ``branch``'s head, in id order.
 
-        A completed job's log is readable while its sibling jobs still run, so
-        this works while the gate is already reporting FAIL. Returns ``""`` on
-        any failure and never raises.
+        Returns ``None`` when the listing fails, and ``[]`` when none failed.
+        Never raises.
         """
         from urllib.parse import quote
 
@@ -590,25 +611,15 @@ class GitHubForge(Forge):
                 check=False, capture_output=True, text=True, timeout=20, cwd=cwd,
                 **forge_auth.env_kw(),
             )
-            if listing.returncode != 0:
-                return ""
-            job_ids = sorted(int(t) for t in listing.stdout.split() if t.isdigit())[:3]
-            logs = []
-            for job_id in job_ids:
-                job = subprocess.run(
-                    ["gh", "api", f"repos/{{owner}}/{{repo}}/actions/jobs/{job_id}/logs"],
-                    check=False, capture_output=True, text=True, timeout=20, cwd=cwd,
-                    **forge_auth.env_kw(),
-                )
-                if job.returncode == 0 and job.stdout.strip():
-                    logs.append(job.stdout)
         except (subprocess.SubprocessError, OSError) as e:
             _LOGGER.debug(
-                "failing job logs unavailable",
+                "failing check runs unavailable",
                 extra={"error_type": type(e).__name__},
             )
-            return ""
-        return "\n".join(logs)
+            return None
+        if listing.returncode != 0:
+            return None
+        return sorted(int(t) for t in listing.stdout.split() if t.isdigit())[:3]
 
     @staticmethod
     def _latest_run_log_excerpt(branch: str, cwd: str) -> str | None:
@@ -872,6 +883,28 @@ def _log_excerpt(log: str) -> str:
     block = format_failing_tests(extract_failing_tests(log))
     tail = log[-800:]
     return f"{block}\n\n{tail}" if block else tail
+
+
+def _check_job_log(check_id: int, cwd: str) -> str:
+    """The job log of one failing check run, or ``""`` when it cannot be read.
+
+    A check run with no GitHub Actions job answers 404 here. Never raises.
+    """
+    try:
+        job = subprocess.run(
+            ["gh", "api", f"repos/{{owner}}/{{repo}}/actions/jobs/{check_id}/logs"],
+            check=False, capture_output=True, text=True, timeout=20, cwd=cwd,
+            **forge_auth.env_kw(),
+        )
+    except (subprocess.SubprocessError, OSError) as e:
+        _LOGGER.debug(
+            "failing job log unavailable",
+            extra={"error_type": type(e).__name__},
+        )
+        return ""
+    if job.returncode == 0 and job.stdout.strip():
+        return job.stdout
+    return ""
 
 
 #: Env var holding the cache max age in seconds. ``0`` disables the read.

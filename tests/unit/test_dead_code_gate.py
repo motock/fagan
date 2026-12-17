@@ -361,3 +361,32 @@ def test_gate_skipped_when_tests_already_failed(plan_dir, monkeypatch):
 
     assert result["status"] == "failed"
     assert dead_code_calls == [], "dead-code gate must not run when tests already failed"
+
+
+# ---------------------------------------------------------------------------
+# Failure reason: the dead-code gate names its function; a pass clears it
+# ---------------------------------------------------------------------------
+
+def test_gate_dead_function_records_the_unused_code_reason(plan_dir, monkeypatch):
+    _base_setup(
+        plan_dir, monkeypatch,
+        dead_functions=["pipeline/a.py:f"],
+    )
+
+    p.check_story_status("dc", "S1")
+
+    story = _read_manifest(plan_dir, "dc")["stories"]["S1"]
+    assert story["failure_reason"] == "unused code: nothing calls pipeline/a.py:f"
+
+
+def test_gate_pass_clears_a_reason_from_an_earlier_grade(plan_dir, monkeypatch):
+    _base_setup(plan_dir, monkeypatch, dead_functions=[])
+    manifest = _read_manifest(plan_dir, "dc")
+    manifest["stories"]["S1"]["failure_reason"] = "unused code: nothing calls pipeline/a.py:f"
+    _write_manifest(plan_dir, "dc", manifest["stories"])
+
+    result = p.check_story_status("dc", "S1")
+
+    assert result["status"] == "tests_passed"
+    story = _read_manifest(plan_dir, "dc")["stories"]["S1"]
+    assert "failure_reason" not in story

@@ -1,18 +1,18 @@
-"""Failure reasons for a grade that ends `failed` while its test command passed.
+"""Failure reasons for a grade that ends `failed`.
 
 Before this change a red lint or dead-code gate left the story with no
 `failure_reason`, so the operator saw only "tests failed". Now the lint
 gate and the dead-code gate each name their own cause, and a lint failure
 wins over a dead-code list left by an earlier grade.
+
+These tests drive `_set_failed_grade_reason` on plain story dicts. The full
+`check_story_status` path is covered in test_check_story_status_lint_gate.py
+and test_dead_code_gate.py, which already patch the seams it needs.
 """
 
-import json
-import subprocess
-
-import pytest
-
-from pipeline import server as p
+from pipeline import server  # noqa: F401  (import first: pipeline.* import order)
 from pipeline.failure_reasons import LINT_FAILED_REASON, unused_code_reason
+from pipeline.story_status import _set_failed_grade_reason
 
 # ---------------------------------------------------------------------------
 # Reason text
@@ -50,113 +50,97 @@ def test_unused_code_reason_stays_within_300_characters():
 
 
 # ---------------------------------------------------------------------------
-# check_story_status wiring
+# Choosing the reason for a red grade (pure: story dicts only)
 # ---------------------------------------------------------------------------
 
-@pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    d = tmp_path / "plans"
-    d.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", d)
-    return d
+def _grade(**fields):
+    """A `failed` story whose test command passed, plus the given fields."""
+    story = {"status": "failed", "last_test_check": {"returncode": 0}}
+    story.update(fields)
+    return story
 
 
-def _read_story(plan_dir, plan_name, story_key):
-    manifest = json.loads((plan_dir / f"{plan_name}.manifest.json").read_text())
-    return manifest["stories"][story_key]
+def _lint(returncode, sha):
+    return {"returncode": returncode, "sha": sha,
+            "stdout_tail": "", "stderr_tail": ""}
 
 
-def _grade(plan_dir, monkeypatch, *, story_extra=None, test_rc=0,
-           lint_rc=None, dead=None):
-    """Grade story S1 once. `lint_rc` None means no lint signal this grade;
-    `dead` is what the dead-code gate returns when it runs."""
-    worktree = plan_dir / "wt"
-    worktree.mkdir()
-    (worktree / "agent.log").write_text("[step 0] bash: pwd\n")
-    story = {"summary": "thing", "status": "in_progress",
-             "pid": 4242, "worktree": str(worktree)}
-    story.update(story_extra or {})
-    (plan_dir / "dc.manifest.json").write_text(
-        json.dumps({"epics": {}, "stories": {"S1": story}}, indent=2)
+def test_red_tests_name_the_exit_code_not_a_static_gate():
+    story = _grade(
+        last_test_check={"returncode": 1},
+        last_lint_check=_lint(1, "sha1"),
+        last_dead_code_check=["pipeline/a.py:f"],
     )
-    monkeypatch.setattr(
-        p.os, "kill",
-        lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError()),
-    )
-    monkeypatch.setattr(p, "detect_test_command", lambda wt: (wt, ["pytest", "-q"]))
-    monkeypatch.setattr(p, "_worktree_has_new_commits", lambda *a, **k: True)
-    monkeypatch.setattr(p, "_default_branch", lambda: "master")
-    if lint_rc is None:
-        monkeypatch.setattr(p, "detect_lint_command", lambda wt: None)
-    else:
-        monkeypatch.setattr(
-            p, "detect_lint_command", lambda wt: (wt, ["ruff", "check", "."]),
-        )
 
-    def fake_run(cmd, **kwargs):
-        if "ruff" in cmd:
-            return subprocess.CompletedProcess(cmd, lint_rc, stdout="", stderr="")
-        if "pytest" in cmd:
-            return subprocess.CompletedProcess(cmd, test_rc, stdout="", stderr="")
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+    _set_failed_grade_reason(story, "sha1")
 
-    monkeypatch.setattr(p.subprocess, "run", fake_run)
-    monkeypatch.setattr(
-        p, "_find_dead_new_functions", lambda wt, base: list(dead or []),
-    )
-    result = p.check_story_status("dc", "S1")
-    return result, _read_story(plan_dir, "dc", "S1")
-
-
-def test_dead_code_failure_names_the_unused_function(plan_dir, monkeypatch):
-    result, story = _grade(
-        plan_dir, monkeypatch, dead=["pipeline/a.py:f"],
-    )
-    assert result["status"] == "failed"
-    assert story["failure_reason"] == "unused code: nothing calls pipeline/a.py:f"
-
-
-def test_lint_failure_after_passing_tests_names_lint(plan_dir, monkeypatch):
-    result, story = _grade(plan_dir, monkeypatch, lint_rc=1)
-    assert result["status"] == "failed"
-    assert story["failure_reason"] == LINT_FAILED_REASON
-
-
-def test_red_tests_keep_the_exit_code_reason_not_lint(plan_dir, monkeypatch):
-    result, story = _grade(plan_dir, monkeypatch, test_rc=1, lint_rc=1)
-    assert result["status"] == "failed"
     assert story["failure_reason"] == "tests failed (exit 1)"
 
 
-def test_lint_failure_wins_over_a_stale_dead_code_list(plan_dir, monkeypatch):
-    """Lint fails this grade, so the dead-code gate never runs and the
-    list on the manifest is from an earlier grade: it must not be named."""
-    result, story = _grade(
-        plan_dir, monkeypatch, lint_rc=1,
-        story_extra={"last_dead_code_check": ["pipeline/old.py:gone"]},
-    )
-    assert result["status"] == "failed"
+def test_red_lint_of_this_grade_names_lint():
+    story = _grade(last_lint_check=_lint(1, "sha1"))
+
+    _set_failed_grade_reason(story, "sha1")
+
     assert story["failure_reason"] == LINT_FAILED_REASON
 
 
-def test_lint_failure_from_an_earlier_commit_is_not_named(plan_dir, monkeypatch):
-    """A lint record whose sha is not this grade's is stale: the grade ran
-    no lint, so the dead-code finding of this grade is what is named."""
-    result, story = _grade(
-        plan_dir, monkeypatch, dead=["pipeline/a.py:f"],
-        story_extra={"last_lint_check": {
-            "returncode": 1, "sha": "0000000-earlier", "stdout_tail": "",
-            "stderr_tail": "",
-        }},
+def test_lint_wins_over_a_stale_dead_code_list():
+    """Lint fails this grade, so the dead-code gate never ran and the list
+    on the story is from an earlier grade: it must not be named."""
+    story = _grade(
+        last_lint_check=_lint(1, "sha1"),
+        last_dead_code_check=["pipeline/old.py:gone"],
     )
-    assert result["status"] == "failed"
+
+    _set_failed_grade_reason(story, "sha1")
+
+    assert story["failure_reason"] == LINT_FAILED_REASON
+
+
+def test_lint_record_from_an_earlier_commit_is_not_named():
+    """A lint record with another sha was not produced by this grade, so the
+    dead-code list of this grade is what is named."""
+    story = _grade(
+        last_lint_check=_lint(1, "0000000-earlier"),
+        last_dead_code_check=["pipeline/a.py:f"],
+    )
+
+    _set_failed_grade_reason(story, "sha1")
+
     assert story["failure_reason"] == "unused code: nothing calls pipeline/a.py:f"
 
 
-def test_passing_grade_removes_a_stale_lint_reason(plan_dir, monkeypatch):
-    result, story = _grade(
-        plan_dir, monkeypatch,
-        story_extra={"failure_reason": LINT_FAILED_REASON},
+def test_green_lint_names_the_dead_function():
+    story = _grade(
+        last_lint_check=_lint(0, "sha1"),
+        last_dead_code_check=["pipeline/a.py:f"],
     )
-    assert result["status"] == "tests_passed"
+
+    _set_failed_grade_reason(story, "sha1")
+
+    assert story["failure_reason"] == "unused code: nothing calls pipeline/a.py:f"
+
+
+def test_no_static_cause_leaves_no_reason():
+    story = _grade(last_dead_code_check=[])
+
+    _set_failed_grade_reason(story, "sha1")
+
+    assert "failure_reason" not in story
+
+
+def test_no_static_cause_clears_a_reason_from_an_earlier_grade():
+    story = _grade(failure_reason=LINT_FAILED_REASON)
+
+    _set_failed_grade_reason(story, "sha1")
+
+    assert "failure_reason" not in story
+
+
+def test_missing_test_result_names_no_reason():
+    story = {"status": "failed", "failure_reason": "tests failed (exit 1)"}
+
+    _set_failed_grade_reason(story, "sha1")
+
     assert "failure_reason" not in story

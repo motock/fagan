@@ -458,3 +458,30 @@ def test_run_lint_gate_passes_test_env_to_subprocess(tmp_path, monkeypatch):
         "_run_lint_gate must pass the caller's test_env dict straight through "
         "to subprocess.run without rebuilding it"
     )
+
+# ---------- Failure reason: a red lint names lint ----------
+
+def test_lint_failure_after_passing_tests_records_lint_reason(plan_dir, monkeypatch):
+    """Tests pass, lint fails: the story's failure_reason names the lint gate
+    (not a bare "tests failed"), and it is the reason the operator sees."""
+    _base_setup(plan_dir, monkeypatch, lint_returncode=1)
+
+    p.check_story_status("lg", "S1")
+
+    story = _read_manifest(plan_dir, "lg")["stories"]["S1"]
+    assert story["failure_reason"] == "lint failed after passing tests"
+
+
+def test_lint_failure_ignores_a_dead_code_list_left_by_an_earlier_grade(
+        plan_dir, monkeypatch):
+    """Lint fails this grade, so the dead-code gate did not run: the list on
+    the story is stale and must not replace the lint reason."""
+    _base_setup(plan_dir, monkeypatch, lint_returncode=1)
+    manifest = _read_manifest(plan_dir, "lg")
+    manifest["stories"]["S1"]["last_dead_code_check"] = ["pipeline/old.py:gone"]
+    _write_manifest(plan_dir, "lg", manifest["stories"])
+
+    p.check_story_status("lg", "S1")
+
+    story = _read_manifest(plan_dir, "lg")["stories"]["S1"]
+    assert story["failure_reason"] == "lint failed after passing tests"

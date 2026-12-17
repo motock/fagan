@@ -159,6 +159,7 @@ def test_fresh_non_interactive_plan_applies_claude_preset_for_every_role():
         "diagnosis",
         "security",
         "chat",
+        "rule_proposer",
     }
     assert {(choice["provider"], choice["model"]) for choice in choices} == {
         ("claude", "sonnet")

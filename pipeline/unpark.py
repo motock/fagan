@@ -50,11 +50,19 @@ import sys
 
 from . import merge_approval, triage_outcomes
 from .actor import actor_id
+from .dispatch_fence import restart_refused_by_running_agent
 from .parsers import _validate_key
 from .persistence import _notify_user
 from .store import build_store
 
-__all__ = ["UNPARKABLE_FIELDS", "clear_story_fields", "main", "unpark_story"]
+__all__ = [
+    "UNPARKABLE_FIELDS",
+    "AgentRunningError",
+    "clear_story_fields",
+    "main",
+    "refuse_if_agent_running",
+    "unpark_story",
+]
 
 #: The retry counters and review records a human may clear to unblock a story.
 #: Everything else in a story dict is pipeline-owned state and is refused.
@@ -105,6 +113,22 @@ _VALID_STATUSES: frozenset[str] = frozenset(
         "done",
     }
 )
+
+
+class AgentRunningError(RuntimeError):
+    """A status that restarts the story was asked while its recorded agent runs."""
+
+
+def refuse_if_agent_running(story: dict, status: str | None) -> None:
+    """Raise :class:`AgentRunningError` when ``status`` would start a second agent.
+
+    Called inside the plan transaction, before the story is edited, so a
+    refused unblock writes nothing. A status-less edit is never refused.
+    """
+    if restart_refused_by_running_agent(story, status):
+        raise AgentRunningError(
+            "the recorded agent still runs in this worktree; call interrupt_story first"
+        )
 
 
 def _validate_added_files(add_files: list[str]) -> list[str]:
@@ -248,6 +272,7 @@ def unpark_story(
         if story is None:
             raise KeyError(f"no such story {story_key!r} in plan {plan_name!r}")
 
+        refuse_if_agent_running(story, status)
         prior_status = story.get("status")
         # Dedupe while preserving order: a repeated name would otherwise be
         # deleted twice and raise KeyError on the second `del`.

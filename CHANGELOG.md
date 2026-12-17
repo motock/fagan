@@ -187,6 +187,8 @@ in practice.
 
 ### Fixed
 
+- **A second agent is refused while a story's recorded agent still runs:** dispatch, the pre-spawn fence, `unblock_story`, `retry_parked_story` and `python -m pipeline.unpark` refuse a status that restarts the story (`todo`, `interrupted`, `changes_requested`, `tests_passed`) while the recorded agent's pid is a live, non-zombie process whose working directory is inside the story's worktree. A note-only or file-only unblock is still accepted (`pipeline/dispatch_fence.py`, `pipeline/unpark.py`).
+
 - **An operator's correction survives a triage sweep:** when the sweep saves its older copy, a field another writer changed, added or removed during the model ruling keeps that writer's state, and a story whose status another writer moved is kept whole (logged once at WARNING). Previously an unblock made during a ruling was parked again with its reason put back (`pipeline/triage_sweep_helpers.py`).
 
 - **A reworked story gates the commit it was approved at:** the merge gate discards a pending CI record whose sha differs from the story's reviewed sha, so a new approval is no longer bound to an older commit whose CI was still pending. The stale record and its clock are dropped and logged once at INFO; a matching or absent pending sha is unchanged.

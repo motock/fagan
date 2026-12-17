@@ -43,12 +43,17 @@ from pathlib import Path
 
 from . import bound_records
 from .dispatch_lease import lease_is_live
+from .process_tree import _has_proc, _inside, _proc_entry
 
 #: Marker written by the baseline test phase.
 BASELINE_MARKER = ".dispatch_baseline_test_checked"
 
 #: Statuses after which a spawn is positively unwanted.
 TERMINAL_STATUSES = frozenset({"done", "merged"})
+
+#: Statuses an operator may set only when no recorded agent is still running:
+#: each one lets the scheduler dispatch the story again.
+RESTART_STATUSES = frozenset({"todo", "interrupted", "changes_requested", "tests_passed"})
 
 _LOG = logging.getLogger(__name__)
 
@@ -167,6 +172,51 @@ def blocks_reclaim(story, worktree) -> bool:
         return False
 
 
+def _recorded_pid(story: dict) -> int | None:
+    """The story's recorded agent pid, or None unless it is a positive int."""
+    pid = story.get("pid")
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return None
+    return pid
+
+
+def recorded_agent_is_running(story) -> bool:
+    """True only on positive evidence that the story's recorded agent still runs.
+
+    The recorded ``pid`` must be a positive int (a bool is not a pid), name a
+    live non-zombie process other than this one, and that process's working
+    directory must lie inside the story's ``worktree`` (whole path components).
+    A live pid alone is no evidence: pids are reused. Without ``/proc`` the
+    working directory cannot be read, so the answer is False. Never raises.
+    """
+    try:
+        if not isinstance(story, dict) or not _has_proc():
+            return False
+        pid = _recorded_pid(story)
+        if pid is None or pid == os.getpid():
+            return False
+        worktree = story.get("worktree")
+        if not isinstance(worktree, str) or not worktree:
+            return False
+        entry = _proc_entry(pid)
+        if entry is None or entry.zombie:
+            return False
+        cwd = os.readlink(f"/proc/{pid}/cwd")
+        return _inside(cwd, Path(os.path.realpath(worktree)).parts)
+    except Exception as exc:  # noqa: BLE001 - fail safe, never raise
+        _LOG.warning("recorded agent probe failed: %s", type(exc).__name__)
+        return False
+
+
+def restart_refused_by_running_agent(story, status) -> bool:
+    """True when setting ``status`` on ``story`` would start a second agent.
+
+    Only the restart statuses count; a status-less edit (a note, added files)
+    never does. Never raises.
+    """
+    return status in RESTART_STATUSES and recorded_agent_is_running(story)
+
+
 def _read_story(store, plan_name: str, story_key: str) -> dict:
     """Re-read one story straight from the persisted record (never cached)."""
     manifest = bound_records.get_manifest(store, plan_name) or {}
@@ -191,7 +241,9 @@ def executor_fence(plan_name: str, story_key: str, store) -> dict | None:
        a spawn now would be work nobody asked for;
     3. the story, re-read under the plan lock, carries a lease whose owner
        pid is set, differs from this process, and is still live - another
-       process owns this dispatch (``dispatch lease lost``).
+       process owns this dispatch (``dispatch lease lost``);
+    4. the story's recorded agent still runs in its worktree
+       (``agent already running``; see :func:`recorded_agent_is_running`).
 
     Everything else proceeds. ``dispatch_story`` is also called with no
     scheduler lease at all (the MCP ``dispatch_story`` tool, startup
@@ -222,6 +274,8 @@ def executor_fence(plan_name: str, story_key: str, store) -> dict | None:
         return None
     if story.get("status") in TERMINAL_STATUSES:
         return _lease_lost_error()
+    if recorded_agent_is_running(story):
+        return {"ok": False, "error": "agent already running"}
     owner = story.get("dispatch_lease_owner_pid")
     if not owner:
         return None

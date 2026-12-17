@@ -48,6 +48,7 @@ in practice.
 
 ### Added
 
+- **Lessons are counted against the team thresholds and their lifecycle runs in code (ADR 0018, decisions 3, 4, 5, 10 and 15):** `pipeline/rule_lesson_count.py` reads the team's `rule_proposal_min_occurrences` and `rule_proposal_window_days`, counts a lesson's distinct stories, originators and repos inside the window, and applies the 3-story and 2-originator floors. A lifecycle run prunes correction signals and closes, reopens and deletes lessons on the 90-day periods, without a model call. Nothing calls it yet. See REFERENCE.md, "Correction signals (ADR 0018)".
 - **Rule proposer model role (ADR 0018, decisions 8 and 9):** a new `rule_proposer` role resolves like the others and falls back to the `review` role when unconfigured. `pipeline/rule_proposal_model.py` makes one bounded call (1000 output tokens, 60000 input characters, answer cut to 16000), metered to the plan and story of the newest signal. Two versioned prompts (`assign-v1`, `draft-v1`) live in `pipeline/rule_proposal_prompts.py`, with a sha256 per text.
 
 - **Rule text guard (ADR 0018, decision 12):** `pipeline/rule_guard.py` `check(text)` returns fixed reason tokens for drafted rule text (length, paragraphs, code fences, control characters, URLs, emails, secrets, and lexical matches for weakened verification, widened reach, data sending, meta-instructions and gate authority). It is a lexical tripwire and never the control. See REFERENCE.md, "Correction signals (ADR 0018)".

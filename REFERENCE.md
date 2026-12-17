@@ -4635,6 +4635,12 @@ why its request failed, so login advertises itself on the auth surface alone:
   `javascript:` URL, an empty value — is treated as `/`. The validated value is
   stored with the pending login and is what the callback redirects to, so the
   post-login redirect is never to an absolute URL.
+- With `PIPELINE_OIDC_LOGIN_IDENTITY_FIRST=1`, `/auth/login?door=sso` omits
+  `kc_idp_hint`, so Keycloak's identity-first page routes the user by email
+  domain. The door only removes the operator's hint: the request never supplies
+  one. A `login_hint` query value is passed on only when it is a plausible
+  email address of at most 254 characters; otherwise it is dropped and the
+  login still starts.
 
 ### Remote MCP transport
 
@@ -4946,6 +4952,7 @@ install, and `requirements.txt` gains nothing.
 | `PIPELINE_OIDC_CLIENT_ID` | unset | OIDC client ID for dashboard sign-in. Sign-in switches on only when `PIPELINE_OIDC_CLIENT_ID`, `PIPELINE_OIDC_CLIENT_SECRET_FILE` and `PIPELINE_OIDC_REDIRECT_URI` are all set. See the "OIDC identity verification" section. |
 | `PIPELINE_OIDC_CLIENT_SECRET_FILE` | unset | Path to a file holding the OIDC client secret. The secret is read from the file, never from the environment. |
 | `PIPELINE_OIDC_IDP_HINT` | unset | Alias of an identity provider in the sign-in realm (for example `google`). When set, `/auth/login` adds `kc_idp_hint` so Keycloak sends the browser straight to that provider instead of showing its own login page. Must match `^[a-z0-9][a-z0-9_-]{0,63}$`; any other value stops startup with an error naming the variable. |
+| `PIPELINE_OIDC_LOGIN_IDENTITY_FIRST` | unset (off) | Set to `1` to let `/auth/login?door=sso` start the login without `kc_idp_hint`, so Keycloak's identity-first page routes the user by email domain. The door accepts exactly `sso`; any other `door` value keeps the operator's hint. The page may be pre-filled from a `login_hint` query value, passed on only when it is a valid email address of at most 254 characters. `0` or unset is off; any other value stops startup with an error naming the variable. |
 | `PIPELINE_OIDC_REDIRECT_URI` | unset | Callback URL registered with the identity provider. Required, together with the other two sign-in variables, to switch sign-in on. |
 | `PIPELINE_OIDC_INTERNAL_BASE_URL` | unset | Optional in-network origin the server uses for discovery and the token exchange. The browser still uses the public issuer. Set it when the identity provider is reachable from the browser but not from the server. |
 

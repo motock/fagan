@@ -2173,6 +2173,11 @@ one. A provider whose `org_sources` takes only `namespace` keeps working and is
 called with that argument alone. A `context_resolved` event names the file and how
 many org sources it contributed.
 
+A source that resolves to no text (for example an empty policy folder, or text
+that is only whitespace) renders nothing and adds no digest to the prompt's
+digest list, so a policy source that is still empty costs no section and no
+policy preamble.
+
 Shape: `{"max_total_chars": 60000, "sources": [{...}]}`. `max_total_chars` is a
 positive integer (default `60000`); `sources` is a non-empty list. Source
 fields:

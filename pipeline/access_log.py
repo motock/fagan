@@ -10,6 +10,7 @@ ones, so the next endpoint that takes a secret in its query is covered too.
 from __future__ import annotations
 
 import logging
+from typing import Any, TypeGuard
 
 ACCESS_LOGGER_NAME = "uvicorn.access"
 
@@ -36,8 +37,9 @@ class AccessLogQueryFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         """Rewrite the record in place and keep it. Never raises."""
         try:
-            if _has_access_shape(record):
-                record.args = _with_query_removed(record.args)
+            args = record.args
+            if _has_access_shape(args):
+                record.args = _with_query_removed(args)
             else:
                 _replace_if_unsafe(record)
         except Exception:  # noqa: BLE001 - a log filter must never raise
@@ -52,8 +54,7 @@ def install_access_log_filter() -> None:
         logger.addFilter(AccessLogQueryFilter())
 
 
-def _has_access_shape(record: logging.LogRecord) -> bool:
-    args = record.args
+def _has_access_shape(args: object) -> TypeGuard[tuple[Any, ...]]:
     return (
         isinstance(args, tuple)
         and len(args) == _ACCESS_ARG_COUNT
@@ -61,7 +62,7 @@ def _has_access_shape(record: logging.LogRecord) -> bool:
     )
 
 
-def _with_query_removed(args: tuple) -> tuple:
+def _with_query_removed(args: tuple[Any, ...]) -> tuple[Any, ...]:
     target = args[_TARGET_INDEX]
     if "?" not in target:
         return args

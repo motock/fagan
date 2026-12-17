@@ -7,6 +7,8 @@ settings (``PIPELINE_*`` and ``LOCAL_AGENT_*``) are server configuration, and
 """
 from collections.abc import Mapping
 
+from . import tenant_exec
+
 # pipeline/process_tree.py finds a story's processes by this variable.
 AGENT_KEPT_SETTINGS = frozenset({"PIPELINE_CORRELATION_ID"})
 
@@ -28,3 +30,17 @@ def without_operator_settings(
         if name in keep
         or not (name.startswith(_OPERATOR_PREFIXES) or name in _OPERATOR_NAMES)
     }
+
+
+def test_run_env(environ: Mapping[str, str]) -> dict[str, str]:
+    """Return the environment a graded test run or baseline runs with.
+
+    With a command wrap configured the settings are kept: the wrap's job
+    client reads them and forwards its own allow-list, so stripping them
+    would make it fail before the suite starts (``toolchain_setting_unreadable``).
+    Without a wrap the settings are removed as ``without_operator_settings``
+    does. The result is always a copy; ``environ`` is never mutated.
+    """
+    if tenant_exec.is_configured():
+        return dict(environ)
+    return without_operator_settings(environ)

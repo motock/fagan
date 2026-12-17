@@ -187,6 +187,8 @@ in practice.
 
 ### Fixed
 
+- **A configured command wrap gets the operator settings in its test runs:** with `PIPELINE_COMMAND_WRAP_PLUGIN` set, the graded test run, the dispatch baseline and the native `claude` agent keep the `PIPELINE_*` and `LOCAL_AGENT_*` settings and `REPO_ROOT` (`pipeline/clean_env.py`, `test_run_env`), because the wrap's job client reads them to start. Before, a hosted run failed with exit 126 (`toolchain setting unreadable`). Without a wrap the settings are still removed. A dispatch baseline that the wrap could not complete (exit 124, 125 or 126 with a `job runner: <reason>` last stderr line, `pipeline/tenant_exec.py`, `incomplete_run_reason`) is not recorded, and a cached one from before this change is run again. See REFERENCE.md, "Test scope" and "Command wrap".
+
 - **The web access log no longer records query strings:** uvicorn wrote the full request target, so `/auth/callback?code=...&state=...` put a sign-in code in the log and `/auth/login?login_hint=...` put an email address there. `pipeline/access_log.py` strips the query from every `uvicorn.access` line (`/auth/callback?[query removed]`, status kept) and is installed by `app/dashboard.py` and `run_http` in `pipeline/remote_transport.py`.
 
 - **A second agent is refused while a story's recorded agent still runs:** dispatch, the pre-spawn fence, `unblock_story`, `retry_parked_story` and `python -m pipeline.unpark` refuse a status that restarts the story (`todo`, `interrupted`, `changes_requested`, `tests_passed`) while the recorded agent's pid is a live, non-zombie process whose working directory is inside the story's worktree. A note-only or file-only unblock is still accepted (`pipeline/dispatch_fence.py`, `pipeline/unpark.py`).

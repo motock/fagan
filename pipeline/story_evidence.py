@@ -40,8 +40,14 @@ _NAME = rf"{_PREFIX}(?<![A-Za-z0-9]){_WORDS}(?![A-Za-z0-9_])"
 
 _SECRET_NAME = re.compile(_NAME, re.IGNORECASE)
 # name, then "=" / ":" (possibly quoted, as in JSON or Python literals), then value.
+# The left boundary sits inside group 1 so a match starts only at the start of a
+# run of name characters. Without it the search restarts at every character of a
+# long run and rescans the rest of it, which is quadratic. The lazy prefix still
+# reaches a secret word inside the run, so the same text is masked.
+# Group 2 is written without the ambiguous "\s*[\"']?\s*" (the spaces can be split
+# between the two \s* in many ways), which made a long run of spaces quadratic too.
 _NAMED = re.compile(
-    rf"({_NAME})(\s*[\"']?\s*[=:]\s*[\"']?)(\"[^\"]*\"|'[^']*'|[^\s\"',}}]+)",
+    rf"((?<![A-Za-z0-9_.\-]){_NAME})(\s*(?:[\"']\s*)?[=:]\s*[\"']?)(\"[^\"]*\"|'[^']*'|[^\s\"',}}]+)",
     re.IGNORECASE,
 )
 

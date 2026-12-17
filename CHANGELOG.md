@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **Masking forge text takes linear time:** `pipeline/story_evidence.py` redacts a long unbroken run of name characters, or a secret name followed by many spaces, without quadratic backtracking, so one long forge comment can no longer hold a scheduler tick. The masked text is unchanged.
+
 - **macOS is no longer supported or tested in CI:** the CI matrix runs Ubuntu only, and the README's platform section says so. The macOS-only files that remain (`launchd/*.plist`, MLX) are kept without support.
 
 - **A native `claude` agent's shell has the operator settings removed, as the graded run does:** `pipeline/clean_env.py` drops `PIPELINE_*`, `LOCAL_AGENT_*` and `REPO_ROOT` from the agent's environment, keeping `PIPELINE_CORRELATION_ID`, so its test run matches the grade. A deployment with `PIPELINE_COMMAND_WRAP_PLUGIN` is unchanged. See REFERENCE.md, "Test scope".

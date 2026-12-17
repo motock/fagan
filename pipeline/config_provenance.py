@@ -356,6 +356,7 @@ PIPELINE_ROLES: tuple[str, ...] = (
     "test_author",
     "diagnosis",
     "security",
+    "rule_proposer",
     "chat",
 )
 

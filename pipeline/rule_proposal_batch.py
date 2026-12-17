@@ -31,6 +31,7 @@ from pipeline.actor import (
     new_correlation_id,
 )
 from pipeline.correction_signals import SETTING_KEY
+from pipeline.persistence import _notify_user
 from pipeline.rule_learning_records import (
     MAX_SIGNAL_LIMIT,
     SIGNAL_RETENTION_DAYS,
@@ -60,6 +61,7 @@ logger = logging.getLogger(__name__)
 PACING_SECONDS = 3600
 WORKER_NAME = "rule-proposal-batch"
 EXPIRE_AFTER = timedelta(days=30)
+NOTICE_INTERVAL = timedelta(hours=24)
 PRUNE_AFTER = timedelta(days=365)
 _SECONDS_PER_HOUR = 3600
 _DELIVERABLE_STATUSES = ("pending", "refused_guard")
@@ -126,14 +128,15 @@ def _policy_hook(sink: Any) -> Callable[[str, str, str], dict | None] | None:
 
 def _run_team(
     namespace: str, team: str, moment: datetime, store: Any, sink: Any, counts: dict[str, int]
-) -> None:
+) -> bool:
+    """Run one team's steps; ``False`` when the team is off or vetoed and nothing ran."""
     setting = effective_setting(SETTING_KEY, namespace=namespace, team=team, repo="")["value"]
     if setting is not True:
         _bump(counts, "teams_off")
-        return
+        return False
     if sink is not None and not allows(sink, namespace, team):
         _bump(counts, "teams_vetoed")
-        return
+        return False
     run_lifecycle(namespace, team, now=moment, store=store)
     run_assign(
         namespace,
@@ -151,6 +154,7 @@ def _run_team(
     )
     _bump(counts, "drafted", len(stored))
     _bump(counts, "teams_run")
+    return True
 
 
 def _deliver(namespace: str, sink: Any, proposals: Any, counts: dict[str, int]) -> None:
@@ -178,6 +182,61 @@ def _deliver(namespace: str, sink: Any, proposals: Any, counts: dict[str, int]) 
         _bump(counts, "delivered")
 
 
+def _notice_plan(
+    store: Any, namespace: str, team: str, evidence: list[str], moment: datetime
+) -> str | None:
+    """The plan of the newest evidence signal still stored; ``None`` when none of them is."""
+    signals = signal_records(store)
+    if signals is None:
+        return None
+    wanted = set(evidence)
+    rows = signals.list_correction_signals(
+        namespace,
+        team=team,
+        since=moment - timedelta(days=SIGNAL_RETENTION_DAYS),
+        limit=MAX_SIGNAL_LIMIT,
+    )
+    found = [row for row in rows if row["signal_id"] in wanted]
+    if not found:
+        return None
+    return max(found, key=lambda row: datetime.fromisoformat(row["ts"]))["plan"]
+
+
+def _notify_team(
+    namespace: str, team: str, moment: datetime, store: Any, proposals: Any, counts: dict[str, int]
+) -> None:
+    """Send the team's ``rule_proposed`` notice when it is due: at most one a day, count only."""
+    lessons = lesson_records(store)
+    if lessons is None:
+        return
+    state = lessons.get_rule_learning_state(namespace, team)
+    last = None if state["last_notify_ts"] is None else datetime.fromisoformat(state["last_notify_ts"])
+    if last is not None and moment - last < NOTICE_INTERVAL:
+        return
+    waiting = [
+        row
+        for row in proposals.list_rule_proposals(
+            namespace, team=team, statuses=("pending",), limit=MAX_PROPOSAL_LIMIT
+        )
+        if last is None or datetime.fromisoformat(row["ts"]) > last
+    ]
+    if not waiting:
+        return
+    plan = _notice_plan(store, namespace, team, waiting[0]["evidence"], moment)
+    if plan is None:
+        _bump(counts, "notice_skipped")
+        return
+    state["last_notify_ts"] = moment.isoformat()
+    lessons.put_rule_learning_state(namespace, team, state)
+    _notify_user(
+        plan,
+        f"{len(waiting)} proposed rule(s) are waiting for a team leader",
+        event="rule_proposed",
+        dedup_key=f"rule_proposed:{team}:{moment.date().isoformat()}",
+    )
+    _bump(counts, "notified")
+
+
 def _expire(namespace: str, proposals: Any, moment: datetime, counts: dict[str, int]) -> None:
     cutoff = moment - EXPIRE_AFTER
     rows = proposals.list_rule_proposals(
@@ -197,9 +256,11 @@ def _run_namespace(
     namespace: str, moment: datetime, now: float, store: Any, sink: Any, counts: dict[str, int]
 ) -> None:
     with bind_namespace(namespace):
+        ran: list[str] = []
         for team in _rotated(_teams(namespace, moment, store), now):
             try:
-                _run_team(namespace, team, moment, store, sink, counts)
+                if _run_team(namespace, team, moment, store, sink, counts):
+                    ran.append(team)
             except Exception as exc:  # noqa: BLE001 - one team's failure never stops the others; logged by type
                 _bump(counts, "teams_failed")
                 logger.warning(
@@ -215,6 +276,19 @@ def _run_namespace(
             return
         if sink is not None:
             _deliver(namespace, sink, proposals, counts)
+        for team in ran:
+            try:
+                _notify_team(namespace, team, moment, store, proposals, counts)
+            except Exception as exc:  # noqa: BLE001 - a failed notice never undoes the team's proposals; logged by type
+                _bump(counts, "notice_failed")
+                logger.warning(
+                    "rule proposed notice failed for a team",
+                    extra={
+                        "namespace": namespace,
+                        "team": team,
+                        "error_type": type(exc).__name__,
+                    },
+                )
         _expire(namespace, proposals, moment, counts)
         _bump(
             counts,

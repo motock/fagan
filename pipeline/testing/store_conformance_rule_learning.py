@@ -23,6 +23,12 @@ from pipeline.rule_learning_records import (
     InvalidSignalRecordError,
     SignalAlreadyAssignedError,
 )
+from pipeline.rule_lesson_records import (
+    STATEMENT_MAX,
+    DuplicateLessonError,
+    InvalidLessonRecordError,
+    LessonStatusConflictError,
+)
 from pipeline.store_prune import NaiveCutoffError
 from pipeline.store_records import UnknownNamespaceError
 
@@ -305,3 +311,360 @@ def test_other_namespace_rows_never_appear(signal_store, signal_serves_other_nam
     records.append_correction_signal(OTHER_NAMESPACE, make_signal())
     assert records.list_correction_signals(namespace) == []
     assert records.list_correction_signals(OTHER_NAMESPACE) != []
+
+
+# -- rule lessons (ADR 0018, decisions 4, 9, 10 and 15) ------------------------
+#
+# A store that offers rule lessons overrides ``lesson_store`` in its own test
+# module, yielding ``(capability, namespace)``. The default here skips, so a
+# store without the capability runs no lesson case.
+
+MUTED_UNTIL = (NOW + timedelta(days=90)).isoformat()
+TOO_MANY_DRAFTS = 51
+
+
+@pytest.fixture
+def lesson_store():
+    """Yield ``(capability, namespace)`` for a store that offers rule lessons; skip otherwise."""
+    pytest.skip('store does not offer rule lessons')
+
+
+@pytest.fixture
+def lesson_serves_other_namespaces():
+    """Whether the store under test serves a second namespace (the default)."""
+    return True
+
+
+def make_lesson(**changes):
+    """Return a valid rule lesson, with ``changes`` applied."""
+    record = {
+        'lesson_id': uuid4().hex,
+        'team': 'core',
+        'repo': '',
+        'statement': 'Name each test module after the module it covers.',
+        'category': 'testing',
+        'status': 'open',
+        'created_ts': NOW.isoformat(),
+        'last_signal_ts': NOW.isoformat(),
+        'muted_until': None,
+        'closed_ts': None,
+        'assign_prompt_sha256': 'b' * 64,
+    }
+    record.update(changes)
+    return record
+
+
+def make_state(team='core', **changes):
+    """Return a valid per-team learning state for ``team``, with ``changes`` applied."""
+    state = {'team': team, 'last_assign_ts': None, 'draft_ts': [], 'last_notify_ts': None}
+    state.update(changes)
+    return state
+
+
+# -- put / get / list -------------------------------------------------------------
+
+
+def test_lesson_put_then_get_returns_the_record(lesson_store):
+    records, namespace = lesson_store
+    lesson = make_lesson()
+    records.put_lesson(namespace, lesson)
+    assert records.get_lesson(namespace, lesson['lesson_id']) == lesson
+
+
+def test_lesson_get_unknown_id_is_none(lesson_store):
+    records, namespace = lesson_store
+    assert records.get_lesson(namespace, 'c' * 32) is None
+
+
+def test_lesson_get_malformed_id_is_refused(lesson_store):
+    records, namespace = lesson_store
+    with pytest.raises(InvalidLessonRecordError):
+        records.get_lesson(namespace, 'NOT-AN-ID')
+
+
+def test_lesson_duplicate_id_is_refused_and_the_first_is_kept(lesson_store):
+    records, namespace = lesson_store
+    first = make_lesson()
+    records.put_lesson(namespace, first)
+    with pytest.raises(DuplicateLessonError):
+        records.put_lesson(
+            namespace, make_lesson(lesson_id=first['lesson_id'], statement='Other rule.')
+        )
+    assert records.list_lessons(namespace) == [first]
+
+
+def test_lesson_boundary_values_are_accepted(lesson_store):
+    records, namespace = lesson_store
+    lesson = make_lesson(
+        team='t' * 64,
+        repo='github.com/acme/' + 'a' * 284,
+        statement='s' * STATEMENT_MAX,
+    )
+    records.put_lesson(namespace, lesson)
+    assert records.get_lesson(namespace, lesson['lesson_id']) == lesson
+
+
+def test_lesson_list_is_oldest_first_and_filters_by_team_and_status(lesson_store):
+    records, namespace = lesson_store
+    later = make_lesson(created_ts=(NOW - timedelta(days=1)).isoformat())
+    other_team = make_lesson(team='team-b', created_ts=(NOW - timedelta(days=3)).isoformat())
+    earlier = make_lesson(
+        status='closed',
+        created_ts=(NOW - timedelta(days=2)).isoformat(),
+        closed_ts=(NOW - timedelta(days=1)).isoformat(),
+    )
+    for lesson in (later, other_team, earlier):
+        records.put_lesson(namespace, lesson)
+    assert records.list_lessons(namespace) == [other_team, earlier, later]
+    assert records.list_lessons(namespace, team='core') == [earlier, later]
+    assert records.list_lessons(namespace, statuses=['closed']) == [earlier]
+    assert records.list_lessons(namespace, statuses=['open'], team='core') == [later]
+
+
+@pytest.mark.parametrize('limit', [1, 1000])
+def test_lesson_list_limit_at_each_bound_is_accepted(lesson_store, limit):
+    records, namespace = lesson_store
+    records.put_lesson(namespace, make_lesson())
+    assert len(records.list_lessons(namespace, limit=limit)) == 1
+
+
+@pytest.mark.parametrize('limit', [0, 1001, True, '5'])
+def test_lesson_list_limit_outside_bounds_or_of_wrong_type_is_refused(lesson_store, limit):
+    records, namespace = lesson_store
+    with pytest.raises(ValueError):
+        records.list_lessons(namespace, limit=limit)
+
+
+def test_lesson_list_unknown_status_is_refused(lesson_store):
+    records, namespace = lesson_store
+    with pytest.raises(ValueError):
+        records.list_lessons(namespace, statuses=['sleeping'])
+
+
+LESSON_INVALID_CHANGES = [
+    pytest.param({'statement': 'x' * (STATEMENT_MAX + 1)}, id='statement-201'),
+    pytest.param({'statement': ''}, id='statement-empty'),
+    pytest.param({'statement': 'Name tests\nafter modules.'}, id='statement-newline'),
+    pytest.param({'statement': 'Name\ttests'}, id='statement-tab'),
+    pytest.param({'statement': 7}, id='statement-not-text'),
+    pytest.param({'category': 'style'}, id='unknown-category'),
+    pytest.param({'status': 'deleted'}, id='unknown-status'),
+    pytest.param({'lesson_id': 'A' * 32}, id='uppercase-lesson-id'),
+    pytest.param({'lesson_id': 'a' * 31}, id='short-lesson-id'),
+    pytest.param({'team': ''}, id='empty-team'),
+    pytest.param({'repo': 'acme/app'}, id='repo-two-parts'),
+    pytest.param({'repo': 'github.com/acme/' + 'a' * 285}, id='repo-301'),
+    pytest.param({'created_ts': NOW.replace(tzinfo=None).isoformat()}, id='naive-created-ts'),
+    pytest.param({'last_signal_ts': 'not a time'}, id='unparseable-last-signal-ts'),
+    pytest.param({'muted_until': 'soon'}, id='muted-until-not-iso'),
+    pytest.param({'closed_ts': datetime(2026, 12, 1).isoformat()}, id='naive-closed-ts'),
+    pytest.param({'assign_prompt_sha256': 'b' * 63}, id='short-sha256'),
+    pytest.param({'assign_prompt_sha256': 'B' * 64}, id='uppercase-sha256'),
+    pytest.param({'extra': 'field'}, id='extra-field'),
+]
+
+
+@pytest.mark.parametrize('changes', LESSON_INVALID_CHANGES)
+def test_lesson_invalid_field_is_refused_and_nothing_is_written(lesson_store, changes):
+    records, namespace = lesson_store
+    with pytest.raises(InvalidLessonRecordError):
+        records.put_lesson(namespace, make_lesson(**changes))
+    assert records.list_lessons(namespace) == []
+
+
+def test_lesson_missing_field_is_refused_and_nothing_is_written(lesson_store):
+    records, namespace = lesson_store
+    record = make_lesson()
+    del record['category']
+    with pytest.raises(InvalidLessonRecordError):
+        records.put_lesson(namespace, record)
+    assert records.list_lessons(namespace) == []
+
+
+def test_lesson_refusal_names_the_field_and_never_its_value(lesson_store):
+    records, namespace = lesson_store
+    with pytest.raises(InvalidLessonRecordError) as raised:
+        records.put_lesson(namespace, make_lesson(statement='SECRET-RULE-TEXT\n'))
+    assert 'statement' in str(raised.value)
+    assert 'SECRET-RULE-TEXT' not in str(raised.value)
+
+
+# -- update (compare-and-set on status) -------------------------------------------
+
+
+def test_lesson_update_with_the_expected_status_applies_the_change(lesson_store):
+    records, namespace = lesson_store
+    lesson = make_lesson()
+    records.put_lesson(namespace, lesson)
+    updated = records.update_lesson(
+        namespace,
+        lesson['lesson_id'],
+        expected_status='open',
+        status='muted',
+        muted_until=MUTED_UNTIL,
+    )
+    assert updated == {**lesson, 'status': 'muted', 'muted_until': MUTED_UNTIL}
+    assert records.get_lesson(namespace, lesson['lesson_id']) == updated
+
+
+def test_lesson_update_with_a_different_current_status_conflicts_and_changes_nothing(
+    lesson_store,
+):
+    records, namespace = lesson_store
+    lesson = make_lesson()
+    records.put_lesson(namespace, lesson)
+    with pytest.raises(LessonStatusConflictError):
+        records.update_lesson(
+            namespace, lesson['lesson_id'], expected_status='proposed', status='closed'
+        )
+    assert records.get_lesson(namespace, lesson['lesson_id']) == lesson
+
+
+@pytest.mark.parametrize(
+    'changes',
+    [
+        pytest.param({'statement': 'Rewritten rule.'}, id='statement'),
+        pytest.param({'team': 'team-b'}, id='team'),
+        pytest.param({'category': 'docs'}, id='category'),
+        pytest.param({'created_ts': NOW.isoformat()}, id='created-ts'),
+    ],
+)
+def test_lesson_update_of_a_field_outside_the_allowed_set_is_refused(lesson_store, changes):
+    records, namespace = lesson_store
+    lesson = make_lesson()
+    records.put_lesson(namespace, lesson)
+    with pytest.raises(InvalidLessonRecordError):
+        records.update_lesson(namespace, lesson['lesson_id'], expected_status='open', **changes)
+    assert records.get_lesson(namespace, lesson['lesson_id']) == lesson
+
+
+def test_lesson_update_whose_result_is_invalid_is_refused_and_changes_nothing(lesson_store):
+    records, namespace = lesson_store
+    lesson = make_lesson()
+    records.put_lesson(namespace, lesson)
+    with pytest.raises(InvalidLessonRecordError):
+        records.update_lesson(namespace, lesson['lesson_id'], expected_status='open', muted_until='soon')
+    assert records.get_lesson(namespace, lesson['lesson_id']) == lesson
+
+
+def test_lesson_update_of_an_unknown_id_is_a_key_error(lesson_store):
+    records, namespace = lesson_store
+    with pytest.raises(KeyError):
+        records.update_lesson(namespace, 'd' * 32, expected_status='open', status='closed')
+
+
+# -- delete of closed lessons -----------------------------------------------------
+
+
+def test_lesson_delete_closed_before_deletes_only_closed_lessons_strictly_before_the_cutoff(
+    lesson_store,
+):
+    records, namespace = lesson_store
+    cutoff = NOW - timedelta(days=90)
+    old_closed = make_lesson(
+        status='closed', closed_ts=(cutoff - timedelta(days=1)).isoformat()
+    )
+    at_cutoff = make_lesson(status='closed', closed_ts=cutoff.isoformat())
+    recent_closed = make_lesson(
+        status='closed', closed_ts=(NOW - timedelta(days=10)).isoformat()
+    )
+    old_open = make_lesson(
+        status='open', created_ts=(cutoff - timedelta(days=200)).isoformat()
+    )
+    for lesson in (old_closed, at_cutoff, recent_closed, old_open):
+        records.put_lesson(namespace, lesson)
+    assert records.delete_lessons_closed_before(namespace, cutoff) == 1
+    survivors = {row['lesson_id'] for row in records.list_lessons(namespace)}
+    assert survivors == {at_cutoff['lesson_id'], recent_closed['lesson_id'], old_open['lesson_id']}
+
+
+def test_lesson_delete_stops_at_its_limit(lesson_store):
+    records, namespace = lesson_store
+    for days in (10, 9, 8):
+        closed_at = (NOW - timedelta(days=days)).isoformat()
+        records.put_lesson(namespace, make_lesson(status='closed', closed_ts=closed_at))
+    assert records.delete_lessons_closed_before(namespace, NOW, limit=2) == 2
+    assert len(records.list_lessons(namespace)) == 1
+
+
+def test_lesson_delete_naive_cutoff_is_refused(lesson_store):
+    records, namespace = lesson_store
+    with pytest.raises(NaiveCutoffError):
+        records.delete_lessons_closed_before(namespace, datetime(2026, 12, 1))
+
+
+# -- per-team learning state -------------------------------------------------------
+
+
+def test_lesson_state_of_an_unseen_team_is_the_default(lesson_store):
+    records, namespace = lesson_store
+    assert records.get_rule_learning_state(namespace, 'core') == {
+        'team': 'core',
+        'last_assign_ts': None,
+        'draft_ts': [],
+        'last_notify_ts': None,
+    }
+
+
+def test_lesson_state_round_trips(lesson_store):
+    records, namespace = lesson_store
+    state = make_state(
+        last_assign_ts=NOW.isoformat(),
+        draft_ts=[NOW.isoformat(), (NOW + timedelta(hours=1)).isoformat()],
+        last_notify_ts=NOW.isoformat(),
+    )
+    records.put_rule_learning_state(namespace, 'core', state)
+    assert records.get_rule_learning_state(namespace, 'core') == state
+
+
+def test_lesson_state_draft_ts_at_its_bound_is_accepted(lesson_store):
+    records, namespace = lesson_store
+    state = make_state(draft_ts=[NOW.isoformat()] * 50)
+    records.put_rule_learning_state(namespace, 'core', state)
+    assert records.get_rule_learning_state(namespace, 'core') == state
+
+
+def test_lesson_state_with_too_many_draft_timestamps_is_refused_and_nothing_is_written(
+    lesson_store,
+):
+    records, namespace = lesson_store
+    with pytest.raises(InvalidLessonRecordError):
+        records.put_rule_learning_state(
+            namespace, 'core', make_state(draft_ts=[NOW.isoformat()] * TOO_MANY_DRAFTS)
+        )
+    assert records.get_rule_learning_state(namespace, 'core') == make_state()
+
+
+@pytest.mark.parametrize(
+    'state',
+    [
+        pytest.param(make_state('other'), id='team-mismatch'),
+        pytest.param({**make_state(), 'extra': 1}, id='extra-field'),
+        pytest.param({k: v for k, v in make_state().items() if k != 'draft_ts'}, id='missing-field'),
+        pytest.param(make_state(draft_ts=[NOW.replace(tzinfo=None).isoformat()]), id='naive-draft'),
+        pytest.param(make_state(last_assign_ts='yesterday'), id='bad-last-assign'),
+    ],
+)
+def test_lesson_invalid_state_is_refused_and_nothing_is_written(lesson_store, state):
+    records, namespace = lesson_store
+    with pytest.raises(InvalidLessonRecordError):
+        records.put_rule_learning_state(namespace, 'core', state)
+    assert records.get_rule_learning_state(namespace, 'core') == make_state()
+
+
+# -- namespaces ------------------------------------------------------------------
+
+
+def test_other_namespace_lessons_and_state_never_appear(
+    lesson_store, lesson_serves_other_namespaces
+):
+    records, namespace = lesson_store
+    if not lesson_serves_other_namespaces:
+        with pytest.raises(UnknownNamespaceError):
+            records.list_lessons(OTHER_NAMESPACE)
+        return
+    records.put_lesson(OTHER_NAMESPACE, make_lesson())
+    records.put_rule_learning_state(OTHER_NAMESPACE, 'core', make_state(draft_ts=[NOW.isoformat()]))
+    assert records.list_lessons(namespace) == []
+    assert records.get_rule_learning_state(namespace, 'core') == make_state()
+    assert records.list_lessons(OTHER_NAMESPACE) != []

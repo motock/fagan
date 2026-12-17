@@ -9,6 +9,10 @@ in practice.
 
 ## [Unreleased]
 
+### Added
+
+- **Rule lessons store (ADR 0018):** the record store gains an optional lesson capability: a team's lesson catalog (closed categories, a 200-character single-line statement, a status with compare-and-set updates) and a per-team learning-state record. The in-memory and file stores implement it; nothing writes lessons yet. See `pipeline/rule_lesson_records.py` and REFERENCE.md.
+
 ### Changed
 
 - **Masking forge text takes linear time:** `pipeline/story_evidence.py` redacts a long unbroken run of name characters, or a secret name followed by many spaces, without quadratic backtracking, so one long forge comment can no longer hold a scheduler tick. The masked text is unchanged.

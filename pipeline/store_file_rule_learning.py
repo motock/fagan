@@ -16,11 +16,13 @@ does. The file store is the host of this view and supplies ``_plans_dir``.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
 import tempfile
 import threading
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -37,9 +39,23 @@ from pipeline.rule_learning_records import (
     validate_prune_args,
     validate_signal,
 )
+from pipeline.rule_lesson_records import (
+    DEFAULT_LESSON_LIMIT,
+    DuplicateLessonError,
+    apply_lesson_update,
+    default_learning_state,
+    select_lessons,
+    split_closed_before,
+    validate_learning_state,
+    validate_lesson,
+    validate_lesson_id,
+    validate_list_lessons_args,
+    validate_team,
+    validate_update_request,
+)
 from pipeline.store import FileRecords
 from pipeline.store_prune import is_older_than
-from pipeline.store_records import validate_namespace
+from pipeline.store_records import RecordStoreError, validate_namespace
 
 logger = logging.getLogger(__name__)
 
@@ -193,3 +209,152 @@ class FileCorrectionSignals:
             if dropped:
                 self._write_lines(kept)
             return dropped
+
+
+LESSON_FILE_NAME = 'rule-lessons.json'
+STATE_FILE_NAME = 'rule-learning-state.json'
+
+
+def _replace_text(path: Path, text: str) -> None:
+    """Replace the file at ``path`` with ``text`` atomically; a failure leaves the old file."""
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f'.{path.name}-', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+class FileLessonRecords:
+    """The rule-lesson capability over one :class:`pipeline.store.FileStore`.
+
+    Lessons are one JSON list in ``rule-lessons.json`` and learning state one JSON
+    object keyed by team in ``rule-learning-state.json``. Every write rewrites its
+    whole file through :func:`_replace_text`, under the process-wide lock.
+
+    A file that is not valid JSON is refused, not repaired: a read or a write
+    raises :class:`RecordStoreError` and leaves the file as it was.
+    """
+
+    def __init__(self, store: Any, plans_dir: Path | None = None) -> None:
+        self._store = store
+        # ``None`` reads the store's plans directory live; a directory binds this view to one place.
+        self._plans_dir = plans_dir
+
+    def _refuse_other_namespace(self, namespace: str) -> None:
+        validate_namespace(namespace)
+        FileRecords(self._store)._refuse_other_namespace(namespace)
+
+    def _directory(self) -> Path:
+        return self._plans_dir if self._plans_dir is not None else self._store._plans_dir()
+
+    def _read_document(self, name: str, empty: Any) -> Any:
+        try:
+            text = (self._directory() / name).read_text(encoding='utf-8')
+        except FileNotFoundError:
+            return empty()
+        try:
+            return json.loads(text)
+        except ValueError:
+            raise RecordStoreError(f'{name} is not valid JSON') from None
+
+    def _write_document(self, name: str, document: Any) -> None:
+        directory = self._directory()
+        directory.mkdir(parents=True, exist_ok=True)
+        _replace_text(directory / name, json.dumps(document, sort_keys=True, indent=2) + '\n')
+
+    def _read_lessons(self) -> list[dict]:
+        return self._read_document(LESSON_FILE_NAME, list)
+
+    def _read_states(self) -> dict[str, dict]:
+        return self._read_document(STATE_FILE_NAME, dict)
+
+    def put_lesson(self, namespace: str, record: dict) -> None:
+        """Record one lesson; a repeated id is refused and nothing is written."""
+        self._refuse_other_namespace(namespace)
+        validate_lesson(record)
+        with _FILE_LOCK:
+            rows = self._read_lessons()
+            if any(row['lesson_id'] == record['lesson_id'] for row in rows):
+                raise DuplicateLessonError('lesson id already recorded')
+            rows.append(record)
+            self._write_document(LESSON_FILE_NAME, rows)
+
+    def get_lesson(self, namespace: str, lesson_id: str) -> dict | None:
+        """Return a copy of the lesson with ``lesson_id``, or ``None`` when there is none."""
+        self._refuse_other_namespace(namespace)
+        validate_lesson_id(lesson_id)
+        with _FILE_LOCK:
+            rows = self._read_lessons()
+        for row in rows:
+            if row['lesson_id'] == lesson_id:
+                return row
+        return None
+
+    def list_lessons(
+        self,
+        namespace: str,
+        *,
+        team: str | None = None,
+        statuses: Iterable[str] | None = None,
+        limit: int = DEFAULT_LESSON_LIMIT,
+    ) -> list[dict]:
+        """Return the matching lessons, oldest first."""
+        self._refuse_other_namespace(namespace)
+        selected = validate_list_lessons_args(team=team, statuses=statuses, limit=limit)
+        with _FILE_LOCK:
+            rows = self._read_lessons()
+        return select_lessons(rows, team=team, statuses=selected, limit=limit)
+
+    def update_lesson(
+        self, namespace: str, lesson_id: str, *, expected_status: str, **changes: Any
+    ) -> dict:
+        """Change a lesson's allowed fields if its status is ``expected_status``; return the result."""
+        self._refuse_other_namespace(namespace)
+        validate_lesson_id(lesson_id)
+        validate_update_request(expected_status, changes)
+        with _FILE_LOCK:
+            rows = self._read_lessons()
+            for index, row in enumerate(rows):
+                if row['lesson_id'] == lesson_id:
+                    updated = apply_lesson_update(row, expected_status, changes)
+                    rows[index] = updated
+                    self._write_document(LESSON_FILE_NAME, rows)
+                    return copy.deepcopy(updated)
+        raise KeyError('unknown lesson')
+
+    def delete_lessons_closed_before(
+        self, namespace: str, cutoff: datetime, limit: int = DEFAULT_PRUNE_LIMIT
+    ) -> int:
+        """Delete up to ``limit`` closed lessons closed strictly before ``cutoff``; return the count."""
+        self._refuse_other_namespace(namespace)
+        validate_prune_args(namespace, cutoff, limit)
+        with _FILE_LOCK:
+            kept, dropped = split_closed_before(self._read_lessons(), cutoff, limit)
+            if dropped:
+                self._write_document(LESSON_FILE_NAME, kept)
+            return dropped
+
+    def get_rule_learning_state(self, namespace: str, team: str) -> dict:
+        """Return a copy of ``team``'s learning state, or the default when none is stored."""
+        self._refuse_other_namespace(namespace)
+        validate_team(team)
+        with _FILE_LOCK:
+            state = self._read_states().get(team)
+        return default_learning_state(team) if state is None else copy.deepcopy(state)
+
+    def put_rule_learning_state(self, namespace: str, team: str, state: dict) -> None:
+        """Store ``team``'s learning state, replacing any earlier one."""
+        self._refuse_other_namespace(namespace)
+        validate_learning_state(team, state)
+        with _FILE_LOCK:
+            states = self._read_states()
+            states[team] = state
+            self._write_document(STATE_FILE_NAME, states)

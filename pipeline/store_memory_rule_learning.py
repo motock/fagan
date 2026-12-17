@@ -9,6 +9,7 @@ caller never holds a reference into the store.
 from __future__ import annotations
 
 import copy
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
@@ -23,6 +24,20 @@ from pipeline.rule_learning_records import (
     validate_list_args,
     validate_new_signal,
     validate_prune_args,
+)
+from pipeline.rule_lesson_records import (
+    DEFAULT_LESSON_LIMIT,
+    DuplicateLessonError,
+    apply_lesson_update,
+    default_learning_state,
+    select_lessons,
+    split_closed_before,
+    validate_learning_state,
+    validate_lesson,
+    validate_lesson_id,
+    validate_list_lessons_args,
+    validate_team,
+    validate_update_request,
 )
 from pipeline.store_records import validate_namespace
 
@@ -97,3 +112,98 @@ class MemoryCorrectionSignalsMixin:
             if dropped:
                 table[namespace] = kept
             return dropped
+
+
+class MemoryLessonRecordsMixin:
+    """The rule-lesson methods of :class:`pipeline.store_memory.InMemoryRecordStore`.
+
+    Like the signal methods, lessons and learning state are not transactional:
+    each call is one write, so none joins the store's undo log.
+    """
+
+    _lock: Any
+
+    def _lesson_table(self, namespace: str) -> dict[str, dict]:
+        """Return the lessons of ``namespace`` keyed by id, created on first use."""
+        return self.__dict__.setdefault('_rule_lessons', {}).setdefault(namespace, {})
+
+    def _state_table(self, namespace: str) -> dict[str, dict]:
+        """Return the learning state of ``namespace`` keyed by team, created on first use."""
+        return self.__dict__.setdefault('_rule_learning_states', {}).setdefault(namespace, {})
+
+    def put_lesson(self, namespace: str, record: dict) -> None:
+        """Record one lesson in ``namespace``; a repeated id is refused."""
+        validate_namespace(namespace)
+        validate_lesson(record)
+        with self._lock:
+            table = self._lesson_table(namespace)
+            if record['lesson_id'] in table:
+                raise DuplicateLessonError('lesson id already recorded')
+            table[record['lesson_id']] = copy.deepcopy(record)
+
+    def get_lesson(self, namespace: str, lesson_id: str) -> dict | None:
+        """Return a copy of the lesson with ``lesson_id``, or ``None`` when there is none."""
+        validate_namespace(namespace)
+        validate_lesson_id(lesson_id)
+        with self._lock:
+            row = self._lesson_table(namespace).get(lesson_id)
+            return None if row is None else copy.deepcopy(row)
+
+    def list_lessons(
+        self,
+        namespace: str,
+        *,
+        team: str | None = None,
+        statuses: Iterable[str] | None = None,
+        limit: int = DEFAULT_LESSON_LIMIT,
+    ) -> list[dict]:
+        """Return the matching lessons in ``namespace``, oldest first."""
+        validate_namespace(namespace)
+        selected = validate_list_lessons_args(team=team, statuses=statuses, limit=limit)
+        with self._lock:
+            rows = list(self._lesson_table(namespace).values())
+            return select_lessons(rows, team=team, statuses=selected, limit=limit)
+
+    def update_lesson(
+        self, namespace: str, lesson_id: str, *, expected_status: str, **changes: Any
+    ) -> dict:
+        """Change a lesson's allowed fields if its status is ``expected_status``; return the result."""
+        validate_namespace(namespace)
+        validate_lesson_id(lesson_id)
+        validate_update_request(expected_status, changes)
+        with self._lock:
+            table = self._lesson_table(namespace)
+            row = table.get(lesson_id)
+            if row is None:
+                raise KeyError('unknown lesson')
+            updated = apply_lesson_update(row, expected_status, changes)
+            table[lesson_id] = updated
+            return copy.deepcopy(updated)
+
+    def delete_lessons_closed_before(
+        self, namespace: str, cutoff: datetime, limit: int = DEFAULT_PRUNE_LIMIT
+    ) -> int:
+        """Delete up to ``limit`` closed lessons closed strictly before ``cutoff``; return the count."""
+        validate_prune_args(namespace, cutoff, limit)
+        with self._lock:
+            table = self._lesson_table(namespace)
+            kept, dropped = split_closed_before(list(table.values()), cutoff, limit)
+            if dropped:
+                table.clear()
+                table.update({row['lesson_id']: row for row in kept})
+            return dropped
+
+    def get_rule_learning_state(self, namespace: str, team: str) -> dict:
+        """Return a copy of ``team``'s learning state, or the default when none is stored."""
+        validate_namespace(namespace)
+        validate_team(team)
+        with self._lock:
+            state = self._state_table(namespace).get(team)
+            return default_learning_state(team) if state is None else copy.deepcopy(state)
+
+    def put_rule_learning_state(self, namespace: str, team: str, state: dict) -> None:
+        """Store ``team``'s learning state, replacing any earlier one."""
+        validate_namespace(namespace)
+        validate_learning_state(team, state)
+        with self._lock:
+            self._state_table(namespace)[team] = copy.deepcopy(state)

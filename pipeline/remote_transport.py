@@ -67,6 +67,7 @@ from app.oidc import (
     build_identity_provider,
 )
 
+from .access_log import install_access_log_filter
 from .actor import bind_correlation_id, bind_principal, request_correlation_id
 from .audit import append_host_audit
 from .authorization import enforcement_enabled
@@ -653,6 +654,7 @@ def run_http(app: Any, host: str, port: int, **uvicorn_kwargs: Any) -> None:
 
     if server_class is not None and original_handle_exit is not None:
         server_class.handle_exit = _handle_exit
+    install_access_log_filter()
     try:
         uvicorn_kwargs["timeout_graceful_shutdown"] = GRACEFUL_SHUTDOWN_SECONDS
         uvicorn.run(app, host=host, port=port, **uvicorn_kwargs)

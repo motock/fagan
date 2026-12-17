@@ -187,6 +187,8 @@ in practice.
 
 ### Fixed
 
+- **The web access log no longer records query strings:** uvicorn wrote the full request target, so `/auth/callback?code=...&state=...` put a sign-in code in the log and `/auth/login?login_hint=...` put an email address there. `pipeline/access_log.py` strips the query from every `uvicorn.access` line (`/auth/callback?[query removed]`, status kept) and is installed by `app/dashboard.py` and `run_http` in `pipeline/remote_transport.py`.
+
 - **A second agent is refused while a story's recorded agent still runs:** dispatch, the pre-spawn fence, `unblock_story`, `retry_parked_story` and `python -m pipeline.unpark` refuse a status that restarts the story (`todo`, `interrupted`, `changes_requested`, `tests_passed`) while the recorded agent's pid is a live, non-zombie process whose working directory is inside the story's worktree. A note-only or file-only unblock is still accepted (`pipeline/dispatch_fence.py`, `pipeline/unpark.py`).
 
 - **A long merge request's newest notes are read:** the GitLab notes read now starts from the most recently updated note and pages through up to 10 pages of 100, instead of reading only the first page oldest first. On a merge request with more than 100 notes, the newest comments the poller wants were never read. A page that is short, or whose last note is no newer than `since`, ends the read; a repeated note id is kept once. Hitting the page cap logs one WARNING with the host and the page count (`pipeline/forge_gitlab_poll.py`).

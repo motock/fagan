@@ -260,9 +260,16 @@ def render_context_block_with_digests(
     ``_fitting_indexes``); the output stays in ``resolved`` order. The digests
     are in render order and exclude any optional source skipped for budget, so
     they name exactly the context the prompt carries.
+
+    A source whose text is empty after ``.strip()`` (for example an empty
+    policy folder) is not present: it gets no section, no skip line and no
+    digest, and it does not count as a policy section for the preamble or the
+    budget. When every source is empty the result is ``("", [])``. Such a
+    source is never an error, even when it is required.
     """
     if max_total_chars < 1:
         raise ValueError("max_total_chars must be a positive integer")
+    resolved = [source for source in resolved if source["text"].strip()]
     if not resolved:
         return "", []
     sections = [_render_section(source) for source in resolved]

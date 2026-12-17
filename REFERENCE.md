@@ -2093,6 +2093,11 @@ test run, the dispatch baseline and the native `claude` agent all keep the
 operator settings, because the wrap is the job client that reads them (to
 start) and forwards its own allow-list.
 
+When a wrap could not complete the graded test run (exit 124, 125 or 126 with a
+`job runner: <reason>` last stderr line), the failed story's `failure_reason` reads
+`the job runner did not complete the test run (<reason>)`; any other red run keeps
+`tests failed (exit <code>)`, and the story still ends `failed`.
+
 Local-family dispatches of a `scoped` story receive `LOCAL_AGENT_TEST_SCOPE`
 (JSON: acceptance paths, CI failing ids on a `ci_rework`, base branch), so the
 agent's own done-gate runs the same scope instead of the full suite. The

@@ -101,7 +101,8 @@ def _set_failed_grade_reason(story: dict[str, Any], check_sha: str | None) -> No
     story.pop("failure_reason", None)
     returncode = (story.get("last_test_check") or {}).get("returncode")
     if returncode not in (None, 0):
-        story["failure_reason"] = tests_failed_reason(returncode)
+        stderr = (story.get("last_test_check") or {}).get("stderr_tail") or ""
+        story["failure_reason"] = tests_failed_reason(returncode, stderr)
     elif returncode == 0:
         lint = story.get("last_lint_check") or {}
         dead = story.get("last_dead_code_check") or []

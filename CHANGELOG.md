@@ -187,6 +187,8 @@ in practice.
 
 ### Fixed
 
+- **A job runner that did not complete the test run is named in the failure reason:** with `PIPELINE_COMMAND_WRAP_PLUGIN` set, a test run the wrap could not complete (exit 124, 125 or 126 with a `job runner: <reason>` last stderr line) gives the failed story `the job runner did not complete the test run (<reason>)` instead of `tests failed (exit N)`, so an operator is not sent looking for a test fault. Any other result keeps the existing text, and the story still ends `failed`. See REFERENCE.md, "Test scope".
+
 - **A configured command wrap gets the operator settings in its test runs:** with `PIPELINE_COMMAND_WRAP_PLUGIN` set, the graded test run, the dispatch baseline and the native `claude` agent keep the `PIPELINE_*` and `LOCAL_AGENT_*` settings and `REPO_ROOT` (`pipeline/clean_env.py`, `test_run_env`), because the wrap's job client reads them to start. Before, a hosted run failed with exit 126 (`toolchain setting unreadable`). Without a wrap the settings are still removed. A dispatch baseline that the wrap could not complete (exit 124, 125 or 126 with a `job runner: <reason>` last stderr line, `pipeline/tenant_exec.py`, `incomplete_run_reason`) is not recorded, and a cached one from before this change is run again. See REFERENCE.md, "Test scope" and "Command wrap".
 
 - **The web access log no longer records query strings:** uvicorn wrote the full request target, so `/auth/callback?code=...&state=...` put a sign-in code in the log and `/auth/login?login_hint=...` put an email address there. `pipeline/access_log.py` strips the query from every `uvicorn.access` line (`/auth/callback?[query removed]`, status kept) and is installed by `app/dashboard.py` and `run_http` in `pipeline/remote_transport.py`.

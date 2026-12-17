@@ -151,7 +151,14 @@ def _begin_login(config: core.OidcLoginConfig, request: Request) -> Response:
             429, core.TOO_MANY_REQUESTS, "pending_logins_at_capacity", clear_state=False
         )
 
-    core.logger.info("OIDC login started")
+    # Only the exact value ``sso`` counts, and only the first value of a repeated
+    # parameter: anything else is the default door, exactly as before.
+    doors = request.query_params.getlist("door")
+    sso_door = config.identity_first_door and bool(doors) and doors[0] == "sso"
+    if sso_door:
+        core.logger.info("OIDC login started", extra={"door": "sso"})
+    else:
+        core.logger.info("OIDC login started")
     params = {
         "response_type": "code",
         "client_id": config.client_id,
@@ -162,7 +169,14 @@ def _begin_login(config: core.OidcLoginConfig, request: Request) -> Response:
         "code_challenge": core.pkce_challenge(verifier),
         "code_challenge_method": "S256",
     }
-    if config.idp_hint:
+    if sso_door:
+        # The door only removes the operator's hint; the request never chooses
+        # a hint value. A ``login_hint`` that fails validation is dropped, and
+        # the login starts all the same.
+        login_hint = core.valid_login_hint(request.query_params.get("login_hint"))
+        if login_hint is not None:
+            params["login_hint"] = login_hint
+    elif config.idp_hint:
         # The operator's value only: the request is never a source for this.
         params["kc_idp_hint"] = config.idp_hint
     location = _with_query(endpoints["authorization_endpoint"], params)

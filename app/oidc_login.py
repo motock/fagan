@@ -93,6 +93,16 @@ ENV_IDP_HINT = "PIPELINE_OIDC_IDP_HINT"
 #: so a trailing newline can never pass as part of the alias.
 _IDP_HINT_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
+#: ``1`` lets ``/auth/login?door=sso`` omit ``kc_idp_hint``, so the identity
+#: provider shows its identity-first page instead of the operator's hint.
+ENV_LOGIN_IDENTITY_FIRST = "PIPELINE_OIDC_LOGIN_IDENTITY_FIRST"
+
+#: The longest ``login_hint`` accepted: the RFC 5321 address limit.
+LOGIN_HINT_MAX = 254
+_LOGIN_HINT_DOMAIN_PATTERN = re.compile(
+    r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?"
+)
+
 #: Optional in-network origin used only for server-side fetches (discovery and
 #: the token exchange). The browser still redirects to the public issuer; the
 #: identity provider keeps issuing tokens under that public name. Without it a
@@ -217,6 +227,8 @@ class OidcLoginConfig:
     #: The operator's identity-provider alias, sent as ``kc_idp_hint``. Never
     #: taken from a request.
     idp_hint: str = ""
+    #: When true, ``/auth/login?door=sso`` omits ``kc_idp_hint``. Off by default.
+    identity_first_door: bool = False
 
 
 @dataclass
@@ -361,6 +373,13 @@ def load_config(env: Mapping[str, str] | None = None) -> OidcLoginConfig:
             "identity-provider alias of 1-64 letters, digits, '-' or '_'"
         )
 
+    identity_first = (source.get(ENV_LOGIN_IDENTITY_FIRST) or "").strip()
+    if identity_first not in ("", "0", "1"):
+        # As for the hint, the value is not echoed.
+        raise OidcLoginConfigError(
+            f"OIDC login misconfigured: {ENV_LOGIN_IDENTITY_FIRST} must be 1 or 0"
+        )
+
     return OidcLoginConfig(
         enabled=True,
         client_id=values[ENV_CLIENT_ID],
@@ -370,7 +389,29 @@ def load_config(env: Mapping[str, str] | None = None) -> OidcLoginConfig:
         internal_base_url=internal_base,
         allow_private=allow_private,
         idp_hint=idp_hint,
+        identity_first_door=identity_first == "1",
     )
+
+
+def valid_login_hint(raw: object) -> str | None:
+    """Return the stripped ``login_hint`` if it is a plausible email address.
+
+    This is a syntactic guard on a value that only pre-fills a form; it is not
+    an authentication input. Anything else returns None.
+    """
+    if not isinstance(raw, str):
+        return None
+    value = raw.strip()
+    if not 3 <= len(value) <= LOGIN_HINT_MAX:
+        return None
+    if not value.isascii() or not value.isprintable() or " " in value:
+        return None
+    local, separator, domain = value.partition("@")
+    if not separator or not local or "@" in domain or "." not in domain:
+        return None
+    if _LOGIN_HINT_DOMAIN_PATTERN.fullmatch(domain) is None:
+        return None
+    return value
 
 
 def _read_client_secret(config: OidcLoginConfig) -> str:

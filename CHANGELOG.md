@@ -9,10 +9,6 @@ in practice.
 
 ## [Unreleased]
 
-### Added
-
-- **The org context provider receives the plan's repository:** `org_sources(namespace, repo=None)` is passed `repo` as `host/owner/name` (from the plan's `repo_url`, else the checkout's `origin`) when the method accepts it; a one-argument provider is called as before. See REFERENCE.md, "Plan-level `context` block" (ADR 0018, decision 5).
-
 ### Changed
 
 - **Masking forge text takes linear time:** `pipeline/story_evidence.py` redacts a long unbroken run of name characters, or a secret name followed by many spaces, without quadratic backtracking, so one long forge comment can no longer hold a scheduler tick. The masked text is unchanged.
@@ -52,6 +48,7 @@ in practice.
 
 ### Added
 
+- **The org context provider receives the plan's repository:** `org_sources(namespace, repo=None)` is passed `repo` as `host/owner/name` (from the plan's `repo_url`, else the checkout's `origin`) when the method accepts it; a one-argument provider is called as before. See REFERENCE.md, "Plan-level `context` block" (ADR 0018, decision 5).
 - **A caller learns why a repository could not be cloned:** a repository read or `save_plan` whose clone fails now answers a fixed `cause` beside `repository_not_available` or the error: `clone_access_denied` (the forge refused the credential, or the repository is not visible to it), `clone_timed_out`, or `clone_failed`. The cause is answered only after the access hook grants the read, never with `repository_access_refused`, and git's text is never returned. See REFERENCE.md, "Repository read tools".
 - **Operator MCP read of correction signals (ADR 0018):** `list_correction_signals` answers the bound namespace's correction signals, newest first, with identifiers and excerpt lengths but never excerpt text. It is local only: remote callers are refused before the handler runs. See REFERENCE.md, "Correction signals (ADR 0018)".
 - **A team approver decides held PR-comment guidance:** `POST /api/plans/{plan}/stories/{story}/guidance/{guidance_id}` with `{"action": "approve"}` applies a comment that draft mode held on the story, and `{"action": "dismiss"}` drops it; a dismiss that leaves a story parked only by that hold restores `pr_open` when the story has a pull request. It needs `plan:approve`, refuses the chat origin, and answers without the comment text (ADR 0017, decision 17).

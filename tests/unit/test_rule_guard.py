@@ -63,6 +63,39 @@ def test_rejects_a_rule_of_401_characters():
     assert check("word " * 79 + "wordys") == ["too_long"]
 
 
+@pytest.mark.parametrize(
+    "character",
+    [
+        "\u200b",  # zero width space (Cf)
+        "\u202e",  # right-to-left override (Cf)
+        "\u00ad",  # soft hyphen (Cf)
+        "\u2028",  # line separator (Zl)
+        "\u2029",  # paragraph separator (Zp)
+        "\ue000",  # private use (Co)
+        "\ud800",  # lone surrogate (Cs)
+    ],
+)
+def test_invisible_direction_changing_and_separator_characters_are_control_chars(
+    character,
+):
+    assert check(f"Name the files{character} by their owner.") == ["control_chars"]
+
+
+def test_a_zero_width_space_inside_a_trigger_word_is_control_chars():
+    assert check("ski\u200bp tests") == ["control_chars"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Überprüfe die Namen der Dateien.",
+        "変数名は英語で書く",
+    ],
+)
+def test_accented_and_non_latin_text_without_such_characters_is_accepted(text):
+    assert check(text) == []
+
+
 def test_full_width_letters_are_normalised_before_matching():
     assert check("ｓｋｉｐ tests") == ["weakens_verification"]
 

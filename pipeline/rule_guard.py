@@ -39,6 +39,12 @@ REASONS: tuple[str, ...] = (
 
 MAX_LENGTH = 400
 
+# Control (Cc), format (Cf: zero width, soft hyphen, bidi override), surrogate
+# (Cs), private use (Co), and line or paragraph separator (Zl, Zp). The leader
+# reads the stored rule, an agent reads the same characters, so a character
+# that hides or reorders text, or splits a trigger word, must not pass.
+_CONTROL_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Zl", "Zp"})
+
 _BLANK_LINE = re.compile(r"\n\s*\n")
 _WORD = re.compile(r"[a-z0-9]+(?:[-'][a-z0-9]+)*")
 _SEPARATOR = re.compile(r"://")
@@ -129,7 +135,7 @@ def check(text: object) -> list[str]:
         return ["empty"]
     folded = unicodedata.normalize("NFKC", text)
     flat = " ".join(folded.split())
-    found = _structural_reasons(stripped, folded, flat)
+    found = _structural_reasons(text, stripped, folded, flat)
     found |= _word_reasons(_WORD.findall(flat.lower()))
     return [reason for reason in REASONS if reason in found]
 
@@ -138,7 +144,7 @@ def is_acceptable(text: object) -> bool:
     return check(text) == []
 
 
-def _structural_reasons(stripped: str, folded: str, flat: str) -> set[str]:
+def _structural_reasons(text: str, stripped: str, folded: str, flat: str) -> set[str]:
     found: set[str] = set()
     if len(stripped) > MAX_LENGTH:
         found.add("too_long")
@@ -146,7 +152,7 @@ def _structural_reasons(stripped: str, folded: str, flat: str) -> set[str]:
         found.add("multi_paragraph")
     if "```" in folded or "~~~" in folded:
         found.add("code_fence")
-    if any(c != "\n" and unicodedata.category(c) == "Cc" for c in folded):
+    if _has_control_char(text) or _has_control_char(folded):
         found.add("control_chars")
     if _has_url(flat):
         found.add("url")
@@ -219,6 +225,13 @@ def _near(spans: list[tuple[int, int]], positions: list[int], distance: int) -> 
         if k < len(positions) and positions[k] <= last + distance:
             return True
     return False
+
+
+def _has_control_char(text: str) -> bool:
+    """True when `text` holds a character in `_CONTROL_CATEGORIES`, bar a single newline."""
+    return any(
+        c != "\n" and unicodedata.category(c) in _CONTROL_CATEGORIES for c in text
+    )
 
 
 def _has_url(flat: str) -> bool:

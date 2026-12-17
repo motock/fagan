@@ -3,10 +3,14 @@
 The grade path decides when a reason applies; this module owns the text.
 Nothing here copies agent or test output into a reason: the auth hint is a
 fixed sentence, added only when a fixed marker shows up in the tail of the
-agent log.
+agent log. The one thing copied from output is the fixed-format reason code a
+command wrap writes when its job runner did not complete a test run
+(`tenant_exec.incomplete_run_reason`).
 """
 
 import os
+
+from .tenant_exec import incomplete_run_reason
 
 TEST_NOT_FOUND_RETURNCODE = 127
 AUTH_FAILURE_MARKERS = (
@@ -22,7 +26,10 @@ UNUSED_CODE_NAMES_SHOWN = 3
 UNUSED_CODE_REASON_MAX = 300
 
 
-def tests_failed_reason(returncode: int) -> str:
+def tests_failed_reason(returncode: int, stderr: str = "") -> str:
+    runner_reason = incomplete_run_reason(returncode, stderr)
+    if runner_reason is not None:
+        return f"the job runner did not complete the test run ({runner_reason})"
     if returncode == TEST_NOT_FOUND_RETURNCODE:
         return "test command not found on the pipeline host (exit 127)"
     return f"tests failed (exit {returncode})"

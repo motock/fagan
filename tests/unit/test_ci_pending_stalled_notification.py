@@ -154,7 +154,7 @@ class TestExpiredPendingWritesWarningRecord:
         _write_manifest(
             plan_dir, "go",
             {"P1": _story(
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=old,
             )},
         )
@@ -180,7 +180,7 @@ class TestExpiredPendingWritesWarningRecord:
         _write_manifest(
             plan_dir, "go",
             {"P1": _story(
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=old,
             )},
         )
@@ -208,7 +208,7 @@ class TestExpiredPendingWritesWarningRecord:
         _write_manifest(
             plan_dir, "go",
             {"P1": _story(
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=old,
             )},
         )
@@ -234,7 +234,7 @@ class TestStillPendingEmitsNoStalledRecord:
         _write_manifest(
             plan_dir, "go",
             {"P1": _story(
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=fresh,
             )},
         )
@@ -259,7 +259,7 @@ class TestStillPendingEmitsNoStalledRecord:
         _write_manifest(
             plan_dir, "go",
             {"P1": _story(
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=fresh,
             )},
         )
@@ -268,7 +268,7 @@ class TestStillPendingEmitsNoStalledRecord:
         man = _read_manifest(plan_dir, "go")
         story = man["stories"]["P1"]
         assert story.get("ci_pending_since") == fresh
-        assert story.get("ci_pending_sha") == "recordedsha"
+        assert story.get("ci_pending_sha") == "stub-head"
 
 
 # ---------------------------------------------------------------------------
@@ -285,7 +285,7 @@ class TestPassingCiEmitsNoStalledRecord:
         _write_manifest(
             plan_dir, "go",
             {"P1": _story(
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=fresh,
             )},
         )
@@ -314,7 +314,7 @@ class TestExistingGenericGateNotificationStillEmitted:
         _write_manifest(
             plan_dir, "go",
             {"P1": _story(
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=old,
             )},
         )
@@ -345,7 +345,7 @@ class TestExistingGenericGateNotificationStillEmitted:
             plan_dir, "go",
             {"P1": _story(
                 merge_attempts=MERGE_MAX_ATTEMPTS - 1,
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=old,
             )},
         )
@@ -374,7 +374,7 @@ class TestPendingFieldsAreStillCleared:
         _write_manifest(
             plan_dir, "go",
             {"P1": _story(
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=old,
             )},
         )
@@ -402,7 +402,7 @@ class TestPendingFieldsAreStillCleared:
             plan_dir, "go",
             {"P1": _story(
                 merge_attempts=1,
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=old,
             )},
         )
@@ -430,7 +430,7 @@ class TestFiresOncePerEpisode:
         _write_manifest(
             plan_dir, "go",
             {"P1": _story(
-                ci_pending_sha="recordedsha",
+                ci_pending_sha="stub-head",
                 ci_pending_since=old,
             )},
         )

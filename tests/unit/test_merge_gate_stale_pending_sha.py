@@ -24,7 +24,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 import pipeline.ci as _pipeline_ci
-import pipeline.server as p
+import pipeline.server  # noqa: F401 - loads the app wiring before pipeline.* imports
 from pipeline import config as _owner_config
 from pipeline import persistence as _persistence_owner
 from pipeline import pr as _pr_owner
@@ -95,7 +95,9 @@ def _patch_merge_boundaries(monkeypatch, ci_once, *, rebase_push):
         _pipeline_ci, "_ci_status",
         lambda *a, **k: pytest.fail("_ci_status (blocking) called by tick"),
     )
-    monkeypatch.setattr(p, "_rebase_and_push_for_merge", _moving_tip(rebase_push, tip))
+    monkeypatch.setattr(
+        "pipeline.advance._rebase_and_push_for_merge", _moving_tip(rebase_push, tip)
+    )
     monkeypatch.setattr(
         _pipeline_ci, "_reverify_acceptance",
         lambda story, worktree, key, **k: {"state": "pass"},
@@ -291,7 +293,7 @@ class TestPendingShaUnchangedWhenNotStale:
     ):
         calls = {"rp": 0}
         monkeypatch.setattr(
-            p, "_rebase_and_push_for_merge", _recording_rebase(calls)
+            "pipeline.advance._rebase_and_push_for_merge", _recording_rebase(calls)
         )
         story = _story(ci_pending_sha=OLD_SHA)
         del story["review_verdict_sha"]
@@ -306,7 +308,7 @@ class TestPendingShaUnchangedWhenNotStale:
     ):
         calls = {"rp": 0}
         monkeypatch.setattr(
-            p, "_rebase_and_push_for_merge", _recording_rebase(calls)
+            "pipeline.advance._rebase_and_push_for_merge", _recording_rebase(calls)
         )
         story = _story(review_verdict_sha="", ci_pending_sha=OLD_SHA)
 

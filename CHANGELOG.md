@@ -48,6 +48,8 @@ in practice.
 
 ### Added
 
+- **Rule text guard (ADR 0018, decision 12):** `pipeline/rule_guard.py` `check(text)` returns fixed reason tokens for drafted rule text (length, paragraphs, code fences, control characters, URLs, emails, secrets, and lexical matches for weakened verification, widened reach, data sending, meta-instructions and gate authority). It is a lexical tripwire and never the control. See REFERENCE.md, "Correction signals (ADR 0018)".
+
 - **Rule proposals store (ADR 0018):** the record store gains an optional proposal capability: a draft rule for a lesson, kept with its status (`pending`, `refused_guard`, `expired`), its delivered flag and its guard reason tokens (never a refused draft's text). The in-memory and file stores implement it; nothing writes proposals yet. See `pipeline/rule_proposal_records.py` and REFERENCE.md.
 - **An empty context source renders nothing (ADR 0018, decision 17):** a context source whose resolved text is empty or whitespace-only (for example an empty team policy folder, which the enterprise provider now adds while rule proposals are on) gets no section, no skip line and no digest, and it does not add the policy preamble. A policy source that is still empty costs nothing in the prompt. See REFERENCE.md, "Plan-level `context` block".
 - **Rule lessons store (ADR 0018):** the record store gains an optional lesson capability: a team's lesson catalog (closed categories, a 200-character single-line statement, a status with compare-and-set updates) and a per-team learning-state record. The in-memory and file stores implement it; nothing writes lessons yet. See `pipeline/rule_lesson_records.py` and REFERENCE.md.

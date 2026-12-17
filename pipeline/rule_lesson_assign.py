@@ -97,15 +97,18 @@ def _server_store() -> Any:
 
 
 def run_assign(
-    namespace: str, team: str, *, now: datetime, policy_text: str = ""
+    namespace: str, team: str, *, now: datetime, policy_text: str = "", store: Any = None
 ) -> AssignResult:
-    """Assign the team's oldest unassigned signals in one model call, at most once a day."""
+    """Assign the team's oldest unassigned signals in one model call, at most once a day.
+
+    ``store`` is the record store to act on; when omitted, the server's store is used.
+    """
     if (
         effective_setting(SETTING_KEY, namespace=namespace, team=team, repo="")["value"]
         is not True
     ):
         return AssignResult(called=False, reason="disabled")
-    store = _server_store()
+    store = _server_store() if store is None else store
     signals = signal_records(store)
     lessons = lesson_records(store)
     if signals is None or lessons is None:

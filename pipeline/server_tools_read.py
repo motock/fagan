@@ -23,6 +23,7 @@ from .repo_read_access import (
     read_root_kwargs,
 )
 from .rule_learning_records import MAX_SIGNAL_LIMIT, signal_records
+from .rule_proposal_records import PROPOSAL_STATUSES, proposal_records
 from .story_ci_read import get_story_ci
 from .story_evidence import (  # noqa: F401  (get_story_events is re-exported)
     REDACTED,
@@ -470,6 +471,66 @@ def list_correction_signals(
     }
 
 
+_PROPOSAL_LIMIT_MAX = 200
+
+
+def _proposal_summary(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "proposal_id": row["proposal_id"],
+        "lesson_id": row["lesson_id"],
+        "team": row["team"],
+        "repo": row["repo"],
+        "status": row["status"],
+        "scope": row["scope"],
+        "target_file": row["target_file"],
+        "category": row["category"],
+        "evidence_count": len(row["evidence"]),
+        "reason_tokens": row["reason_tokens"],
+        "model": row["model"],
+        "ts": row["ts"],
+        "rule_text": row["rule_text"],
+        "rationale": row["rationale"],
+    }
+
+
+def list_rule_proposals(
+    team: str | None = None, status: str | None = None, limit: int = 50
+) -> dict[str, Any]:
+    """
+    Return the bound namespace's rule proposals, newest first, for the operator.
+
+    team: optional team name; only that team's proposals are returned.
+    status: optional one of pending, refused_guard, expired.
+    limit: most proposals to return, 1 to 200.
+
+    Each entry carries identifiers, status, scope, target file, category, the
+    evidence count, reason tokens, the model and the time, with the rule text and
+    rationale. A refused proposal carries no text. A store without the proposal
+    capability answers {"ok": True, "available": False, "proposals": []}.
+    Out-of-range or wrongly typed arguments answer {"ok": False, "error": "bad_argument"}.
+    """
+    if status is not None and status not in PROPOSAL_STATUSES:
+        return dict(_BAD_ARGUMENT)
+    if not _in_range(limit, 1, _PROPOSAL_LIMIT_MAX):
+        return dict(_BAD_ARGUMENT)
+    if team is not None and not isinstance(team, str):
+        return dict(_BAD_ARGUMENT)
+    records = proposal_records(correction_signals._server_store())
+    if records is None:
+        return {"ok": True, "available": False, "proposals": []}
+    rows = records.list_rule_proposals(
+        current_namespace(),
+        team=team,
+        statuses=None if status is None else (status,),
+        limit=limit,
+    )
+    return {
+        "ok": True,
+        "available": True,
+        "proposals": [_proposal_summary(row) for row in rows],
+    }
+
+
 TOOLS = (
     list_repositories,
     read_repository_file,
@@ -479,4 +540,5 @@ TOOLS = (
     get_story,
     get_story_ci,
     list_correction_signals,
+    list_rule_proposals,
 )

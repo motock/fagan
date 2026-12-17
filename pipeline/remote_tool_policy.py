@@ -149,7 +149,9 @@ _REFUSAL = "This tool is not available over the remote transport."
 #: grant to a plan action (``plan:ingest``) is held by every authenticated
 #: principal on an ownerless resource, so it cannot stand for the decision. They
 #: are refused by default deny before the handler runs.
-REMOTE_HOST_REFUSED = frozenset({"decompose_plan", "list_correction_signals"})
+REMOTE_HOST_REFUSED = frozenset(
+    {"decompose_plan", "list_correction_signals", "list_rule_proposals"}
+)
 
 #: Tools that accept a server-side ``workspace`` path, which a remote caller may
 #: not supply. Refused when the argument is present and not ``None``.

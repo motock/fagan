@@ -263,3 +263,33 @@ def test_should_hand_the_tick_clock_to_the_batch_start(monkeypatch, other_intake
 
     assert len(seen) == 1
     assert seen[0] > datetime(2025, 1, 1, tzinfo=UTC).timestamp()
+
+
+def test_should_run_the_worker_as_the_scheduler_with_a_correlation_id(monkeypatch) -> None:
+    # Context variables do not cross into the thread: without an explicit bind the
+    # audit events the batch writes would name the local operator, not the scheduler.
+    from pipeline.actor import (
+        SYSTEM_SCHEDULER,
+        current_correlation_id,
+        current_principal,
+    )
+
+    seen: dict[str, object] = {}
+    done = threading.Event()
+
+    def _capture(now, *, store=None):
+        seen["principal"] = current_principal()
+        seen["correlation_id"] = current_correlation_id()
+        done.set()
+        return {}
+
+    monkeypatch.setattr(rule_proposal_batch, "run_rule_proposal_batch", _capture)
+    try:
+        assert rule_proposal_batch.start_rule_proposal_batch(NOW.timestamp(), store=object()) is True
+        assert done.wait(WAIT), "the worker never ran the batch"
+    finally:
+        if rule_proposal_batch._worker is not None:
+            rule_proposal_batch._worker.join(WAIT)
+
+    assert seen["principal"] == SYSTEM_SCHEDULER
+    assert seen["correlation_id"]

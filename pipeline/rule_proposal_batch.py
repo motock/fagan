@@ -23,7 +23,13 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from pipeline.actor import bind_namespace
+from pipeline.actor import (
+    SYSTEM_SCHEDULER,
+    bind_correlation_id,
+    bind_namespace,
+    bind_principal,
+    new_correlation_id,
+)
 from pipeline.correction_signals import SETTING_KEY
 from pipeline.rule_learning_records import (
     MAX_SIGNAL_LIMIT,
@@ -243,8 +249,11 @@ def run_rule_proposal_batch(now: float, *, store: Any = None) -> dict[str, int]:
 
 
 def _work(now: float, store: Any) -> None:
+    # Context variables do not cross into this thread; bind the scheduler here so the
+    # audit events the batch writes name the scheduler, as the tick's own work does.
     try:
-        run_rule_proposal_batch(now, store=store)
+        with bind_principal(SYSTEM_SCHEDULER), bind_correlation_id(new_correlation_id()):
+            run_rule_proposal_batch(now, store=store)
     except Exception as exc:  # noqa: BLE001 - the worker never raises; logged by type
         logger.warning(
             "rule proposal batch worker failed",

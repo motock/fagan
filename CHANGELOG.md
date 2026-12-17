@@ -171,6 +171,8 @@ in practice.
 
 ### Fixed
 
+- **A failing check with no job log gives the agent its findings:** when a failing check run, such as CodeQL's, has no job log, the rework message carries its annotations as `path:line`, title and message (bounded, redacted and labelled as data) instead of the newest workflow run's unrelated log. A listed failing check that yields neither is reported as no excerpt rather than another run's log (`pipeline/check_findings.py`, `pipeline/forge_github.py`). See REFERENCE.md, "get_story_ci".
+
 - A team's private repository clones and refreshes with the team's own forge token: a bound team namespace no longer falls back to the operator's token files, so a team without a token of its own can clone only public repositories. The first-read clone back-off is kept per namespace, so one team's failed clone no longer delays another team's attempt. See REFERENCE.md, "Repository read tools".
 
 - A repository whose `.fagan.json` lists a context source for the `decompose` phase is no longer refused as an invalid `.fagan.json`: `decompose_plan` now renders those sources after the goal, and `ingest_plan` accepts the repository and drops the `decompose` phase from the sources it merges into the plan. Before, both refused the repository (the phase was missing from the validator's allow-list, and the decompose tests stubbed it in). A plan's own `context` and the org-level sources still reject `decompose`.

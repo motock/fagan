@@ -325,7 +325,9 @@ caller bound to another namespace sees its ingested manifests and no drafts.
   `cancelled`, `not_started`, `unreadable` or `none`), and `checks` as `{name, state}` sorted by
   name (at most 100, `truncated: true` when cut). `failure_excerpt` is the masked
   failing-log excerpt, cut to 4,000 characters, and is returned only when the state
-  is `fail`. The branch is always `agent/<story_key>` in the plan's own repository;
+  is `fail`. When a failing check has no job log, as CodeQL's does not, the excerpt
+  holds that check's findings instead: its annotations as `path:line`, title and
+  message, one line each, at most 10, bounded and labelled as data. The branch is always `agent/<story_key>` in the plan's own repository;
   there is no branch, sha, repository or path argument. It reports CI even when
   `merge_ci_gate` is off. A story with no pull request is `{"available": false,
   "reason": "no_pull_request"}`; CI that cannot be read is `{"available": false,

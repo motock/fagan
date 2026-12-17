@@ -15,6 +15,7 @@ dispatch-time secret scan, size caps and digest snapshots.
 
 from __future__ import annotations
 
+import inspect
 import logging
 from collections.abc import Callable
 from typing import Any, Protocol, cast
@@ -39,15 +40,20 @@ _INVALID_SOURCES = "invalid_sources"
 
 
 class OrgContextProvider(Protocol):
-    def org_sources(self, namespace: str) -> list[dict]: ...
+    # ``repo`` is optional: a provider that takes only ``namespace`` keeps working.
+    def org_sources(self, namespace: str, repo: str | None = None) -> list[dict]: ...
 
 
-def plugin_org_sources(namespace: str) -> tuple[list[dict], str | None]:
+def plugin_org_sources(
+    namespace: str, repo: str | None = None
+) -> tuple[list[dict], str | None]:
     """Return ``(sources, error)`` for the provider's org sources in ``namespace``.
 
-    With no provider selected this returns ``([], None)`` and imports nothing.
-    An empty list is valid and means no sources. Any failure returns
-    ``([], PROVIDER_ERROR)`` and is audited with a reason token only.
+    ``repo`` is the plan's ``host/owner/name`` or ``None``; it reaches only a
+    provider whose ``org_sources`` accepts it. With no provider selected this
+    returns ``([], None)`` and imports nothing. An empty list is valid and means
+    no sources. Any failure returns ``([], PROVIDER_ERROR)`` and is audited with
+    a reason token only.
     """
     if plugin_spec(_SEAM) is None:
         return [], None
@@ -56,7 +62,7 @@ def plugin_org_sources(namespace: str) -> tuple[list[dict], str | None]:
         # plugin_spec() above is not None, so load_plugin returns a factory.
         provider = cast(Callable, load_plugin(_SEAM))()
         require_methods(provider, ("org_sources",), "org context provider")
-        result = provider.org_sources(namespace)
+        result = _call_org_sources(provider, namespace, repo)
         errors = _source_errors(result)
     except Exception as exc:  # noqa: BLE001 - any failure to consult must refuse
         logger.error(
@@ -71,6 +77,24 @@ def plugin_org_sources(namespace: str) -> tuple[list[dict], str | None]:
         )
         return [], _refuse(_INVALID_SOURCES)
     return result, None
+
+
+def _call_org_sources(provider: Any, namespace: str, repo: str | None) -> Any:
+    if _accepts_repo(provider.org_sources):
+        return provider.org_sources(namespace, repo=repo)
+    return provider.org_sources(namespace)
+
+
+def _accepts_repo(method: Callable) -> bool:
+    """True when ``method`` takes ``repo`` by keyword, or any keyword arguments."""
+    try:
+        parameters = inspect.signature(method).parameters
+    except (TypeError, ValueError):
+        return False
+    repo = parameters.get("repo")
+    if repo is not None and repo.kind is not inspect.Parameter.POSITIONAL_ONLY:
+        return True
+    return any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values())
 
 
 def merge_org_sources(

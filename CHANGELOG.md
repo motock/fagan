@@ -9,6 +9,10 @@ in practice.
 
 ## [Unreleased]
 
+### Added
+
+- **The org context provider receives the plan's repository:** `org_sources(namespace, repo=None)` is passed `repo` as `host/owner/name` (from the plan's `repo_url`, else the checkout's `origin`) when the method accepts it; a one-argument provider is called as before. See REFERENCE.md, "Plan-level `context` block" (ADR 0018, decision 5).
+
 ### Changed
 
 - **Masking forge text takes linear time:** `pipeline/story_evidence.py` redacts a long unbroken run of name characters, or a secret name followed by many spaces, without quadratic backtracking, so one long forge comment can no longer hold a scheduler tick. The masked text is unchanged.

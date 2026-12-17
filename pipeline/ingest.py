@@ -62,6 +62,7 @@ from .ownership import resolve_ownership
 from .plan_approval import approval_enabled, on_ingest
 from .plan_approval_notice import notify_approval_event, pending_notice_due
 from .repo_config import load_repo_config
+from .repo_identity import repo_identity
 from .service import _ServerRef
 from .sizing_by_class import class_aware_sizing_warning  # noqa: F401
 from .sizing_class import needs_small_story_caps, sizing_applies
@@ -490,12 +491,12 @@ def _story_key_conflict_error(
 
 # Org sources are read here, with the repo and plan levels, because plan context
 # resolution (``_merged_context``) is the single place the three levels merge.
-def _load_org_sources() -> tuple[list[dict], str | None]:
+def _load_org_sources(repo: str | None = None) -> tuple[list[dict], str | None]:
     """Return the file sources then the org context provider's, or an error."""
     file_sources, error = _load_org_file_sources()
     if error is not None:
         return [], error
-    provider_sources, error = plugin_org_sources(current_namespace())
+    provider_sources, error = plugin_org_sources(current_namespace(), repo=repo)
     if error is not None:
         return [], error
     return merge_org_sources(file_sources, provider_sources)
@@ -534,7 +535,7 @@ def _merged_context(plan: dict, repo_root: Path) -> tuple[dict | None, str | Non
     Returns ``(context, None)``, ``(None, None)`` when no level declares
     sources, or ``(None, error)`` when the merged list is invalid.
     """
-    org_sources, org_error = _load_org_sources()
+    org_sources, org_error = _load_org_sources(repo_identity(plan, repo_root))
     if org_error is not None:
         return None, org_error
     repo_config = load_repo_config(repo_root) or {}

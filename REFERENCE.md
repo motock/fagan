@@ -3215,9 +3215,14 @@ the text is matched and then dropped.
 
 GitLab (`pipeline/forge_gitlab_poll.py`) has no repository-wide notes endpoint,
 so the poller reads one merge request at a time: `GET
-projects/<path>/merge_requests/<iid>/notes?order_by=updated_at&sort=asc&per_page=100`
-through the adapter's own runner, so the team's `glab` token and CA bundle apply.
-System notes are dropped. `since` keeps a note whose `updated_at` (else
+projects/<path>/merge_requests/<iid>/notes?order_by=updated_at&sort=desc&per_page=100`
+(then `&page=N` from the second page on), newest updated first, through the
+adapter's own runner, so the team's `glab` token and CA bundle apply. The read
+stops at the first page that is short, or whose last note's `updated_at` is at
+or before `since`, and never reads more than 10 pages (1,000 notes). A note
+with no usable `updated_at` never ends the read. At the cap one WARNING is
+logged with the host and the page count, and the notes read so far are used.
+A failed page fails the whole read. System notes are dropped. `since` keeps a note whose `updated_at` (else
 `created_at`) is after it, so an edit is seen. A note whose `updated_at` differs
 from its `created_at` comes back with `edited_by_other=True` and is ignored: the
 notes API reports no last editor, so an edit by someone else cannot be told

@@ -16,19 +16,21 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from datetime import datetime
 from logging import getLogger
 from typing import TypeGuard
 from urllib.parse import quote
 
 from .forge import CISnapshot, CIStatusUnreadable, ForgeReadError, PrNote, RateBudget
 from .forge_gitlab import _PIPELINE_STATES, GitLabForge, _parse_mr_handle
-from .forge_gitlab_reads import parse_notes
+from .forge_gitlab_reads import _parse_time, parse_notes
 from .repo_clone import RepoUrlError, parse_repo_url
 
 logger = getLogger(__name__)
 
 _TIMEOUT_S = 30
 _NOTES_PER_PAGE = 100
+_MAX_NOTE_PAGES = 10
 _MAX_MRS = 10
 _MAX_COMMITS = 50
 
@@ -59,15 +61,66 @@ def rate_budget(repo_url: str) -> RateBudget | None:
 def mr_notes(handle: str, since: str | None) -> list[PrNote]:
     """The notes of the merge request ``handle``, oldest updated first.
 
-    ``since`` keeps notes whose ``updated_at`` is after it; see
-    :func:`pipeline.forge_gitlab_reads.parse_notes`. The response's rate headers
+    The newest notes are read first, page by page, until a page is short, its
+    last note is no newer than ``since``, or :data:`_MAX_NOTE_PAGES` pages have
+    been read. A bad ``since`` is ``malformed`` and makes no call. ``since``
+    keeps notes whose ``updated_at`` is after it; see
+    :func:`pipeline.forge_gitlab_reads.parse_notes`. Each page's rate headers
     are recorded for :func:`rate_budget`.
     """
     host, project, iid = _mr_parts(handle)
+    cutoff = _since_cutoff(since)
+    items = _read_note_pages(host, project, iid, cutoff)
+    return parse_notes(items, since, handle=handle)
+
+
+def _since_cutoff(since: str | None) -> datetime | None:
+    """``since`` as the instant :func:`parse_notes` compares against; a bad value is ``malformed``."""
+    if since is None:
+        return None
+    cutoff = _parse_time(since)
+    if cutoff is None:
+        raise ForgeReadError("malformed")
+    return cutoff
+
+
+def _read_note_pages(
+    host: str, project: str, iid: str, cutoff: datetime | None
+) -> list[object]:
+    """The raw note items of up to :data:`_MAX_NOTE_PAGES` pages, newest updated first.
+
+    An id seen on an earlier page is dropped, since a note can move between
+    pages while they are read. Items without an integer id are kept.
+    """
+    items: list[object] = []
+    seen_ids: set[int] = set()
+    for page in range(1, _MAX_NOTE_PAGES + 1):
+        page_items = _note_page(host, project, iid, page)
+        for item in page_items:
+            note_id = item.get("id") if isinstance(item, dict) else None
+            if isinstance(note_id, int) and not isinstance(note_id, bool):
+                if note_id in seen_ids:
+                    continue
+                seen_ids.add(note_id)
+            items.append(item)
+        if _ends_note_read(page_items, cutoff):
+            return items
+    logger.warning(
+        "gitlab merge request notes page cap reached: host=%s pages=%d",
+        host,
+        _MAX_NOTE_PAGES,
+    )
+    return items
+
+
+def _note_page(host: str, project: str, iid: str, page: int) -> list[object]:
+    """One page of merge-request notes; a payload that is not a list is an empty page."""
     path = (
         f"projects/{quote(project, safe='')}/merge_requests/{iid}/notes"
-        f"?order_by=updated_at&sort=asc&per_page={_NOTES_PER_PAGE}"
+        f"?order_by=updated_at&sort=desc&per_page={_NOTES_PER_PAGE}"
     )
+    if page > 1:
+        path += f"&page={page}"
     proc = _call(["glab", "api", "--hostname", host, "--include", path])
     if proc.returncode != 0:
         raise classify_glab_failure(proc.returncode, proc.stderr or "")
@@ -77,10 +130,23 @@ def mr_notes(handle: str, since: str | None) -> list[PrNote]:
         payload = json.loads(body or "[]")
     except ValueError as exc:
         raise ForgeReadError("unavailable") from exc
-    try:
-        return parse_notes(payload, since, handle=handle)
-    except ValueError as exc:
-        raise ForgeReadError("malformed") from exc
+    return payload if isinstance(payload, list) else []
+
+
+def _ends_note_read(page: list[object], cutoff: datetime | None) -> bool:
+    """True when ``page`` is the last one to read.
+
+    A short page is the last. Otherwise the read ends when ``since`` is set and
+    the page's last item has an ``updated_at`` at or before it; a missing or
+    unparseable ``updated_at`` never ends the read.
+    """
+    if len(page) < _NOTES_PER_PAGE:
+        return True
+    if cutoff is None or not page:
+        return False
+    last = page[-1]
+    updated = _parse_time(last.get("updated_at")) if isinstance(last, dict) else None
+    return updated is not None and updated <= cutoff
 
 
 def post_reply(handle: str, body: str) -> None:

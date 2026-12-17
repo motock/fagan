@@ -8,7 +8,9 @@ an autouse fixture clears it around every test.
 from __future__ import annotations
 
 import json
+import logging
 import subprocess
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -18,6 +20,7 @@ from pipeline.forge import ForgeReadError, PrNote, RateBudget
 
 HANDLE = "https://gitlab.com/acme/widgets/-/merge_requests/42"
 REPO_URL = "https://gitlab.com/acme/widgets"
+_EPOCH = datetime(2026, 12, 1, tzinfo=UTC)
 
 
 @pytest.fixture(autouse=True)
@@ -191,10 +194,179 @@ def test_mr_notes_argv_reads_the_mr_notes_sorted_by_updated_at_with_no_body():
     path = argv[5]
     assert path == (
         "projects/acme%2Fwidgets/merge_requests/42/notes"
-        "?order_by=updated_at&sort=asc&per_page=100"
+        "?order_by=updated_at&sort=desc&per_page=100"
     )
     assert "--input" not in argv
     assert run.call_args.kwargs.get("timeout") == 30
+
+
+def _stamp(minute):
+    return (_EPOCH + timedelta(minutes=minute)).isoformat()
+
+
+def _descending(first, last):
+    """Note ids newest first, as GitLab serves a page sorted by ``updated_at`` desc."""
+    return list(range(first, last - 1, -1))
+
+
+def _page(note_ids, *, headers=None, body="looks good"):
+    items = [
+        _note(i, _stamp(i), updated_at=_stamp(i), body=body) for i in note_ids
+    ]
+    return _completed(stdout=_with_headers(json.dumps(items), headers or {}))
+
+
+def _note_ids(notes):
+    return [note.note_id for note in notes]
+
+
+def test_mr_notes_reads_three_pages_and_returns_the_oldest_hundred():
+    pages = [
+        _page(_descending(250, 151)),
+        _page(_descending(150, 51)),
+        _page(_descending(50, 1)),
+    ]
+    with patch.object(
+        forge_gitlab_poll.subprocess, "run", side_effect=pages
+    ) as run:
+        notes = forge_gitlab_poll.mr_notes(HANDLE, None)
+
+    assert run.call_count == 3
+    paths = [call.args[0][5] for call in run.call_args_list]
+    assert paths[0].endswith("&sort=desc&per_page=100")
+    assert paths[1].endswith("&sort=desc&per_page=100&page=2")
+    assert paths[2].endswith("&sort=desc&per_page=100&page=3")
+    assert _note_ids(notes) == [f"n{i}" for i in range(1, 101)]
+
+
+def test_mr_notes_since_stops_after_the_page_whose_last_note_is_not_newer():
+    with patch.object(
+        forge_gitlab_poll.subprocess,
+        "run",
+        side_effect=[_page(_descending(250, 151))],
+    ) as run:
+        notes = forge_gitlab_poll.mr_notes(HANDLE, _stamp(245))
+
+    assert run.call_count == 1
+    assert _note_ids(notes) == [f"n{i}" for i in range(246, 251)]
+
+
+def test_mr_notes_stops_at_the_page_cap_and_logs_one_warning(caplog):
+    pages = [_page(_descending(1100 - 100 * k, 1001 - 100 * k)) for k in range(11)]
+    with (
+        caplog.at_level(logging.WARNING),
+        patch.object(
+            forge_gitlab_poll.subprocess, "run", side_effect=pages
+        ) as run,
+    ):
+        notes = forge_gitlab_poll.mr_notes(HANDLE, None)
+
+    assert run.call_count == 10
+    assert len(notes) == 100
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "gitlab.com" in warnings[0].getMessage()
+    assert "10" in warnings[0].getMessage()
+    assert "looks good" not in caplog.text
+
+
+def test_mr_notes_a_short_page_ends_the_read_with_no_warning(caplog):
+    pages = [_page(_descending(200, 101)), _page(_descending(100, 51))]
+    with (
+        caplog.at_level(logging.WARNING),
+        patch.object(
+            forge_gitlab_poll.subprocess, "run", side_effect=pages
+        ) as run,
+    ):
+        forge_gitlab_poll.mr_notes(HANDLE, None)
+
+    assert run.call_count == 2
+    assert [r for r in caplog.records if r.levelno == logging.WARNING] == []
+
+
+def test_mr_notes_a_note_repeated_across_pages_is_returned_once():
+    pages = [_page(_descending(150, 51)), _page(_descending(51, 2))]
+    with patch.object(
+        forge_gitlab_poll.subprocess, "run", side_effect=pages
+    ):
+        notes = forge_gitlab_poll.mr_notes(HANDLE, None)
+
+    assert _note_ids(notes) == [f"n{i}" for i in range(2, 102)]
+
+
+def test_mr_notes_rate_limited_on_page_two_raises_and_returns_nothing():
+    pages = [
+        _page(_descending(250, 151)),
+        _completed(returncode=1, stderr="HTTP 429 retry-after: 7"),
+    ]
+    with (
+        patch.object(
+            forge_gitlab_poll.subprocess, "run", side_effect=pages
+        ) as run,
+        pytest.raises(ForgeReadError) as exc,
+    ):
+        forge_gitlab_poll.mr_notes(HANDLE, None)
+
+    assert str(exc.value) == "rate_limited"
+    assert run.call_count == 2
+
+
+def test_mr_notes_rate_budget_is_the_budget_of_the_last_page_read():
+    pages = [
+        _page(
+            _descending(200, 101),
+            headers={"RateLimit-Limit": "2000", "RateLimit-Remaining": "1900"},
+        ),
+        _page(
+            _descending(100, 96),
+            headers={"RateLimit-Limit": "2000", "RateLimit-Remaining": "1800"},
+        ),
+    ]
+    with patch.object(forge_gitlab_poll.subprocess, "run", side_effect=pages):
+        forge_gitlab_poll.mr_notes(HANDLE, None)
+
+    assert forge_gitlab_poll.rate_budget(REPO_URL) == RateBudget(
+        remaining=1800, limit=2000, reset_at=None
+    )
+
+
+@pytest.mark.parametrize("updated_at", [None, "not-a-time"])
+def test_mr_notes_an_item_without_a_usable_updated_at_does_not_stop_the_read(
+    updated_at,
+):
+    undated = [
+        _note(i, _stamp(i), updated_at=updated_at) for i in _descending(200, 101)
+    ]
+    pages = [
+        _completed(stdout=_with_headers(json.dumps(undated), {})),
+        _page(_descending(100, 51)),
+    ]
+    with patch.object(
+        forge_gitlab_poll.subprocess, "run", side_effect=pages
+    ) as run:
+        forge_gitlab_poll.mr_notes(HANDLE, _stamp(0))
+
+    assert run.call_count == 2
+
+
+def test_mr_notes_an_unparseable_since_makes_no_call():
+    with (
+        patch.object(forge_gitlab_poll.subprocess, "run") as run,
+        pytest.raises(ForgeReadError) as exc,
+    ):
+        forge_gitlab_poll.mr_notes(HANDLE, "last tuesday")
+
+    assert str(exc.value) == "malformed"
+    run.assert_not_called()
+
+
+def test_mr_notes_a_payload_that_is_not_a_list_gives_no_notes():
+    with patch.object(
+        forge_gitlab_poll.subprocess,
+        "run",
+        return_value=_completed(stdout=_with_headers('{"message": "nope"}', {})),
+    ):
+        assert forge_gitlab_poll.mr_notes(HANDLE, None) == []
 
 
 def test_mr_notes_returns_parsed_notes_for_the_handle():

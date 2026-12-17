@@ -109,6 +109,18 @@ def _no_plugin_configured(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PIPELINE_CONTEXT_CONFIG", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _git_search_stops_at_tmp_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # ``git -C`` walks up parent directories. Without this ceiling a tmp_path
+    # that sits inside a checkout with an origin (pytest --basetemp inside a
+    # clone) would resolve that checkout's origin and break the "no origin" cases.
+    # The ceiling is tmp_path's parent: git checks the directory itself, then
+    # never climbs past the ceiling.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+
+
 @pytest.fixture
 def audits(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     records: list[dict] = []

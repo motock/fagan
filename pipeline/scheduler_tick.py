@@ -192,9 +192,11 @@ def run_drain_phase(d) -> None:
 
 
 def run_intake_phases() -> None:
-    """Jira, GitHub Issues, operator-plugin intake and repo instructions
-    proposals, each in its own try/except so a failure never affects the tick.
-    Only the exception type is logged; intake text and tokens never reach a log.
+    """Jira, GitHub Issues, GitLab Issues, operator-plugin intake, repo instructions
+    proposals and the rule-proposal batch, each in its own try/except so a failure
+    never affects the tick. The batch is started in its own worker thread and never
+    joined, so a slow model call cannot hold the tick. Only the exception type is
+    logged; intake text and tokens never reach a log.
     """
     try:
         from pipeline import jira_intake
@@ -243,6 +245,16 @@ def run_intake_phases() -> None:
     except Exception as exc:  # noqa: BLE001 - a proposal failure never breaks the tick
         logger.warning(
             "repo instructions proposals failed during tick",
+            extra={"error_type": type(exc).__name__},
+        )
+
+    try:
+        from pipeline import rule_proposal_batch
+
+        rule_proposal_batch.start_rule_proposal_batch(_home.time.time())
+    except Exception as exc:  # noqa: BLE001 - a proposal batch failure never breaks the tick
+        logger.warning(
+            "rule proposal batch failed during tick",
             extra={"error_type": type(exc).__name__},
         )
 

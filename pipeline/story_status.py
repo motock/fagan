@@ -34,7 +34,12 @@ from .detached_grade import (
     collect_detached_grade,  # noqa: F401
     start_detached_grade,  # noqa: F401
 )
-from .failure_reasons import auth_failure_hint, tests_failed_reason
+from .failure_reasons import (
+    LINT_FAILED_REASON,
+    auth_failure_hint,
+    tests_failed_reason,
+    unused_code_reason,
+)
 from .git_ops import _commit_wip, _untrack_scratchpad  # noqa: F401
 from .no_progress import classify_no_progress  # noqa: F401
 from .parsers import (
@@ -84,6 +89,19 @@ def _save_story_on_fresh_copy(plan_name, story_key, story, manifest, keys_at_ent
     bound_records.put_manifest(server_bindings.server()._store, plan_name, merge_into_fresh_manifest(
         server_bindings.server()._store, plan_name, story_key, story, manifest, keys_at_entry=keys_at_entry,
         story_at_entry=story_at_entry))
+
+
+def _static_gate_reason(story: dict[str, Any], check_sha: str | None) -> str:
+    """Reason for a red grade whose test command passed: lint, else dead code.
+
+    A lint record counts only when its sha is this grade's, and a dead-code
+    list is read only after the lint check passed this grade (see the caller).
+    """
+    lint = story.get("last_lint_check") or {}
+    if lint.get("returncode") not in (None, 0) and lint.get("sha") == check_sha:
+        return LINT_FAILED_REASON
+    dead = story.get("last_dead_code_check") or []
+    return unused_code_reason(dead) if dead else ""
 
 
 def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
@@ -224,8 +242,10 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
 
     # The reason names this attempt only: a pass drops any reason an earlier
     # attempt left, and a red test run gets its exit code. Output is never
-    # copied into the reason. A red grade whose test command passed (lint or
-    # dead-code) has no new reason to give, so the stale one is dropped.
+    # copied into the reason. A red grade whose test command passed names the
+    # static gate that failed it (lint first, then dead code), else the stale
+    # reason is dropped. Lint runs before the dead-code gate and skips it on a
+    # red lint, so a dead-code list only counts when lint passed this grade.
     if story["status"] == "tests_passed":
         story.pop("failure_reason", None)
     elif story["status"] == "failed":
@@ -233,6 +253,10 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
         returncode = (story.get("last_test_check") or {}).get("returncode")
         if returncode not in (None, 0):
             story["failure_reason"] = tests_failed_reason(returncode)
+        elif returncode == 0:
+            static_reason = _static_gate_reason(story, check_sha)
+            if static_reason:
+                story["failure_reason"] = static_reason
 
     result = check_no_new_commit_since_review(
         plan_name, story_key, story, manifest, worktree, _story_keys, story_at_entry=_story_at_entry)

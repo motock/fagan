@@ -152,6 +152,11 @@ def _find_dead_new_functions(worktree: Path, base_branch: str) -> list[str]:
         for fn_name in sorted(new_names):
             if fn_name.startswith("__") and fn_name.endswith("__"):
                 continue  # dunder - never a candidate
+            if fn_name.startswith("test_"):
+                # pytest collects a module-level test_* function by name, even
+                # when nothing calls it (shared conformance modules). The cost:
+                # an unused production function named test_* is not reported.
+                continue
             try:
                 grep = subprocess.run(
                     ["git", "grep", "--count", "-w", fn_name],

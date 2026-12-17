@@ -215,6 +215,37 @@ def test_fails_open_on_git_error(tmp_path):
     assert p._find_dead_new_functions(not_a_repo, "master") == []
 
 
+def test_shared_pytest_function_is_not_reported(tmp_path):
+    """A module-level `test_*` function in a shared conformance module is
+    collected by pytest by name, so it is never reported as dead. An
+    unused helper beside it still is, and so is a name that only starts
+    with `testing`: the skip matches the `test_` prefix, not `test`."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git("init", "-q", "-b", "master", cwd=repo)
+    _git("config", "user.email", "t@t", cwd=repo)
+    _git("config", "user.name", "t", cwd=repo)
+    (repo / "mod.py").write_text("def existing_helper():\n    return 'hi'\n")
+    _git("add", "mod.py", cwd=repo)
+    _git("commit", "-q", "-m", "init", cwd=repo)
+
+    _git("checkout", "-q", "-b", "feature", cwd=repo)
+    (repo / "pipeline" / "testing").mkdir(parents=True)
+    (repo / "pipeline" / "testing" / "x.py").write_text(
+        "def test_shared_case(store):\n    assert store\n\n\n"
+        "def helper():\n    return 1\n\n\n"
+        "def testing_helper():\n    return 2\n"
+    )
+    _git("add", "pipeline/testing/x.py", cwd=repo)
+    _git("commit", "-q", "-m", "add shared conformance", cwd=repo)
+
+    result = p._find_dead_new_functions(repo, "master")
+    assert result == [
+        "pipeline/testing/x.py:helper",
+        "pipeline/testing/x.py:testing_helper",
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Layer 2: check_story_status wiring
 # ---------------------------------------------------------------------------

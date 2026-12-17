@@ -563,17 +563,166 @@ def test_should_log_a_model_error_by_exception_type_only(store, backend, caplog)
     assert "MODEL-ERROR-DETAIL" not in caplog.text
 
 
-def test_should_refuse_an_oversized_prompt_as_model_error_without_calling(
+def test_should_send_the_newest_lessons_that_fit_when_the_catalog_is_large(
     store, backend
 ):
-    for _ in range(300):
-        add_lesson(store, statement="a" * 200)
+    lessons = [
+        add_lesson(
+            store,
+            statement="a" * 200,
+            last_signal_ts=(NOW - timedelta(minutes=300 - i)).isoformat(),
+        )
+        for i in range(300)
+    ]
     add_signal(store)
+
+    run()
+
+    assert len(backend.calls) == 1
+    prompt = backend.calls[0]["prompt"]
+    assert len(prompts.ASSIGN_SYSTEM) + len(prompt) <= rpm.INPUT_CHAR_LIMIT
+    assert lessons[-1]["lesson_id"] in prompt
+    assert lessons[0]["lesson_id"] not in prompt
+
+
+def test_should_send_fewer_than_fifty_large_signals_oldest_first_within_the_limit(
+    store, backend
+):
+    signals = [
+        add_signal(
+            store,
+            minutes_ago=60 - i,
+            excerpt="x" * 600,
+            files=["f" * 200] * 20,
+        )
+        for i in range(50)
+    ]
+    backend.answer = answer(
+        *[{"signal_id": row["signal_id"], "none": True} for row in signals]
+    )
+
+    result = run()
+
+    prompt = backend.calls[0]["prompt"]
+    sent = prompt_signal_ids(prompt)
+    assert 0 < len(sent) < 50
+    assert sent == {row["signal_id"] for row in signals[: len(sent)]}
+    assert len(prompts.ASSIGN_SYSTEM) + len(prompt) <= rpm.INPUT_CHAR_LIMIT
+    assert result.none == len(sent)
+    assert assignment_of(store, signals[0]) == ("none", None)
+    assert assignment_of(store, signals[-1]) == (None, None)
+
+
+def test_should_drop_a_lesson_that_was_not_sent_in_the_prompt(store, backend):
+    lessons = [
+        add_lesson(
+            store,
+            statement="a" * 200,
+            last_signal_ts=(NOW - timedelta(minutes=300 - i)).isoformat(),
+        )
+        for i in range(300)
+    ]
+    signal = add_signal(store)
+    backend.answer = answer(
+        {"signal_id": signal["signal_id"], "lesson_id": lessons[0]["lesson_id"]}
+    )
+
+    result = run()
+
+    assert lessons[0]["lesson_id"] not in backend.calls[0]["prompt"]
+    assert result.dropped == 1
+    assert result.assigned == 0
+    assert assignment_of(store, signal) == (None, None)
+
+
+def test_should_drop_a_signal_that_was_not_sent_in_the_prompt(store, backend):
+    signals = [
+        add_signal(
+            store,
+            minutes_ago=60 - i,
+            excerpt="x" * 600,
+            files=["f" * 200] * 20,
+        )
+        for i in range(50)
+    ]
+    backend.answer = answer({"signal_id": signals[-1]["signal_id"], "none": True})
+
+    result = run()
+
+    assert signals[-1]["signal_id"] not in prompt_signal_ids(backend.calls[0]["prompt"])
+    assert result.dropped == 1
+    assert result.none == 0
+    assert assignment_of(store, signals[-1]) == (None, None)
+
+
+def test_should_record_model_error_when_the_model_refuses_the_input_size(
+    store, backend, monkeypatch
+):
+    add_signal(store)
+
+    def refuse(**_kwargs):
+        raise rpm.RuleProposerInputTooLarge("input too large")
+
+    monkeypatch.setattr(rpm, "call_rule_proposer", refuse)
 
     result = run()
 
     assert result == AssignResult(called=True, reason="model_error")
     assert backend.calls == []
+
+
+def test_should_leave_the_signal_unassigned_when_saving_the_new_lesson_fails(
+    store, backend, monkeypatch
+):
+    signal = add_signal(store)
+
+    def store_down(*_args, **_kwargs):
+        raise RuntimeError("store unavailable")
+
+    monkeypatch.setattr(store, "put_lesson", store_down)
+    backend.answer = answer(
+        {
+            "signal_id": signal["signal_id"],
+            "new_lesson": {"statement": NEW_STATEMENT, "category": "testing"},
+        }
+    )
+
+    result = run()
+
+    assert result.dropped == 1
+    assert result.new_lessons == 0
+    assert assignment_of(store, signal) == (None, None)
+
+
+def test_should_drop_a_signal_pruned_after_the_batch_was_read(
+    store, backend, monkeypatch
+):
+    pruned = add_signal(store, minutes_ago=30)
+    kept = add_signal(store, minutes_ago=20)
+    newest = add_signal(store, minutes_ago=10)
+    captured: list[dict] = []
+    monkeypatch.setattr(
+        audit, "append_host_audit", lambda **kwargs: captured.append(kwargs)
+    )
+    backend.before_answer = lambda: store.prune_correction_signals(
+        NS, older_than=NOW - timedelta(minutes=25)
+    )
+    backend.answer = answer(
+        {"signal_id": pruned["signal_id"], "none": True},
+        {"signal_id": kept["signal_id"], "none": True},
+        {"signal_id": newest["signal_id"], "none": True},
+    )
+
+    result = run()
+
+    assert result.none == 2
+    assert result.dropped == 1
+    assert assignment_of(store, kept) == ("none", None)
+    assert assignment_of(store, newest) == ("none", None)
+    assert len(captured) == 1
+    assert captured[0]["outcome"] == "succeeded"
+    assert captured[0]["detail"]["dropped"] == 1
+    assert captured[0]["detail"]["signals"] == 3
 
 
 def test_should_not_overwrite_a_signal_assigned_after_the_batch_was_read(

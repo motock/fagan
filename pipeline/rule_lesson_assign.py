@@ -51,6 +51,8 @@ ASSIGN_INTERVAL = timedelta(hours=24)
 ASSIGN_CATALOG_STATUSES = ("open", "proposed", "muted")
 POLICY_CHAR_LIMIT = 8000
 MAX_NEW_LESSONS_PER_CALL = 20
+# Catalog room kept while signals are added, so a large batch cannot crowd out the catalog.
+CATALOG_RESERVE_CHARS = 15000
 AUDIT_ACTION = "rule_lesson.assigned"
 FAILED_REASONS = ("model_error", "invalid_answer")
 
@@ -125,8 +127,8 @@ def run_assign(
         statuses=ASSIGN_CATALOG_STATUSES,
         limit=DEFAULT_LESSON_LIMIT,
     )
-    newest = batch[-1]
-    prompt = _build_prompt(policy_text, catalog, batch)
+    prompt, sent_batch, sent_catalog = _fit_input(policy_text, catalog, batch)
+    newest = sent_batch[-1]
     try:
         answer, model = rule_proposal_model.call_rule_proposer(
             system=ASSIGN_SYSTEM,
@@ -147,7 +149,7 @@ def run_assign(
         return _finish(
             namespace,
             team,
-            batch_size=len(batch),
+            batch_size=len(sent_batch),
             model=None,
             tally=_Tally(),
             reason="model_error",
@@ -161,15 +163,20 @@ def run_assign(
         return _finish(
             namespace,
             team,
-            batch_size=len(batch),
+            batch_size=len(sent_batch),
             model=model,
             tally=_Tally(),
             reason="invalid_answer",
         )
-    applier = _Applier(namespace, team, now, signals, lessons, batch, catalog)
+    applier = _Applier(namespace, team, now, signals, lessons, sent_batch, sent_catalog)
     tally = applier.apply(items)
     return _finish(
-        namespace, team, batch_size=len(batch), model=model, tally=tally, reason=None
+        namespace,
+        team,
+        batch_size=len(sent_batch),
+        model=model,
+        tally=tally,
+        reason=None,
     )
 
 
@@ -180,37 +187,97 @@ def _within_interval(last_assign_ts: str | None, now: datetime) -> bool:
     )
 
 
-def _build_prompt(policy_text: str, catalog: list[dict], batch: list[dict]) -> str:
+def _fit_input(
+    policy_text: str, catalog: list[dict], batch: list[dict]
+) -> tuple[str, list[dict], list[dict]]:
+    """Return the prompt and the signals and lessons it carries, sized to the model's input limit.
+
+    Signals go in oldest first and the first one is always sent. While signals
+    are added, room for the catalog is held back: the smaller of its full size
+    and CATALOG_RESERVE_CHARS. The catalog then fills the remaining room newest
+    first. Signals and lessons that do not fit stay out of the prompt, and the
+    caller records only what was sent.
+    """
+    newest_first = sorted(
+        catalog,
+        key=lambda row: datetime.fromisoformat(row["last_signal_ts"]),
+        reverse=True,
+    )
+    catalog_lines = [_catalog_line(row) for row in newest_first]
+    signal_lines = [_signal_line(row) for row in batch]
+    room = (
+        rule_proposal_model.INPUT_CHAR_LIMIT
+        - len(ASSIGN_SYSTEM)
+        - len(_render(policy_text, [], []))
+    )
+    reserve = min(_section_length(catalog_lines), CATALOG_RESERVE_CHARS)
+    signal_chars = 0
+    sent_signals = 0
+    for line in signal_lines:
+        cost = _line_cost(line)
+        if sent_signals and signal_chars + cost + reserve > room:
+            break
+        signal_chars += cost
+        sent_signals += 1
+    catalog_budget = room - signal_chars
+    catalog_chars = 0
+    sent_catalog: list[dict] = []
+    for row, line in zip(newest_first, catalog_lines):
+        cost = _line_cost(line)
+        if catalog_chars + cost > catalog_budget:
+            break
+        catalog_chars += cost
+        sent_catalog.append(row)
+    prompt = _render(
+        policy_text,
+        [_catalog_line(row) for row in sent_catalog],
+        signal_lines[:sent_signals],
+    )
+    return prompt, batch[:sent_signals], sent_catalog
+
+
+def _render(policy_text: str, catalog_lines: list[str], signal_lines: list[str]) -> str:
     lines = [
         DATA_PREAMBLE,
         "POLICY TEXT:",
         policy_text[:POLICY_CHAR_LIMIT],
         "CATEGORIES: " + json.dumps(list(LESSON_CATEGORIES)),
         "LESSON CATALOG (one JSON object per line):",
-    ]
-    lines += [
-        json.dumps(
-            {
-                "lesson_id": row["lesson_id"],
-                "statement": row["statement"],
-                "category": row["category"],
-            }
-        )
-        for row in catalog
-    ]
-    lines.append("SIGNALS (one JSON object per line):")
-    lines += [
-        json.dumps(
-            {
-                "signal_id": row["signal_id"],
-                "source": row["source"],
-                "files": row["files"],
-                "excerpt": row["excerpt"],
-            }
-        )
-        for row in batch
+        *catalog_lines,
+        "SIGNALS (one JSON object per line):",
+        *signal_lines,
     ]
     return "\n".join(lines)
+
+
+def _catalog_line(row: dict) -> str:
+    return json.dumps(
+        {
+            "lesson_id": row["lesson_id"],
+            "statement": row["statement"],
+            "category": row["category"],
+        }
+    )
+
+
+def _signal_line(row: dict) -> str:
+    return json.dumps(
+        {
+            "signal_id": row["signal_id"],
+            "source": row["source"],
+            "files": row["files"],
+            "excerpt": row["excerpt"],
+        }
+    )
+
+
+def _line_cost(line: str) -> int:
+    """A line costs its length plus the newline that joins it to the line before."""
+    return len(line) + 1
+
+
+def _section_length(lines: list[str]) -> int:
+    return sum(_line_cost(line) for line in lines)
 
 
 def _answer_items(answer: str) -> list[Any] | None:
@@ -259,6 +326,7 @@ class _Applier:
         self.catalog_ids = {row["lesson_id"] for row in catalog}
         self.handled: set[str] = set()
         self.touched: set[str] = set()
+        self.created = 0
         self.tally = _Tally()
 
     def apply(self, items: list[Any]) -> _Tally:
@@ -333,9 +401,10 @@ class _Applier:
         return _Decision(signal, assignment, record["lesson_id"], record)
 
     def _write(self, decision: _Decision) -> bool:
-        if (
-            decision.new_lesson is not None
-            and self.tally.new_lessons >= MAX_NEW_LESSONS_PER_CALL
+        """Save the item's new lesson, then assign its signal; a refused item writes nothing to the signal."""
+        if decision.new_lesson is not None and (
+            self.created >= MAX_NEW_LESSONS_PER_CALL
+            or not self._save_lesson(decision.new_lesson)
         ):
             return False
         try:
@@ -345,15 +414,34 @@ class _Applier:
                 assignment=decision.assignment,
                 lesson_id=decision.lesson_id,
             )
-        except SignalAlreadyAssignedError:
+        except (SignalAlreadyAssignedError, KeyError):
+            # A lesson saved for this item stays unused. It has no signal, closes
+            # after 90 days, and still counts toward the per-call cap.
+            # KeyError: the signal was pruned after the batch was read.
             return False
         self._count(decision)
         if decision.new_lesson is not None:
-            self.lessons.put_lesson(self.namespace, decision.new_lesson)
             self.tally.new_lessons += 1
         if decision.lesson_id is not None:
             self.touched.add(decision.lesson_id)
             self._bump_last_signal(decision.lesson_id, decision.signal["ts"])
+        return True
+
+    def _save_lesson(self, record: dict) -> bool:
+        try:
+            self.lessons.put_lesson(self.namespace, record)
+        except Exception as exc:  # noqa: BLE001 - a failed save drops this item only; logged by type
+            logger.warning(
+                "rule lesson assign could not save a new lesson",
+                extra={
+                    "namespace": self.namespace,
+                    "team": self.team,
+                    "reason": "store_error",
+                    "error_type": type(exc).__name__,
+                },
+            )
+            return False
+        self.created += 1
         return True
 
     def _count(self, decision: _Decision) -> None:

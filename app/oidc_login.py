@@ -99,7 +99,9 @@ ENV_LOGIN_IDENTITY_FIRST = "PIPELINE_OIDC_LOGIN_IDENTITY_FIRST"
 
 #: The longest ``login_hint`` accepted: the RFC 5321 address limit.
 LOGIN_HINT_MAX = 254
-_LOGIN_HINT_DOMAIN_PATTERN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
+_LOGIN_HINT_DOMAIN_PATTERN = re.compile(
+    r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?"
+)
 
 #: Optional in-network origin used only for server-side fetches (discovery and
 #: the token exchange). The browser still redirects to the public issuer; the

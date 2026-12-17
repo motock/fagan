@@ -252,8 +252,8 @@ def _draft_lesson(run: _Run, lesson_id: str) -> str | None:
     if not at_threshold(counts, run.min_occurrences):
         return None
     evidence_rows = _newest_counted(signal_rows, lesson_id, run)[:MAX_EVIDENCE]
-    scope, files, budget = _policy(run, lesson["repo"])
-    prompt = _draft_prompt(lesson, scope, files, budget, evidence_rows)
+    scope, files = _policy(run, lesson["repo"])
+    prompt = _draft_prompt(lesson, scope, files, evidence_rows)
     _record_draft_call(run)
     newest = evidence_rows[0]
     try:
@@ -302,7 +302,7 @@ def _draft_lesson(run: _Run, lesson_id: str) -> str | None:
             },
         )
         return None
-    return _store_draft(run, lesson, parsed, counts.policy_misses, model, prompt, scope)
+    return _store_draft(run, lesson, parsed, counts.policy_misses, model, scope)
 
 
 def _newest_counted(signal_rows: list[dict], lesson_id: str, run: _Run) -> list[dict]:
@@ -320,15 +320,17 @@ def _newest_counted(signal_rows: list[dict], lesson_id: str, run: _Run) -> list[
     )
 
 
-def _policy(run: _Run, repo: str) -> tuple[str, list[dict], int]:
-    """Return the scope, the policy files and the policy character budget for a lesson.
+def _policy(run: _Run, repo: str) -> tuple[str, list[dict]]:
+    """Return the scope and the policy files the prompt shows for a lesson.
 
     A missing or failing ``policy_target`` gives scope ``repo`` for a narrowed
-    lesson and ``team`` otherwise, with no files.
+    lesson and ``team`` otherwise, with no files. The sink's ``remaining_chars``
+    is the room left for new rule text, not a limit on what the model reads:
+    the prompt shows the existing rules up to ``POLICY_CHAR_LIMIT`` alone.
     """
     fallback_scope = "repo" if repo else "team"
     if run.policy_target is None:
-        return fallback_scope, [], POLICY_CHAR_LIMIT
+        return fallback_scope, []
     try:
         current = run.policy_target(run.namespace, run.team, repo)
     except Exception as exc:  # noqa: BLE001 - a sink read never stops a draft; logged by type
@@ -340,15 +342,14 @@ def _policy(run: _Run, repo: str) -> tuple[str, list[dict], int]:
                 "error_type": type(exc).__name__,
             },
         )
-        return fallback_scope, [], POLICY_CHAR_LIMIT
+        return fallback_scope, []
     if current is None:
-        return fallback_scope, [], POLICY_CHAR_LIMIT
-    budget = min(POLICY_CHAR_LIMIT, current["remaining_chars"])
-    return current["scope"], current["files"], budget
+        return fallback_scope, []
+    return current["scope"], current["files"]
 
 
 def _draft_prompt(
-    lesson: dict, scope: str, files: list[dict], budget: int, evidence_rows: list[dict]
+    lesson: dict, scope: str, files: list[dict], evidence_rows: list[dict]
 ) -> str:
     """The prompt: the lesson, the scope, the policy files and the evidence, all as reference data."""
     lines = [
@@ -358,7 +359,7 @@ def _draft_prompt(
         f"SCOPE: {scope}",
         "CATEGORIES: " + json.dumps(list(LESSON_CATEGORIES)),
         "POLICY FILES (one JSON object per file):",
-        *_policy_lines(files, budget),
+        *_policy_lines(files),
         "EVIDENCE (one JSON object per line):",
         *(
             json.dumps(
@@ -374,9 +375,10 @@ def _draft_prompt(
     return "\n".join(lines)
 
 
-def _policy_lines(files: list[dict], budget: int) -> list[str]:
-    """One JSON line per policy file; the text of all files together fits ``budget``."""
+def _policy_lines(files: list[dict]) -> list[str]:
+    """One JSON line per policy file; the text of all files together is cut at ``POLICY_CHAR_LIMIT``."""
     lines: list[str] = []
+    budget = POLICY_CHAR_LIMIT
     for item in files:
         if budget <= 0:
             break
@@ -438,7 +440,6 @@ def _store_draft(
     parsed: _Draft,
     policy_misses: int,
     model: str,
-    prompt: str,
     scope: str,
 ) -> str:
     """Guard the drafted text, store the proposal, then move the lesson to ``proposed``."""
@@ -460,7 +461,7 @@ def _store_draft(
         "evidence": parsed.evidence,
         "reason_tokens": reasons,
         "model": model,
-        "prompt_sha256": prompt_sha256(prompt),
+        "prompt_sha256": prompt_sha256(DRAFT_SYSTEM),
         "policy_misses": policy_misses,
         "delivered": False,
     }

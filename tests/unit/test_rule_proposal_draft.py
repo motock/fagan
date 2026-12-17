@@ -221,9 +221,7 @@ def test_should_store_one_pending_proposal_for_a_valid_draft(store, backend, aud
     assert proposal["target_file"] == "testing.md"
     assert proposal["target_sha256"] == ""
     assert proposal["model"] == backend.calls[0]["model"]
-    assert proposal["prompt_sha256"] == prompts.prompt_sha256(
-        backend.calls[0]["prompt"]
-    )
+    assert proposal["prompt_sha256"] == prompts.prompt_sha256(prompts.DRAFT_SYSTEM)
     assert proposal["policy_misses"] == 0
     assert proposal["evidence"] == [
         row["signal_id"] for row in lesson_signals(store, lesson)
@@ -246,7 +244,7 @@ def test_should_audit_a_stored_draft_without_its_rule_text(store, backend, audit
         "lesson_id": proposal_rows(store)[0]["lesson_id"],
         "proposal_id": proposal_rows(store)[0]["proposal_id"],
         "model": backend.calls[0]["model"],
-        "prompt_sha256": prompts.prompt_sha256(backend.calls[0]["prompt"]),
+        "prompt_sha256": prompts.prompt_sha256(prompts.DRAFT_SYSTEM),
         "evidence_count": 3,
         "reason_tokens": [],
     }
@@ -626,6 +624,49 @@ def test_should_record_an_empty_target_sha_for_a_new_file_without_a_policy_targe
     assert proposal["target_file"] == "new-rules.md"
     assert proposal["target_sha256"] == ""
     assert proposal["scope"] == "team"
+
+
+def test_should_put_the_whole_policy_file_in_the_prompt_when_the_team_has_no_room_left(
+    store, backend
+):
+    add_lesson(store)
+    backend.answer = draft_answer()
+    policy_text = "POLICY-HEAD-4 " + "x" * 3000 + " POLICY-TAIL-4"
+
+    def policy(namespace, team, repo):
+        return {
+            "scope": "team",
+            "files": [{"name": "testing.md", "text": policy_text, "sha256": "d" * 64}],
+            "remaining_chars": 0,
+        }
+
+    run(store, policy_target=policy)
+
+    assert policy_text in backend.calls[0]["prompt"]
+
+
+def test_should_cut_the_policy_text_at_eight_thousand_characters_in_total(
+    store, backend
+):
+    add_lesson(store)
+    backend.answer = draft_answer()
+
+    def policy(namespace, team, repo):
+        return {
+            "scope": "team",
+            "files": [
+                {"name": "a.md", "text": "A" * 6000, "sha256": "a" * 64},
+                {"name": "b.md", "text": "B" * 6000, "sha256": "b" * 64},
+            ],
+            "remaining_chars": 0,
+        }
+
+    run(store, policy_target=policy)
+
+    prompt = backend.calls[0]["prompt"]
+    assert "A" * 6000 in prompt
+    assert "B" * 2000 in prompt
+    assert "B" * 2001 not in prompt
 
 
 def test_should_scope_a_narrowed_lesson_to_its_repo_when_no_policy_is_known(

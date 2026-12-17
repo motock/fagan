@@ -836,6 +836,8 @@ one warning naming the variable, never the value) and the notification is sent
 without the `Open:` line. Plan-level events carry no story link; plan-approval
 notices keep their review link inside the message. `default_branch_red` and `trigger_stopped` (plan-level) and `story_comment_guidance` (story-level) are sent by the enterprise forge-trigger runner (enterprise ADR 0017); core only labels them.
 
+**`rule_proposed` notification (ADR 0018, decision 14).** After the daily rule-proposal batch's delivery step (`pipeline/rule_proposal_batch.py`), each team the batch ran for gets at most one `rule_proposed` notice a day, when it has pending proposals not yet announced and the last notice is at least 24 hours old. It is plan-level, is attributed to the plan of the newest evidence signal still stored, and its message carries only the count (`N proposed rule(s) are waiting for a team leader`): never a rule text, a lesson statement, a file name or an excerpt. Proposals stored within 24 hours of the last notice are announced by a later run that is past that window; a team whose evidence signals have all been pruned gets no notice that run and keeps its last-notice time.
+
 **Outbox sink.** `pipeline.notification_outbox.outbox_sink` enqueues selected
 notifications on a per-plan `<plan>.outbox.jsonl` queue in `PLAN_DIR`
 (one JSON line per queued record). It is **not** a bus subscriber: the

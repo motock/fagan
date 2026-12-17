@@ -43,6 +43,8 @@ SUBJECT_LABELS = {
     "default_branch_red": "default branch failing",
     "trigger_stopped": "trigger stopped",
     "story_comment_guidance": "PR comment guidance",
+    # ADR 0018 decision 14: a team-level count of pending proposals; plan-level.
+    "rule_proposed": "rule proposed",
 }
 
 # Neutral label for a notification emitted without an event: the record

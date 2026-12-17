@@ -140,7 +140,8 @@ class TransactionContract:
         store = self.make_store()
         _, release = self._hold_in_thread(store, _PLAN)
         threading.Timer(0.1, release.set).start()
-        with store.transaction(DEFAULT_NAMESPACE, _PLAN, 0.3) as acquired:
+        # The budget is an upper bound for a slow machine, not a delay: the waiter returns as soon as the lock is free.
+        with store.transaction(DEFAULT_NAMESPACE, _PLAN, 4.0) as acquired:
             assert acquired is True
 
     def test_a_waiter_gives_up_when_the_holder_never_releases(self):

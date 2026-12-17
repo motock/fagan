@@ -48,6 +48,8 @@ in practice.
 
 ### Added
 
+- **Rule proposer model role (ADR 0018, decisions 8 and 9):** a new `rule_proposer` role resolves like the others and falls back to the `review` role when unconfigured. `pipeline/rule_proposal_model.py` makes one bounded call (1000 output tokens, 60000 input characters, answer cut to 16000), metered to the plan and story of the newest signal. Two versioned prompts (`assign-v1`, `draft-v1`) live in `pipeline/rule_proposal_prompts.py`, with a sha256 per text.
+
 - **Rule text guard (ADR 0018, decision 12):** `pipeline/rule_guard.py` `check(text)` returns fixed reason tokens for drafted rule text (length, paragraphs, code fences, control characters, URLs, emails, secrets, and lexical matches for weakened verification, widened reach, data sending, meta-instructions and gate authority). It is a lexical tripwire and never the control. See REFERENCE.md, "Correction signals (ADR 0018)".
 
 - **Rule proposals store (ADR 0018):** the record store gains an optional proposal capability: a draft rule for a lesson, kept with its status (`pending`, `refused_guard`, `expired`), its delivered flag and its guard reason tokens (never a refused draft's text). The in-memory and file stores implement it; nothing writes proposals yet. See `pipeline/rule_proposal_records.py` and REFERENCE.md.

@@ -60,10 +60,10 @@ def test_pipeline_roles_still_a_tuple():
     assert isinstance(cp.PIPELINE_ROLES, tuple)
 
 
-def test_pipeline_roles_has_nine_roles():
-    """The original 8 roles plus the new chat role = 9 total."""
-    assert len(cp.PIPELINE_ROLES) == 9, (
-        f"expected 9 roles after adding chat, got {len(cp.PIPELINE_ROLES)}: "
+def test_pipeline_roles_has_ten_roles():
+    """The original 8 roles, plus chat, plus rule_proposer = 10 total."""
+    assert len(cp.PIPELINE_ROLES) == 10, (
+        f"expected 10 roles after adding rule_proposer, got {len(cp.PIPELINE_ROLES)}: "
         f"{cp.PIPELINE_ROLES}"
     )
 

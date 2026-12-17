@@ -167,7 +167,7 @@ def test_every_pipeline_role_appears_exactly_once():
     roles = [entry["role"] for entry in result]
     assert sorted(roles) == sorted(PIPELINE_ROLES)
     assert len(set(roles)) == len(roles)
-    # The nine roles the brief names, as a fixed anchor.
+    # The ten roles, as a fixed anchor.
     assert set(roles) == {
         "overlord",
         "planner",
@@ -177,6 +177,7 @@ def test_every_pipeline_role_appears_exactly_once():
         "test_author",
         "diagnosis",
         "security",
+        "rule_proposer",
         "chat",
     }
 

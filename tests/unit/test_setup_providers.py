@@ -136,7 +136,7 @@ def test_preset_claude_maps_every_role(repo):
     choices = setup_providers.preset_choices("claude", registry)
 
     assert [c["role"] for c in choices] == list(PIPELINE_ROLES)
-    assert len(choices) == len(PIPELINE_ROLES) == 9
+    assert len(choices) == len(PIPELINE_ROLES) == 10
     assert all(c["provider"] == "claude" and c["model"] == "sonnet" for c in choices)
 
 

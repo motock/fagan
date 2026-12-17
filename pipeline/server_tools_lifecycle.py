@@ -26,8 +26,10 @@ from .plan_guidance_tool import resolve_plan_guidance
 from .unpark import (
     _VALID_STATUSES,
     UNPARKABLE_FIELDS,
+    AgentRunningError,
     _derive_human_action,
     _validate_added_files,
+    refuse_if_agent_running,
     reset_triage_for_fix,
 )
 
@@ -436,6 +438,7 @@ def unpark_story(
     story = manifest["stories"].get(story_key)
     if story is None:
         raise KeyError("no such story")
+    refuse_if_agent_running(story, status)
     prior_status = story.get("status")
     # Dedupe while preserving order: a repeated name would otherwise be deleted
     # twice and raise KeyError on the second `del`.
@@ -518,6 +521,11 @@ def unblock_story(
     A story sent to ``tests_passed`` whose ``last_reviewed_sha`` is kept will
     not be re-reviewed until its branch moves; clear ``last_reviewed_sha`` in
     the same call or use ``review_story(force=True)``.
+
+    Setting ``status`` to ``todo``, ``interrupted``, ``changes_requested`` or
+    ``tests_passed`` while the story's recorded agent still runs in its
+    worktree is refused with ``agent_running`` and nothing is written: call
+    interrupt_story first. A note or added files are accepted regardless.
     """
     from .authorization import authorize
     from .parsers import _validate_key
@@ -546,7 +554,8 @@ def retry_parked_story(plan_name: str, story_key: str) -> dict[str, Any]:
 
     Authorized as ``story:patch``. A story that is not parked is refused with
     ``not_parked`` and nothing is written. The brief is not touched, so the
-    plan's approval is kept.
+    plan's approval is kept. While the story's recorded agent still runs it is
+    refused with ``agent_running``: call interrupt_story first.
     """
     from .authorization import authorize
     from .parsers import _validate_key
@@ -624,6 +633,8 @@ def _unblock_under_lock(
             )
         except KeyError:
             return _unblock_refusal("no such story")
+        except AgentRunningError:
+            return {"ok": False, "error": "agent_running"}
         except (ValueError, RuntimeError, OSError) as exc:
             return _unblock_refusal(f"unblock failed: {type(exc).__name__}")
         approval_reset = False

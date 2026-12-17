@@ -18,7 +18,7 @@ from . import bound_records, triage_outcomes
 from .actor import actor_id
 from .park_options import _digest
 from .triage import execute_ruling
-from .unpark import UNPARKABLE_FIELDS, unpark_story
+from .unpark import UNPARKABLE_FIELDS, AgentRunningError, unpark_story
 
 __all__ = ["choose_park_option", "latest_options_record"]
 
@@ -58,7 +58,10 @@ def choose_park_option(plan_name: str, story_key: str, option_id: str) -> dict:
     recommended = record.get("recommended")
     actor = actor_id()
     if action == "retry":
-        result = unpark_story(plan_name, story_key, sorted(UNPARKABLE_FIELDS), status="interrupted", human_action="retry")
+        try:
+            result = unpark_story(plan_name, story_key, sorted(UNPARKABLE_FIELDS), status="interrupted", human_action="retry")
+        except AgentRunningError:
+            return _refuse("agent_running")
         new_status = result["new_status"]
     else:
         ruling = {

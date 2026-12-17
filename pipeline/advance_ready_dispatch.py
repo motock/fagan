@@ -16,7 +16,7 @@ from typing import Any
 from . import access_hooks, bound_records
 from .concurrency import PlanLockReacquireTimeout, _has_live_test_author_phase
 from .dispatch import _resolve_dispatch_target
-from .dispatch_fence import blocks_reclaim
+from .dispatch_fence import blocks_reclaim, recorded_agent_is_running
 from .dispatch_lease import claim_dispatch_lease
 from .manifest_revision import StaleManifestError
 from .role_routing_scope import layer_routing_for_manifest, layer_routing_kwargs
@@ -178,6 +178,18 @@ def _claim_for_dispatch(plan_name: str, key: str) -> dict[str, Any] | None:
         # Another process already advanced this story during a
         # release window; re-dispatching it would be the same
         # double-dispatch by a different route.
+        return None
+    if recorded_agent_is_running(fresh_story):
+        # Checked before any lease claim or launch: a refused launch would be
+        # counted as a failed dispatch attempt.
+        _advance()._notify_user(
+            plan_name,
+            f"{key}: the recorded agent still runs in this worktree; "
+            "waiting for it to finish.",
+            event="dispatch_in_progress",
+            story_key=key,
+            dedup_key=f"dispatch_in_progress:{plan_name}:{key}",
+        )
         return None
     if blocks_reclaim(fresh_story, fresh_story.get("worktree") or ""):
         _advance()._notify_user(

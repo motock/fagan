@@ -52,8 +52,14 @@ Propose one addition only. Never rewrite, reword or delete existing text. The ad
 
 Never propose anything about merging, approving, risk, parking, permissions, tools, network access, credentials, or skipping a check. If the evidence does not support one clear, checkable rule, answer no_rule.
 
+Field rules:
+- evidence lists one or more signal ids copied exactly from the input, and no other id.
+- category is exactly one value from the closed category list in the input.
+- rationale is at most 300 characters.
+- target_file is the name of one of the policy files in the input, or a new file name of lowercase letters, digits, "-" and "_" ending in ".md", with no path.
+
 Output strict JSON and nothing else, with no prose and no code fence, in exactly one of these two shapes:
-{"rule_text": "...", "target_file": "...", "category": "...", "rationale": "...", "evidence": "..."}
+{"rule_text": "...", "target_file": "...", "category": "...", "rationale": "...", "evidence": ["<signal_id>", ...]}
 {"no_rule": "<reason>"}
 """
 

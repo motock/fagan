@@ -314,3 +314,27 @@ def test_assign_prompt_states_the_closed_output_contract() -> None:
 def test_draft_prompt_states_the_closed_output_contract() -> None:
     for token in ('"rule_text"', '"target_file"', '"no_rule"', "400"):
         assert token in prompts.DRAFT_SYSTEM
+
+
+def test_draft_prompt_shows_evidence_as_a_json_list() -> None:
+    assert '"evidence": ["<signal_id>", ...]' in prompts.DRAFT_SYSTEM
+    assert '"evidence": "' not in prompts.DRAFT_SYSTEM
+
+
+def test_draft_prompt_limits_evidence_to_signal_ids_from_the_input() -> None:
+    assert "copied exactly from the input" in prompts.DRAFT_SYSTEM
+    assert "no other id" in prompts.DRAFT_SYSTEM
+
+
+def test_draft_prompt_states_the_300_character_rationale_limit() -> None:
+    assert "rationale is at most 300 characters" in prompts.DRAFT_SYSTEM
+
+
+def test_draft_prompt_requires_one_category_from_the_closed_list() -> None:
+    assert "exactly one value from the closed category list" in prompts.DRAFT_SYSTEM
+
+
+def test_draft_prompt_limits_target_file_to_a_policy_name_or_a_md_file() -> None:
+    assert "name of one of the policy files in the input" in prompts.DRAFT_SYSTEM
+    assert "lowercase letters, digits" in prompts.DRAFT_SYSTEM
+    assert '".md"' in prompts.DRAFT_SYSTEM

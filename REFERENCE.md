@@ -2732,11 +2732,12 @@ so a typo is caught immediately rather than silently falling back to
 some other model. Both sections are optional and can be partial; an
 unconfigured role falls through to today's existing behavior unchanged.
 
-**`rule_proposer` (rule proposals, ADR 0018).** Its provider and model
-come from a `roles.rule_proposer` entry, a plan or layer `role_routing`
-entry, or `PIPELINE_BACKEND_RULE_PROPOSER`. When none of those names a
-provider or model, it takes the **`review`** role's resolution instead, so
-the proposer never silently uses the overlord's model.
+**`rule_proposer` (rule proposals, ADR 0018).** Its provider and model are
+read in this order: the team's layer `role_routing` entry for
+`rule_proposer`, then the registry's `roles.rule_proposer`, then
+`PIPELINE_BACKEND_RULE_PROPOSER`. When none of those names a provider or
+model, it takes the **`review`** role's resolution instead, so the proposer
+never silently uses the overlord's model.
 
 **Token prices (optional, operator-set).** A model may declare what its
 provider charges, in US dollars per million tokens:
@@ -3851,7 +3852,7 @@ likewise per slot. Currently populated:
 | `PIPELINE_LOCAL_MAX_RISK` | `low` | Highest story risk the `auto` router sends to the local agent: `low` \| `medium` \| `high`. Stories above this threshold go straight to Claude. Security-persona stories always go to Claude regardless of this setting. |
 | `PIPELINE_STEP_CAP_FALLBACK_THRESHOLD` | `3` | Consecutive same-model step-cap interrupts before a story's `model` is switched to the plan's `local_model_fallback` (see below). Only takes effect on plans that set that manifest field. On a plan with **no** `local_model_fallback` set, the same threshold instead gates escalation **to Claude** under `PIPELINE_BACKEND_DISPATCH=auto` (see routing item 2 below) — a story with no fallback configured no longer hits the step cap indefinitely on the same model under `auto`; outside `auto` (explicit `local`/`claude`), behavior is unchanged. The same threshold and streak machinery also covers **watchdog kills** (stale-activity/wall-clock terminations): each watchdog kill increments the story's own `watchdog_streak`, and once that streak reaches this threshold the watchdog path produces the same fallback/escalation signal as the step-cap path (switch to `local_model_fallback`, or escalate to Claude under `auto`) — see "On repeated watchdog kills" below. A successful grade resets `watchdog_streak` to `0`. |
 | `PIPELINE_BACKEND_DIAGNOSIS` | *(unset)* | Backend for the **diagnosis** role, which turns a step-capped or failed attempt's evidence into a root-cause statement folded into the next attempt's `agent_instructions` (see "Step-cap rebrief" below): `claude` \| `ollama` \| `lmstudio` \| `mlx` \| `local`. Resolution priority: a plan's `role_config.diagnosis` → this env var → `model_registry.json`'s `roles.diagnosis` → **the story's own local backend and model**. That last default never selects `claude`/`auto`, so an unconfigured diagnosis role can't quietly spend Claude budget; set this to give a struggling local story a stronger diagnoser than the model that got stuck. |
-| `PIPELINE_BACKEND_RULE_PROPOSER` | *(unset → the `review` role's resolution)* | Backend for the **rule_proposer** role, which drafts and assigns proposed engineering rules from pipeline evidence (ADR 0018). Read like every `PIPELINE_BACKEND_<ROLE>`: a plan's `role_config.rule_proposer` or a layer `role_routing` entry first, then `model_registry.json`'s `roles.rule_proposer`, then this variable (the empty-state fallback). Unset, the role takes the `review` role's provider and model. Each call sends at most 60000 input characters and asks for at most 1000 output tokens. |
+| `PIPELINE_BACKEND_RULE_PROPOSER` | *(unset → the `review` role's resolution)* | Backend for the **rule_proposer** role, which drafts and assigns proposed engineering rules from pipeline evidence (ADR 0018). Read order: the team's layer `role_routing` entry for `rule_proposer`, then `model_registry.json`'s `roles.rule_proposer`, then this variable. When none of them is set, the role takes the `review` role's provider and model. Each call sends at most 60000 input characters and asks for at most 1000 output tokens. |
 | `PIPELINE_REBRIEF_TEST_RERUN` | `1` | Whether the rebrief re-runs the specific tests the last recorded run reported failing (up to 3 node ids, 180s cap, pytest-style runners only) to capture a real traceback for the next attempt. The stored `last_test_check.stdout_tail` is only the last 2000 characters of test output, which on a multi-failure run is the `FAILED <name>` summary and nothing else — the tracebacks scrolled past long before, so the diagnosis role and the resumed agent never saw the actual failing line. Set `0` to skip the re-run (the rest of the measured-facts block still applies). |
 
 **Backend routing:** dispatch, review, and overlord each resolve independently

@@ -9,10 +9,6 @@ in practice.
 
 ## [Unreleased]
 
-### Added
-
-- **Rule lessons store (ADR 0018):** the record store gains an optional lesson capability: a team's lesson catalog (closed categories, a 200-character single-line statement, a status with compare-and-set updates) and a per-team learning-state record. The in-memory and file stores implement it; nothing writes lessons yet. See `pipeline/rule_lesson_records.py` and REFERENCE.md.
-
 ### Changed
 
 - **Masking forge text takes linear time:** `pipeline/story_evidence.py` redacts a long unbroken run of name characters, or a secret name followed by many spaces, without quadratic backtracking, so one long forge comment can no longer hold a scheduler tick. The masked text is unchanged.
@@ -53,6 +49,7 @@ in practice.
 ### Added
 
 - **An empty context source renders nothing (ADR 0018, decision 17):** a context source whose resolved text is empty or whitespace-only (for example an empty team policy folder, which the enterprise provider now adds while rule proposals are on) gets no section, no skip line and no digest, and it does not add the policy preamble. A policy source that is still empty costs nothing in the prompt. See REFERENCE.md, "Plan-level `context` block".
+- **Rule lessons store (ADR 0018):** the record store gains an optional lesson capability: a team's lesson catalog (closed categories, a 200-character single-line statement, a status with compare-and-set updates) and a per-team learning-state record. The in-memory and file stores implement it; nothing writes lessons yet. See `pipeline/rule_lesson_records.py` and REFERENCE.md.
 - **The org context provider receives the plan's repository:** `org_sources(namespace, repo=None)` is passed `repo` as `host/owner/name` (from the plan's `repo_url`, else the checkout's `origin`) when the method accepts it; a one-argument provider is called as before. See REFERENCE.md, "Plan-level `context` block" (ADR 0018, decision 5).
 - **A caller learns why a repository could not be cloned:** a repository read or `save_plan` whose clone fails now answers a fixed `cause` beside `repository_not_available` or the error: `clone_access_denied` (the forge refused the credential, or the repository is not visible to it), `clone_timed_out`, or `clone_failed`. The cause is answered only after the access hook grants the read, never with `repository_access_refused`, and git's text is never returned. See REFERENCE.md, "Repository read tools".
 - **Operator MCP read of correction signals (ADR 0018):** `list_correction_signals` answers the bound namespace's correction signals, newest first, with identifiers and excerpt lengths but never excerpt text. It is local only: remote callers are refused before the handler runs. See REFERENCE.md, "Correction signals (ADR 0018)".

@@ -4496,7 +4496,7 @@ against the issuer's JWKS, and the resulting principal is attached to the
 request. Because the browser cannot mint a token on its own, OIDC mode also
 serves an authorization-code + PKCE login (`/auth/login`, `/auth/callback`) whose
 session cookie authenticates `/api/` for that browser — see the "Browser login
-and the session cookie" section below.
+and the session cookie" section below. Access log lines never carry a query string (`pipeline/access_log.py`): `/auth/callback?code=...` is logged as `/auth/callback?[query removed]`, so neither the sign-in code nor a `login_hint` reaches the log, and a reverse proxy in front keeps its own access log, which records the full target.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

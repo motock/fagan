@@ -107,6 +107,7 @@ from pipeline import (
     story_metrics,
     telemetry,
 )
+from pipeline.access_log import install_access_log_filter
 from pipeline.actor import (
     ANONYMOUS,
     actor_id,
@@ -274,6 +275,7 @@ async def _enforce_api_key(request: Request, call_next):
         )
 
 logger = logging.getLogger(__name__)
+install_access_log_filter()
 
 
 def _log_startup_preflight() -> None:

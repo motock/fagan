@@ -8,6 +8,8 @@ this never audits a denial: an unrecognised URL is simply ``None``.
 from __future__ import annotations
 
 import re
+import subprocess
+from pathlib import Path
 from urllib.parse import urlsplit
 
 _HOST_RE = re.compile(r"[A-Za-z0-9.-]+")
@@ -60,3 +62,31 @@ def repo_identity_from_url(url: object) -> str | None:
         return _from_scp(url)
     except ValueError:
         return None
+
+
+def repo_identity(plan: dict, repo_root: Path) -> str | None:
+    """Return the repository a plan belongs to as ``host/owner/name``, else ``None``.
+
+    The plan's ``repo_url`` wins; without a usable one the checkout's ``origin``
+    remote is read. Never raises, and never logs the URL it reads.
+    """
+    identity = repo_identity_from_url(plan.get("repo_url"))
+    if identity is not None:
+        return identity
+    return _origin_identity(repo_root)
+
+
+def _origin_identity(repo_root: Path) -> str | None:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repo_root), "remote", "get-url", "origin"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return repo_identity_from_url(result.stdout.strip())

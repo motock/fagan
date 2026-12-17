@@ -202,26 +202,29 @@ def _unmute_expired(lessons: LessonRecords, namespace: str, team: str, *, now: d
     return unmuted
 
 
-def run_lifecycle(namespace: str, team: str, *, now: datetime) -> dict[str, int]:
+def run_lifecycle(
+    namespace: str, team: str, *, now: datetime, store: Any = None
+) -> dict[str, int]:
     """Apply the signal and lesson periods once and return what each step changed.
 
     Pruning and deletion are namespace-wide, since their periods are the same
-    for every team; closing and unmuting are scoped to ``team``. ``never`` and
-    ``accepted`` lessons are never changed here. The step is skipped, with every
-    count zero, when the store lacks either capability. Never raises: a failed
-    step counts zero, and its exception types are logged once at WARNING.
+    for every team; closing and unmuting are scoped to ``team``. ``store`` is
+    the record store to act on; when omitted, the server's store is used. ``never``
+    and ``accepted`` lessons are never changed here. The step is skipped, with
+    every count zero, when the store lacks either capability. Never raises: a
+    failed step counts zero, and its exception types are logged once at WARNING.
     """
     counts = dict.fromkeys(LIFECYCLE_COUNT_KEYS, 0)
     try:
-        store = _server_store()
+        target = _server_store() if store is None else store
     except Exception as exc:  # noqa: BLE001 - a missing server never raises into a tick; logged by type
         logger.warning(
             "rule lesson lifecycle skipped: store unavailable",
             extra={"error_type": type(exc).__name__},
         )
         return counts
-    signals: CorrectionSignalRecords | None = signal_records(store)
-    lessons: LessonRecords | None = lesson_records(store)
+    signals: CorrectionSignalRecords | None = signal_records(target)
+    lessons: LessonRecords | None = lesson_records(target)
     if signals is None or lessons is None:
         return counts
 

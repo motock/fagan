@@ -1,9 +1,9 @@
 """Lesson counting and lifecycle (ADR 0018, decisions 3, 4, 5, 10 and 15).
 
-Each test runs against core's in-memory store: ``rule_lesson_count._server_store``
-and the settings reader's ``settings_store._store`` both resolve to it, so the
-threshold and the lifecycle read the same records.
-Time is a fixed ``NOW``; no test reads the clock, the network or a model.
+Records live in core's in-memory store, passed to the lifecycle directly. The
+threshold reads go through the settings reader, which resolves the server's
+store, so those tests stub the reader. Time is a fixed ``NOW``; no test reads
+the clock, the network or a model.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from pipeline import rule_lesson_count, settings_store
+from pipeline import rule_lesson_count
 from pipeline.rule_lesson_count import (
     LessonCount,
     at_threshold,
@@ -32,23 +32,9 @@ MIN_KEY = 'rule_proposal_min_occurrences'
 WINDOW_KEY = 'rule_proposal_window_days'
 
 
-class _ServerStore:
-    """The server's store exposes its record view through ``records()``, as the real one does."""
-
-    def __init__(self, records):
-        self._records = records
-
-    def records(self):
-        return self._records
-
-
 @pytest.fixture
-def store(monkeypatch):
-    memory = InMemoryRecordStore()
-    view = _ServerStore(memory)
-    monkeypatch.setattr(rule_lesson_count, '_server_store', lambda: view)
-    monkeypatch.setattr(settings_store, '_store', view)
-    return memory
+def store():
+    return InMemoryRecordStore()
 
 
 def ago(days: int) -> datetime:
@@ -90,10 +76,6 @@ def counted(store, window_days=30):
     )
 
 
-def set_team_setting(store, values):
-    store.put_settings(DEFAULT_NAMESPACE, 'team', TEAM, '', values, [], 'test', None)
-
-
 def fake_settings(monkeypatch, values):
     def fake(key, *, namespace, team, repo, org='', request=None):
         return {'value': values[key]}
@@ -104,12 +86,13 @@ def fake_settings(monkeypatch, values):
 # -- threshold: the team's settings, clamped to the ADR bounds ---------------------
 
 
-def test_threshold_is_the_defaults_when_the_team_sets_nothing(store):
+def test_threshold_is_the_defaults_for_registry_values_in_range(monkeypatch):
+    fake_settings(monkeypatch, {MIN_KEY: 3, WINDOW_KEY: 30})
     assert threshold(DEFAULT_NAMESPACE, TEAM) == (3, 30)
 
 
-def test_threshold_reads_the_team_window_setting(store):
-    set_team_setting(store, {WINDOW_KEY: 7})
+def test_threshold_reads_the_window_setting_the_reader_returns(monkeypatch):
+    fake_settings(monkeypatch, {MIN_KEY: 3, WINDOW_KEY: 7})
     assert threshold(DEFAULT_NAMESPACE, TEAM) == (3, 7)
 
 
@@ -191,8 +174,8 @@ def test_a_signal_that_is_not_assigned_to_the_lesson_is_not_counted(store):
     assert count.stories == 1
 
 
-def test_five_occurrence_setting_is_not_met_by_four_stories(store):
-    set_team_setting(store, {MIN_KEY: 5})
+def test_five_occurrence_setting_is_not_met_by_four_stories(store, monkeypatch):
+    fake_settings(monkeypatch, {MIN_KEY: 5, WINDOW_KEY: 30})
     for index in range(4):
         add_signal(store, ago(index + 1), story=f'csc-0{index + 1}', originator='reviewer')
     min_occurrences, _window = threshold(DEFAULT_NAMESPACE, TEAM)
@@ -200,8 +183,8 @@ def test_five_occurrence_setting_is_not_met_by_four_stories(store):
     assert at_threshold(counted(store), min_occurrences) is False
 
 
-def test_five_occurrence_setting_is_met_by_five_stories(store):
-    set_team_setting(store, {MIN_KEY: 5})
+def test_five_occurrence_setting_is_met_by_five_stories(store, monkeypatch):
+    fake_settings(monkeypatch, {MIN_KEY: 5, WINDOW_KEY: 30})
     for index in range(5):
         originator = 'reviewer' if index % 2 == 0 else 'ci'
         add_signal(store, ago(index + 1), story=f'csc-0{index + 1}', originator=originator)
@@ -264,7 +247,7 @@ def test_narrowed_repo_is_team_wide_when_any_signal_names_no_repo():
 def test_a_signal_91_days_old_is_pruned_and_one_89_days_old_is_kept(store):
     add_signal(store, ago(91), story='csc-01')
     kept = add_signal(store, ago(89), story='csc-02')
-    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW)
+    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW, store=store)
     assert counts['signals_pruned'] == 1
     remaining = store.list_correction_signals(DEFAULT_NAMESPACE)
     assert [row['signal_id'] for row in remaining] == [kept['signal_id']]
@@ -280,7 +263,7 @@ def test_a_lesson_whose_last_signal_is_91_days_old_is_closed(store, status):
             last_signal_ts=ago(91).isoformat(),
         ),
     )
-    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW)
+    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW, store=store)
     closed = store.get_lesson(DEFAULT_NAMESPACE, LESSON)
     assert closed['status'] == 'closed'
     assert closed['closed_ts'] == NOW.isoformat()
@@ -292,7 +275,7 @@ def test_an_open_lesson_whose_last_signal_is_89_days_old_stays_open(store):
         DEFAULT_NAMESPACE,
         make_lesson(lesson_id=LESSON, status='open', last_signal_ts=ago(89).isoformat()),
     )
-    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW)
+    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW, store=store)
     assert store.get_lesson(DEFAULT_NAMESPACE, LESSON)['status'] == 'open'
     assert counts['lessons_closed'] == 0
 
@@ -306,7 +289,7 @@ def test_a_muted_lesson_past_its_muted_until_is_reopened(store):
             muted_until=ago(1).isoformat(),
         ),
     )
-    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW)
+    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW, store=store)
     reopened = store.get_lesson(DEFAULT_NAMESPACE, LESSON)
     assert reopened['status'] == 'open'
     assert reopened['muted_until'] is None
@@ -322,7 +305,7 @@ def test_a_muted_lesson_before_its_muted_until_stays_muted(store):
             muted_until=(NOW + timedelta(days=1)).isoformat(),
         ),
     )
-    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW)
+    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW, store=store)
     assert store.get_lesson(DEFAULT_NAMESPACE, LESSON)['status'] == 'muted'
     assert counts['lessons_unmuted'] == 0
 
@@ -336,7 +319,7 @@ def test_a_lesson_closed_91_days_ago_is_deleted(store):
             closed_ts=ago(91).isoformat(),
         ),
     )
-    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW)
+    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW, store=store)
     assert store.get_lesson(DEFAULT_NAMESPACE, LESSON) is None
     assert counts['lessons_deleted'] == 1
 
@@ -350,7 +333,7 @@ def test_a_lesson_closed_89_days_ago_is_kept(store):
             closed_ts=ago(89).isoformat(),
         ),
     )
-    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW)
+    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW, store=store)
     assert store.get_lesson(DEFAULT_NAMESPACE, LESSON) is not None
     assert counts['lessons_deleted'] == 0
 
@@ -365,13 +348,12 @@ def test_a_never_or_accepted_lesson_is_never_changed(store, status):
             last_signal_ts=ago(200).isoformat(),
         ),
     )
-    run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW)
+    run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW, store=store)
     assert store.get_lesson(DEFAULT_NAMESPACE, LESSON)['status'] == status
 
 
-def test_a_store_without_the_capabilities_gives_all_zeros(monkeypatch):
-    monkeypatch.setattr(rule_lesson_count, '_server_store', lambda: object())
-    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW)
+def test_a_store_without_the_capabilities_gives_all_zeros():
+    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW, store=object())
     assert counts == {
         'signals_pruned': 0,
         'lessons_closed': 0,
@@ -389,6 +371,6 @@ def test_a_failing_step_counts_zero_and_the_other_steps_still_run(store, monkeyp
         DEFAULT_NAMESPACE,
         make_lesson(lesson_id=LESSON, status='open', last_signal_ts=ago(91).isoformat()),
     )
-    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW)
+    counts = run_lifecycle(DEFAULT_NAMESPACE, TEAM, now=NOW, store=store)
     assert counts['signals_pruned'] == 0
     assert counts['lessons_closed'] == 1

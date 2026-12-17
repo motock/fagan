@@ -265,8 +265,10 @@ def test_mr_notes_stops_at_the_page_cap_and_logs_one_warning(caplog):
     assert len(notes) == 100
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
-    assert "gitlab.com" in warnings[0].getMessage()
-    assert "10" in warnings[0].getMessage()
+    assert (
+        warnings[0].getMessage()
+        == "gitlab merge request notes page cap reached: host=gitlab.com pages=10"
+    )
     assert "looks good" not in caplog.text
 
 

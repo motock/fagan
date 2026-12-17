@@ -148,7 +148,7 @@ def test_fresh_non_interactive_plan_applies_claude_preset_for_every_role():
 
     assert plan["routing"]["preset"] == "claude"
     choices = plan["routing"]["choices"]
-    assert len(choices) == 9
+    assert len(choices) == 10
     assert {choice["role"] for choice in choices} == {
         "overlord",
         "planner",
@@ -224,7 +224,7 @@ def test_interactive_ask_is_called_once_per_enabled_section():
     assert plan["changes"]["PIPELINE_RISK_THRESHOLD"] == "medium"
     assert plan["changes"]["PIPELINE_NOTIFY_OUTBOX_ENABLED"] == "1"
     assert plan["routing"]["preset"] == "claude"
-    assert len(plan["routing"]["choices"]) == 9
+    assert len(plan["routing"]["choices"]) == 10
     assert section(plan, "services")["enabled"] is False
 
 

@@ -2732,13 +2732,6 @@ so a typo is caught immediately rather than silently falling back to
 some other model. Both sections are optional and can be partial; an
 unconfigured role falls through to today's existing behavior unchanged.
 
-**`rule_proposer` (rule proposals, ADR 0018).** Its provider and model are
-read in this order: the team's layer `role_routing` entry for
-`rule_proposer`, then the registry's `roles.rule_proposer`, then
-`PIPELINE_BACKEND_RULE_PROPOSER`. When none of those names a provider or
-model, it takes the **`review`** role's resolution instead, so the proposer
-never silently uses the overlord's model.
-
 **Token prices (optional, operator-set).** A model may declare what its
 provider charges, in US dollars per million tokens:
 
@@ -2788,6 +2781,13 @@ same for provider and model independently:
    silent.
 4. The role's existing hardcoded/persona-frontmatter default — for
    dispatch/review this is the `claude` backend.
+
+**`rule_proposer` (rule proposals, ADR 0018)** is an exception to the list
+above. Its provider and model are read in this order: the team's layer
+`role_routing` entry for `rule_proposer`, then the registry's
+`roles.rule_proposer`, then `PIPELINE_BACKEND_RULE_PROPOSER`. When none of
+those names a provider or model, it takes the **`review`** role's resolution
+instead, so the proposer never silently uses the overlord's model.
 
 `openai` is the direct OpenAI provider: it calls OpenAI's Responses API at `https://api.openai.com`, the host fixed for every team (an operator may replace it for the whole deployment with `PIPELINE_OPENAI_BASE_URL`, and then every team's key goes to that host), lists its models under `providers.openai.models`, and takes its key from the per-namespace credential `openai_api_key` (the default namespace falls back to `OPENAI_API_KEY`); see [DEPLOY_STANDALONE.md "OpenAI (direct)"](docs/DEPLOY_STANDALONE.md#openai-direct). A rate-limited (429) call is retried up to 3 more times, waiting `Retry-After` (capped at 30 seconds) or 2, 4 and 8 seconds, and never past the call's wire timeout; the final failure is a `RateLimitedError`. A 429 whose error code or type is `insufficient_quota` (an account with no credit) is not retried and raises `QuotaExhaustedError`, a subclass of `RateLimitedError`, with the text `(insufficient_quota): the account has no credit`.
 

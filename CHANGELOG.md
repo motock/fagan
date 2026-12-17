@@ -187,6 +187,8 @@ in practice.
 
 ### Fixed
 
+- **An operator's correction survives a triage sweep:** when the sweep saves its older copy, a field another writer changed, added or removed during the model ruling keeps that writer's state, and a story whose status another writer moved is kept whole (logged once at WARNING). Previously an unblock made during a ruling was parked again with its reason put back (`pipeline/triage_sweep_helpers.py`).
+
 - **A reworked story gates the commit it was approved at:** the merge gate discards a pending CI record whose sha differs from the story's reviewed sha, so a new approval is no longer bound to an older commit whose CI was still pending. The stale record and its clock are dropped and logged once at INFO; a matching or absent pending sha is unchanged.
 
 - **A failing check with no job log gives the agent its findings:** when a failing check run, such as CodeQL's, has no job log, the rework message carries its annotations as `path:line`, title and message (bounded, redacted and labelled as data) instead of the newest workflow run's unrelated log. A listed failing check that yields neither is reported as no excerpt rather than another run's log (`pipeline/check_findings.py`, `pipeline/forge_github.py`). See REFERENCE.md, "get_story_ci".

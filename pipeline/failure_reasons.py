@@ -17,12 +17,26 @@ AUTH_FAILURE_MARKERS = (
 )
 AUTH_FAILURE_SENTENCE = " The agent could not authenticate to its model provider."
 LOG_TAIL_BYTES = 4000
+LINT_FAILED_REASON = "lint failed after passing tests"
+UNUSED_CODE_NAMES_SHOWN = 3
+UNUSED_CODE_REASON_MAX = 300
 
 
 def tests_failed_reason(returncode: int) -> str:
     if returncode == TEST_NOT_FOUND_RETURNCODE:
         return "test command not found on the pipeline host (exit 127)"
     return f"tests failed (exit {returncode})"
+
+
+def unused_code_reason(dead: list[str]) -> str:
+    """Name the new functions nothing calls. `dead` holds `path:name` strings."""
+    shown = ", ".join(dead[:UNUSED_CODE_NAMES_SHOWN])
+    more = len(dead) - UNUSED_CODE_NAMES_SHOWN
+    tail = f" and {more} more" if more > 0 else ""
+    text = f"unused code: nothing calls {shown}{tail}"
+    if len(text) > UNUSED_CODE_REASON_MAX:
+        text = text[:UNUSED_CODE_REASON_MAX - 3] + "..."
+    return text
 
 
 def auth_failure_hint(log_path) -> str:

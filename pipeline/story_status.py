@@ -34,7 +34,12 @@ from .detached_grade import (
     collect_detached_grade,  # noqa: F401
     start_detached_grade,  # noqa: F401
 )
-from .failure_reasons import auth_failure_hint, tests_failed_reason
+from .failure_reasons import (
+    LINT_FAILED_REASON,
+    auth_failure_hint,
+    tests_failed_reason,
+    unused_code_reason,
+)
 from .git_ops import _commit_wip, _untrack_scratchpad  # noqa: F401
 from .no_progress import classify_no_progress  # noqa: F401
 from .parsers import (
@@ -84,6 +89,26 @@ def _save_story_on_fresh_copy(plan_name, story_key, story, manifest, keys_at_ent
     bound_records.put_manifest(server_bindings.server()._store, plan_name, merge_into_fresh_manifest(
         server_bindings.server()._store, plan_name, story_key, story, manifest, keys_at_entry=keys_at_entry,
         story_at_entry=story_at_entry))
+
+
+def _set_failed_grade_reason(story: dict[str, Any], check_sha: str | None) -> None:
+    """Name why a grade that ended `failed` failed; no cause leaves no reason.
+
+    A red test run gets its exit code. A green one names the static gate that
+    failed it: lint when its record is this grade's, else the dead-code list,
+    which the gate rewrites on every grade where lint passed.
+    """
+    story.pop("failure_reason", None)
+    returncode = (story.get("last_test_check") or {}).get("returncode")
+    if returncode not in (None, 0):
+        story["failure_reason"] = tests_failed_reason(returncode)
+    elif returncode == 0:
+        lint = story.get("last_lint_check") or {}
+        dead = story.get("last_dead_code_check") or []
+        if lint.get("returncode") not in (None, 0) and lint.get("sha") == check_sha:
+            story["failure_reason"] = LINT_FAILED_REASON
+        elif dead:
+            story["failure_reason"] = unused_code_reason(dead)
 
 
 def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
@@ -223,16 +248,11 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
     route_acceptance_failure_to_review(story, story_key, worktree, passed)
 
     # The reason names this attempt only: a pass drops any reason an earlier
-    # attempt left, and a red test run gets its exit code. Output is never
-    # copied into the reason. A red grade whose test command passed (lint or
-    # dead-code) has no new reason to give, so the stale one is dropped.
+    # attempt left. A red grade names its cause (see _set_failed_grade_reason).
     if story["status"] == "tests_passed":
         story.pop("failure_reason", None)
     elif story["status"] == "failed":
-        story.pop("failure_reason", None)
-        returncode = (story.get("last_test_check") or {}).get("returncode")
-        if returncode not in (None, 0):
-            story["failure_reason"] = tests_failed_reason(returncode)
+        _set_failed_grade_reason(story, check_sha)
 
     result = check_no_new_commit_since_review(
         plan_name, story_key, story, manifest, worktree, _story_keys, story_at_entry=_story_at_entry)

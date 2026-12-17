@@ -53,6 +53,15 @@ from pipeline.rule_lesson_records import (
     validate_team,
     validate_update_request,
 )
+from pipeline.rule_proposal_records import (
+    DEFAULT_PROPOSAL_LIMIT,
+    DuplicateProposalError,
+    check_expirable,
+    select_proposals,
+    split_proposals,
+    validate_list_proposals_args,
+    validate_new_proposal,
+)
 from pipeline.store import FileRecords
 from pipeline.store_prune import is_older_than
 from pipeline.store_records import RecordStoreError, validate_namespace
@@ -358,3 +367,113 @@ class FileLessonRecords:
             states = self._read_states()
             states[team] = state
             self._write_document(STATE_FILE_NAME, states)
+
+
+PROPOSAL_FILE_NAME = 'rule-proposals.json'
+
+
+def _find_proposal(rows: list[dict], proposal_id: str) -> dict:
+    for row in rows:
+        if row['proposal_id'] == proposal_id:
+            return row
+    raise KeyError('unknown rule proposal')
+
+
+class FileRuleProposals:
+    """The rule-proposal capability over one :class:`pipeline.store.FileStore`.
+
+    Proposals are one JSON list in ``rule-proposals.json``, in append order. Every
+    write rewrites the whole file through :func:`_replace_text`, under the
+    process-wide lock. A file that is not valid JSON is refused, not repaired.
+    """
+
+    def __init__(self, store: Any, plans_dir: Path | None = None) -> None:
+        self._store = store
+        # ``None`` reads the store's plans directory live; a directory binds this view to one place.
+        self._plans_dir = plans_dir
+
+    def _refuse_other_namespace(self, namespace: str) -> None:
+        validate_namespace(namespace)
+        FileRecords(self._store)._refuse_other_namespace(namespace)
+
+    def _directory(self) -> Path:
+        return self._plans_dir if self._plans_dir is not None else self._store._plans_dir()
+
+    def _read_rows(self) -> list[dict]:
+        try:
+            text = (self._directory() / PROPOSAL_FILE_NAME).read_text(encoding='utf-8')
+        except FileNotFoundError:
+            return []
+        try:
+            rows = json.loads(text)
+        except ValueError:
+            raise RecordStoreError(f'{PROPOSAL_FILE_NAME} is not valid JSON') from None
+        if not isinstance(rows, list):
+            raise RecordStoreError(f'{PROPOSAL_FILE_NAME} is not a JSON list')
+        return rows
+
+    def _write_rows(self, rows: list[dict]) -> None:
+        directory = self._directory()
+        directory.mkdir(parents=True, exist_ok=True)
+        _replace_text(
+            directory / PROPOSAL_FILE_NAME, json.dumps(rows, sort_keys=True, indent=2) + '\n'
+        )
+
+    def append_rule_proposal(self, namespace: str, record: dict) -> None:
+        """Record one proposal; a repeated id is refused and nothing is written."""
+        self._refuse_other_namespace(namespace)
+        validate_new_proposal(record)
+        with _FILE_LOCK:
+            rows = self._read_rows()
+            if any(row['proposal_id'] == record['proposal_id'] for row in rows):
+                raise DuplicateProposalError('rule proposal id already recorded')
+            rows.append(record)
+            self._write_rows(rows)
+
+    def list_rule_proposals(
+        self,
+        namespace: str,
+        *,
+        team: str | None = None,
+        statuses: Iterable[str] | None = None,
+        since: datetime | None = None,
+        limit: int = DEFAULT_PROPOSAL_LIMIT,
+    ) -> list[dict]:
+        """Return the matching proposals, newest first."""
+        self._refuse_other_namespace(namespace)
+        wanted = None if statuses is None else tuple(statuses)
+        validate_list_proposals_args(wanted, since, limit)
+        selected = None if wanted is None else frozenset(wanted)
+        with _FILE_LOCK:
+            rows = self._read_rows()
+        return select_proposals(rows, team=team, statuses=selected, since=since, limit=limit)
+
+    def mark_rule_proposal_delivered(self, namespace: str, proposal_id: str) -> None:
+        """Record that the sink has a copy; repeating it changes nothing. An unknown id raises ``KeyError``."""
+        self._refuse_other_namespace(namespace)
+        with _FILE_LOCK:
+            rows = self._read_rows()
+            _find_proposal(rows, proposal_id)['delivered'] = True
+            self._write_rows(rows)
+
+    def expire_rule_proposal(self, namespace: str, proposal_id: str) -> None:
+        """Expire a pending, undelivered proposal; any other state is refused and nothing is written."""
+        self._refuse_other_namespace(namespace)
+        with _FILE_LOCK:
+            rows = self._read_rows()
+            row = _find_proposal(rows, proposal_id)
+            check_expirable(row)
+            row['status'] = 'expired'
+            self._write_rows(rows)
+
+    def prune_rule_proposals(
+        self, namespace: str, older_than: datetime, limit: int = DEFAULT_PRUNE_LIMIT
+    ) -> int:
+        """Delete up to ``limit`` prunable proposals strictly older than ``older_than``; return the count."""
+        self._refuse_other_namespace(namespace)
+        validate_prune_args(namespace, older_than, limit)
+        with _FILE_LOCK:
+            kept, dropped = split_proposals(self._read_rows(), older_than, limit)
+            if dropped:
+                self._write_rows(kept)
+            return dropped

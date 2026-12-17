@@ -39,6 +39,15 @@ from pipeline.rule_lesson_records import (
     validate_team,
     validate_update_request,
 )
+from pipeline.rule_proposal_records import (
+    DEFAULT_PROPOSAL_LIMIT,
+    DuplicateProposalError,
+    check_expirable,
+    select_proposals,
+    split_proposals,
+    validate_list_proposals_args,
+    validate_new_proposal,
+)
 from pipeline.store_records import validate_namespace
 
 
@@ -207,3 +216,79 @@ class MemoryLessonRecordsMixin:
         validate_learning_state(team, state)
         with self._lock:
             self._state_table(namespace)[team] = copy.deepcopy(state)
+
+
+class MemoryRuleProposalsMixin:
+    """The rule-proposal methods of :class:`pipeline.store_memory.InMemoryRecordStore`.
+
+    Proposals are not transactional: each call is one write, so none joins the
+    store's undo log.
+    """
+
+    _lock: Any
+
+    def _proposal_table(self, namespace: str) -> list[dict]:
+        """Return the proposals of ``namespace`` in append order, created on first use."""
+        return self.__dict__.setdefault('_rule_proposals', {}).setdefault(namespace, [])
+
+    def _find_proposal(self, namespace: str, proposal_id: str) -> dict:
+        for row in self._proposal_table(namespace):
+            if row['proposal_id'] == proposal_id:
+                return row
+        raise KeyError('unknown rule proposal')
+
+    def append_rule_proposal(self, namespace: str, record: dict) -> None:
+        """Record one proposal in ``namespace``; a repeated id is refused."""
+        validate_namespace(namespace)
+        validate_new_proposal(record)
+        with self._lock:
+            rows = self._proposal_table(namespace)
+            if any(row['proposal_id'] == record['proposal_id'] for row in rows):
+                raise DuplicateProposalError('rule proposal id already recorded')
+            rows.append(copy.deepcopy(record))
+
+    def list_rule_proposals(
+        self,
+        namespace: str,
+        *,
+        team: str | None = None,
+        statuses: Iterable[str] | None = None,
+        since: datetime | None = None,
+        limit: int = DEFAULT_PROPOSAL_LIMIT,
+    ) -> list[dict]:
+        """Return the matching proposals in ``namespace``, newest first."""
+        validate_namespace(namespace)
+        wanted = None if statuses is None else tuple(statuses)
+        validate_list_proposals_args(wanted, since, limit)
+        selected = None if wanted is None else frozenset(wanted)
+        with self._lock:
+            rows = self._proposal_table(namespace)
+            return select_proposals(
+                rows, team=team, statuses=selected, since=since, limit=limit
+            )
+
+    def mark_rule_proposal_delivered(self, namespace: str, proposal_id: str) -> None:
+        """Record that the sink has a copy; repeating it changes nothing. An unknown id raises ``KeyError``."""
+        validate_namespace(namespace)
+        with self._lock:
+            self._find_proposal(namespace, proposal_id)['delivered'] = True
+
+    def expire_rule_proposal(self, namespace: str, proposal_id: str) -> None:
+        """Expire a pending, undelivered proposal; any other state is refused."""
+        validate_namespace(namespace)
+        with self._lock:
+            row = self._find_proposal(namespace, proposal_id)
+            check_expirable(row)
+            row['status'] = 'expired'
+
+    def prune_rule_proposals(
+        self, namespace: str, older_than: datetime, limit: int = DEFAULT_PRUNE_LIMIT
+    ) -> int:
+        """Delete up to ``limit`` prunable proposals strictly older than ``older_than``; return the count."""
+        validate_prune_args(namespace, older_than, limit)
+        with self._lock:
+            table = self._proposal_table(namespace)
+            kept, dropped = split_proposals(table, older_than, limit)
+            if dropped:
+                table[:] = kept
+            return dropped

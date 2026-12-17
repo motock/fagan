@@ -28,6 +28,7 @@ from pipeline.store_memory_purge import MemoryPurgeMixin
 from pipeline.store_memory_rule_learning import (
     MemoryCorrectionSignalsMixin,
     MemoryLessonRecordsMixin,
+    MemoryRuleProposalsMixin,
 )
 from pipeline.store_purge import DefaultNamespacePurgeError
 from pipeline.store_records import (
@@ -64,6 +65,7 @@ class InMemoryRecordStore(
     MemoryExportMixin,
     MemoryCorrectionSignalsMixin,
     MemoryLessonRecordsMixin,
+    MemoryRuleProposalsMixin,
     OutboxContract,
     OutboxSummaryContract,
 ):

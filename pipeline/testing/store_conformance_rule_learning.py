@@ -29,6 +29,14 @@ from pipeline.rule_lesson_records import (
     InvalidLessonRecordError,
     LessonStatusConflictError,
 )
+from pipeline.rule_proposal_records import (
+    MAX_EVIDENCE,
+    RATIONALE_MAX,
+    RULE_TEXT_MAX,
+    DuplicateProposalError,
+    InvalidProposalRecordError,
+    ProposalStatusConflictError,
+)
 from pipeline.store_prune import NaiveCutoffError
 from pipeline.store_records import UnknownNamespaceError
 
@@ -668,3 +676,324 @@ def test_other_namespace_lessons_and_state_never_appear(
     assert records.list_lessons(namespace) == []
     assert records.get_rule_learning_state(namespace, 'core') == make_state()
     assert records.list_lessons(OTHER_NAMESPACE) != []
+
+
+# -- rule proposals (ADR 0018, decisions 7 and 12) ----------------------------
+# A store that offers rule proposals overrides ``proposal_store``; any other store
+# skips these cases, as it skips the lesson cases above.
+
+PROPOSAL_OLD = NOW - timedelta(days=100)
+PROPOSAL_CUTOFF = NOW - timedelta(days=90)
+
+
+@pytest.fixture
+def proposal_store():
+    """Yield ``(capability, namespace)`` for a store that offers rule proposals; skip otherwise."""
+    pytest.skip('store does not offer rule proposals')
+
+
+@pytest.fixture
+def proposal_serves_other_namespaces():
+    """Whether the store under test serves a second namespace (the default)."""
+    return True
+
+
+def make_proposal(when=NOW, **changes):
+    """Return a valid pending rule proposal stamped ``when``, with ``changes`` applied."""
+    record = {
+        'proposal_id': uuid4().hex,
+        'ts': when.isoformat(),
+        'team': 'core',
+        'repo': 'github.com/acme/app',
+        'lesson_id': LESSON_ID,
+        'status': 'pending',
+        'scope': 'team',
+        'target_file': 'docs/testing.md',
+        'target_sha256': 'c' * 64,
+        'category': 'testing',
+        'rule_text': 'Name each test module after the module it covers.',
+        'rationale': 'Three reviews asked for it this month.',
+        'evidence': [uuid4().hex],
+        'reason_tokens': [],
+        'model': 'claude-haiku-5-5',
+        'prompt_sha256': 'd' * 64,
+        'policy_misses': 0,
+        'delivered': False,
+    }
+    record.update(changes)
+    return record
+
+
+def make_refused_proposal(when=NOW, **changes):
+    """Return a valid guard-refused proposal: no text, no rationale, and its reason tokens."""
+    record = make_proposal(when, status='refused_guard', rule_text=None, rationale=None)
+    record['reason_tokens'] = ['secret_like']
+    record.update(changes)
+    return record
+
+
+# -- store, list and status ----------------------------------------------------
+
+
+def test_proposal_append_then_list_returns_the_record(proposal_store):
+    records, namespace = proposal_store
+    proposal = make_proposal()
+    records.append_rule_proposal(namespace, proposal)
+    assert records.list_rule_proposals(namespace) == [proposal]
+
+
+def test_proposal_list_is_newest_first_and_honours_limit(proposal_store):
+    records, namespace = proposal_store
+    older = make_proposal(NOW - timedelta(hours=2))
+    middle = make_proposal(NOW - timedelta(hours=1))
+    newest = make_proposal(NOW)
+    for proposal in (older, newest, middle):
+        records.append_rule_proposal(namespace, proposal)
+    assert records.list_rule_proposals(namespace) == [newest, middle, older]
+    assert records.list_rule_proposals(namespace, limit=2) == [newest, middle]
+
+
+def test_proposal_list_filters_by_team_statuses_and_since(proposal_store):
+    records, namespace = proposal_store
+    pending = make_proposal(NOW)
+    refused = make_refused_proposal(NOW - timedelta(days=1))
+    other_team = make_proposal(NOW, team='platform')
+    records.append_rule_proposal(namespace, pending)
+    records.append_rule_proposal(namespace, refused)
+    records.append_rule_proposal(namespace, other_team)
+    assert records.list_rule_proposals(namespace, team='core', statuses=['pending']) == [pending]
+    assert records.list_rule_proposals(namespace, statuses=['refused_guard']) == [refused]
+    assert records.list_rule_proposals(namespace, since=NOW - timedelta(hours=1)) == [
+        other_team,
+        pending,
+    ]
+
+
+def test_proposal_repeated_id_is_refused_and_the_first_is_kept(proposal_store):
+    records, namespace = proposal_store
+    first = make_proposal()
+    records.append_rule_proposal(namespace, first)
+    with pytest.raises(DuplicateProposalError):
+        records.append_rule_proposal(namespace, make_proposal(proposal_id=first['proposal_id']))
+    assert records.list_rule_proposals(namespace) == [first]
+
+
+def test_proposal_boundary_values_are_accepted(proposal_store):
+    records, namespace = proposal_store
+    boundary = make_proposal(
+        rule_text='r' * RULE_TEXT_MAX,
+        rationale='t' * RATIONALE_MAX,
+        evidence=[uuid4().hex for _ in range(MAX_EVIDENCE)],
+        target_file='f' * 100,
+        policy_misses=0,
+    )
+    records.append_rule_proposal(namespace, boundary)
+    assert records.list_rule_proposals(namespace) == [boundary]
+
+
+def test_proposal_new_file_target_and_no_rationale_are_accepted(proposal_store):
+    records, namespace = proposal_store
+    new_file = make_proposal(target_file=None, target_sha256='', rationale=None)
+    records.append_rule_proposal(namespace, new_file)
+    assert records.list_rule_proposals(namespace) == [new_file]
+
+
+def test_refused_guard_stores_its_reason_tokens_and_no_text(proposal_store):
+    records, namespace = proposal_store
+    refused = make_refused_proposal()
+    records.append_rule_proposal(namespace, refused)
+    assert records.list_rule_proposals(namespace, statuses=['refused_guard']) == [refused]
+
+
+@pytest.mark.parametrize(
+    'changes',
+    [
+        {'rule_text': 'r' * (RULE_TEXT_MAX + 1)},
+        {'rule_text': None},
+        {'rationale': 't' * (RATIONALE_MAX + 1)},
+        {'evidence': [uuid4().hex for _ in range(MAX_EVIDENCE + 1)]},
+        {'evidence': []},
+        {'evidence': ['not-a-signal-id']},
+        {'reason_tokens': ['secret_like']},
+        {'delivered': True},
+        {'status': 'delivered'},
+        {'scope': 'org'},
+        {'category': 'unknown'},
+        {'target_sha256': 'C' * 64},
+        {'target_sha256': 'c' * 63},
+        {'prompt_sha256': 'd' * 65},
+        {'target_file': 'f' * 101},
+        {'model': 'm' * 201},
+        {'policy_misses': -1},
+        {'policy_misses': True},
+        {'proposal_id': 'not-hex'},
+        {'lesson_id': 'b' * 31},
+        {'team': ''},
+        {'repo': 'not a repo'},
+        {'ts': NOW.replace(tzinfo=None).isoformat()},
+        {'reason_tokens': ['Has Spaces and text']},
+    ],
+)
+def test_proposal_invalid_pending_record_is_refused_and_nothing_is_written(
+    proposal_store, changes
+):
+    records, namespace = proposal_store
+    with pytest.raises(InvalidProposalRecordError):
+        records.append_rule_proposal(namespace, make_proposal(**changes))
+    assert records.list_rule_proposals(namespace) == []
+
+
+@pytest.mark.parametrize(
+    'changes',
+    [
+        {'rule_text': 'text that must not be stored'},
+        {'rationale': 'a rationale that must not be stored'},
+        {'reason_tokens': []},
+        {'evidence': [uuid4().hex for _ in range(MAX_EVIDENCE + 1)]},
+    ],
+)
+def test_proposal_invalid_refused_guard_record_is_refused(proposal_store, changes):
+    records, namespace = proposal_store
+    with pytest.raises(InvalidProposalRecordError):
+        records.append_rule_proposal(namespace, make_refused_proposal(**changes))
+    assert records.list_rule_proposals(namespace) == []
+
+
+def test_proposal_missing_and_extra_fields_are_refused(proposal_store):
+    records, namespace = proposal_store
+    missing = make_proposal()
+    del missing['model']
+    with pytest.raises(InvalidProposalRecordError):
+        records.append_rule_proposal(namespace, missing)
+    extra = make_proposal(surprise='x')
+    with pytest.raises(InvalidProposalRecordError):
+        records.append_rule_proposal(namespace, extra)
+    assert records.list_rule_proposals(namespace) == []
+
+
+def test_proposal_refusal_names_the_field_and_never_its_text(proposal_store):
+    records, namespace = proposal_store
+    secret_text = 'x' * (RULE_TEXT_MAX + 1)
+    with pytest.raises(InvalidProposalRecordError) as refusal:
+        records.append_rule_proposal(namespace, make_proposal(rule_text=secret_text))
+    assert 'rule_text' in str(refusal.value)
+    assert secret_text not in str(refusal.value)
+
+
+def test_proposal_list_bad_arguments_are_refused(proposal_store):
+    records, namespace = proposal_store
+    with pytest.raises(ValueError):
+        records.list_rule_proposals(namespace, statuses=['accepted'])
+    with pytest.raises(ValueError):
+        records.list_rule_proposals(namespace, since=NOW.replace(tzinfo=None))
+    for limit in (0, 501, True):
+        with pytest.raises(ValueError):
+            records.list_rule_proposals(namespace, limit=limit)
+
+
+@pytest.mark.parametrize('limit', [1, 500])
+def test_proposal_list_limit_at_each_bound_is_accepted(proposal_store, limit):
+    records, namespace = proposal_store
+    records.append_rule_proposal(namespace, make_proposal())
+    assert len(records.list_rule_proposals(namespace, limit=limit)) == 1
+
+
+def test_proposal_mark_delivered_twice_is_fine(proposal_store):
+    records, namespace = proposal_store
+    proposal = make_proposal()
+    records.append_rule_proposal(namespace, proposal)
+    records.mark_rule_proposal_delivered(namespace, proposal['proposal_id'])
+    records.mark_rule_proposal_delivered(namespace, proposal['proposal_id'])
+    (listed,) = records.list_rule_proposals(namespace)
+    assert listed['delivered'] is True
+
+
+def test_proposal_mark_unknown_id_is_a_key_error(proposal_store):
+    records, namespace = proposal_store
+    with pytest.raises(KeyError):
+        records.mark_rule_proposal_delivered(namespace, 'e' * 32)
+
+
+def test_proposal_expire_pending_undelivered_becomes_expired(proposal_store):
+    records, namespace = proposal_store
+    proposal = make_proposal()
+    records.append_rule_proposal(namespace, proposal)
+    records.expire_rule_proposal(namespace, proposal['proposal_id'])
+    (listed,) = records.list_rule_proposals(namespace)
+    assert listed['status'] == 'expired'
+
+
+@pytest.mark.parametrize('make', [make_refused_proposal, make_proposal])
+def test_proposal_expire_is_refused_for_delivered_or_refused_records(proposal_store, make):
+    records, namespace = proposal_store
+    proposal = make()
+    records.append_rule_proposal(namespace, proposal)
+    if proposal['status'] == 'pending':
+        records.mark_rule_proposal_delivered(namespace, proposal['proposal_id'])
+    with pytest.raises(ProposalStatusConflictError):
+        records.expire_rule_proposal(namespace, proposal['proposal_id'])
+    (listed,) = records.list_rule_proposals(namespace)
+    assert listed['status'] == proposal['status']
+
+
+def test_proposal_expire_of_an_expired_record_is_refused(proposal_store):
+    records, namespace = proposal_store
+    proposal = make_proposal()
+    records.append_rule_proposal(namespace, proposal)
+    records.expire_rule_proposal(namespace, proposal['proposal_id'])
+    with pytest.raises(ProposalStatusConflictError):
+        records.expire_rule_proposal(namespace, proposal['proposal_id'])
+
+
+def test_proposal_expire_unknown_id_is_a_key_error(proposal_store):
+    records, namespace = proposal_store
+    with pytest.raises(KeyError):
+        records.expire_rule_proposal(namespace, 'e' * 32)
+
+
+# -- prune ---------------------------------------------------------------------
+
+
+def test_proposal_prune_leaves_undelivered_pending_records(proposal_store):
+    records, namespace = proposal_store
+    undelivered = make_proposal(PROPOSAL_OLD)
+    delivered = make_proposal(PROPOSAL_OLD)
+    refused = make_refused_proposal(PROPOSAL_OLD)
+    expired = make_proposal(PROPOSAL_OLD)
+    fresh = make_proposal(NOW)
+    for proposal in (undelivered, delivered, refused, expired, fresh):
+        records.append_rule_proposal(namespace, proposal)
+    records.mark_rule_proposal_delivered(namespace, delivered['proposal_id'])
+    records.expire_rule_proposal(namespace, expired['proposal_id'])
+    assert records.prune_rule_proposals(namespace, PROPOSAL_CUTOFF) == 3
+    assert records.list_rule_proposals(namespace) == [fresh, undelivered]
+
+
+def test_proposal_prune_stops_at_its_limit(proposal_store):
+    records, namespace = proposal_store
+    for _ in range(3):
+        records.append_rule_proposal(namespace, make_refused_proposal(PROPOSAL_OLD))
+    assert records.prune_rule_proposals(namespace, PROPOSAL_CUTOFF, limit=2) == 2
+    assert len(records.list_rule_proposals(namespace)) == 1
+
+
+def test_proposal_prune_naive_cutoff_or_zero_limit_is_refused(proposal_store):
+    records, namespace = proposal_store
+    with pytest.raises(NaiveCutoffError):
+        records.prune_rule_proposals(namespace, PROPOSAL_CUTOFF.replace(tzinfo=None))
+    with pytest.raises(ValueError):
+        records.prune_rule_proposals(namespace, PROPOSAL_CUTOFF, limit=0)
+
+
+# -- namespaces ----------------------------------------------------------------
+
+
+def test_other_namespace_proposals_never_appear(proposal_store, proposal_serves_other_namespaces):
+    records, namespace = proposal_store
+    if not proposal_serves_other_namespaces:
+        with pytest.raises(UnknownNamespaceError):
+            records.list_rule_proposals(OTHER_NAMESPACE)
+        return
+    records.append_rule_proposal(OTHER_NAMESPACE, make_proposal())
+    assert records.list_rule_proposals(namespace) == []
+    assert records.list_rule_proposals(OTHER_NAMESPACE) != []

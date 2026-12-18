@@ -91,6 +91,20 @@ def _matches_test_glob(path: str, test_globs: tuple[str, ...]) -> bool:
         return any(fnmatch.fnmatchcase(path, g) for g in test_globs)
 
 
+def _outside_scope_line(path: str, directory_entries: list[str]) -> str:
+    """Name a path outside ``files``; say why when a directory entry covers it.
+
+    ``files`` matches exact paths only, so a directory entry never admits the
+    path under it. The line names that entry so the rework does not hunt for a
+    scope bug that is really a mis-declared ``files`` list.
+    """
+    line = f"{path}: outside this story's `files` scope"
+    entry = next((d for d in directory_entries if path.startswith(d)), None)
+    if entry is None:
+        return line
+    return f"{line} (`{entry}` is a directory entry; `files` matches exact paths only)"
+
+
 def scope_violations(
     changed_paths: list[str],
     allowed: list[str],
@@ -107,8 +121,9 @@ def scope_violations(
     changed path matching any glob is a test path and is always allowed, in
     addition to what :func:`is_test_path` recognises.
     """
+    directory_entries = [entry for entry in allowed if entry.endswith("/")]
     lines = [
-        f"{p}: outside this story's `files` scope"
+        _outside_scope_line(p, directory_entries)
         for p in changed_paths
         if not is_test_path(p)
         and not _matches_test_glob(p, test_globs)

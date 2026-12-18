@@ -343,6 +343,11 @@ def _files_field_error(story: dict) -> str | None:
                 f"story {story.get('summary', '?')!r}: `files` entry must be a "
                 f"repo-relative POSIX path, got {entry!s}"
             )
+        if entry.endswith("/"):
+            return (
+                f"story {story.get('summary', '?')!r}: `files` entry names a "
+                f"directory, list each file instead: {entry}"
+            )
         if entry in seen:
             return (
                 f"story {story.get('summary', '?')!r}: `files` contains "

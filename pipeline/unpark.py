@@ -136,8 +136,9 @@ def _validate_added_files(add_files: list[str]) -> list[str]:
 
     The same shape a plan's ``files`` entries must have at ingest: a non-empty
     repo-relative POSIX path with no leading ``/``, no backslash, no NUL byte,
-    and no ``..`` component. The error names the entry's position, never its
-    value, so a refused path is not echoed into a log line.
+    and no ``..`` component, and it names a file, not a directory (no trailing
+    ``/``). The error names the entry's position, never its value, so a refused
+    path is not echoed into a log line.
     """
     checked: list[str] = []
     for index, path in enumerate(add_files, start=1):
@@ -145,13 +146,15 @@ def _validate_added_files(add_files: list[str]) -> list[str]:
             not isinstance(path, str)
             or not path
             or path.startswith("/")
+            or path.endswith("/")
             or "\\" in path
             or "\x00" in path
             or ".." in path.split("/")
         ):
             raise ValueError(
                 f"invalid --add-files entry #{index}: must be a non-empty "
-                "repo-relative path with no leading '/', no backslash, and no '..'"
+                "repo-relative file path with no leading '/', no trailing '/', "
+                "no backslash, and no '..'"
             )
         if path not in checked:
             checked.append(path)

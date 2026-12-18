@@ -2344,6 +2344,10 @@ Semantics:
 - Absent means "not declared" — the story carries no file-scope constraint.
 - An empty list means no production file may change.
 - Duplicates are rejected.
+- An entry ending in `/` names a directory, which never matches a changed file
+  (the scope gate matches exact paths only). It is refused at `ingest_plan` and
+  by `add_files`; list each file instead. The scope gate's line for a path under
+  a directory entry says so.
 
 Validation: `ingest_plan` validates `files` up front, before any side effect
 (no manifest write, no epic/story creation), and rejects the whole ingest with

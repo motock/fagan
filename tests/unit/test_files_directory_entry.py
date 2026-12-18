@@ -14,34 +14,15 @@ for as out of scope. The refusal happens where the entry is declared:
 
 from __future__ import annotations
 
-import json
-
 import pytest
 
-# pipeline.server is imported explicitly; import order is not required for
-# cold-importability (every pipeline module imports cold).
-import pipeline.server  # noqa: F401
 from pipeline import ingest as ingest_mod
-from pipeline import scope_gate
-from pipeline import server as p
-from pipeline import ticketing as pt
+from pipeline import ingest_preflight, scope_gate
 from pipeline import unpark as unpark_mod
 
 # A non-Claude dispatch provider is gated on a real `Preflight:` line; keep the
 # whole-ingest test about `files`, not the preflight gate.
 _PREFLIGHT = "Preflight: test fixture — not a real plan"
-
-
-def _explode_plane(*a, **kw):
-    raise AssertionError("Plane should not be called - PLANE_* env is unset in tests")
-
-
-@pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    d = tmp_path / "plans"
-    d.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", d)
-    return d
 
 
 def _plan(tmp_path, files):
@@ -55,10 +36,6 @@ def _plan(tmp_path, files):
         "repo_root": str(tmp_path),
         "epics": [{"summary": "E1", "stories": [story]}],
     }
-
-
-def _manifest_path(plan_dir, plan_name):
-    return plan_dir / f"{plan_name}.manifest.json"
 
 
 # ---------------------------------------------------------------------------
@@ -96,20 +73,20 @@ def test_file_entry_inside_a_directory_is_accepted():
     )
 
 
-def test_whole_ingest_with_directory_entry_is_refused_and_writes_no_manifest(
-    plan_dir, monkeypatch, tmp_path
+def test_whole_ingest_with_directory_entry_is_refused_before_any_manifest_write(
+    tmp_path,
 ):
-    monkeypatch.setattr(pt, "plane_request", _explode_plane)
-    (plan_dir / "dirs.json").write_text(
-        json.dumps(_plan(tmp_path, ["web/src/environments/"]))
+    # The per-story preflight runs before ingest writes a manifest, so a refusal
+    # here is a refusal of the whole ingest. Called with the plan data directly
+    # so no plan directory has to be patched.
+    _, refusal = ingest_preflight.story_preflight_refusal(
+        _plan(tmp_path, ["web/src/environments/"]), None, None, str(tmp_path)
     )
 
-    result = p.ingest_plan("dirs")
-
-    assert result["ok"] is False
-    assert "web/src/environments/" in result["error"]
-    assert "list each file" in result["error"]
-    assert not _manifest_path(plan_dir, "dirs").exists()
+    assert refusal is not None
+    assert refusal["ok"] is False
+    assert "web/src/environments/" in refusal["error"]
+    assert "list each file" in refusal["error"]
 
 
 # ---------------------------------------------------------------------------

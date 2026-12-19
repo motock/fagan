@@ -684,6 +684,31 @@ def _is_hidden_by_pytest_ignores(rel_path: str, ignores: list[str]) -> bool:
     return False
 
 
+def missing_build_tool_answer(tool: str, *, ci_gate_on: bool) -> dict[str, str]:
+    """Build re-verify answer when the build command's program is not installed here.
+
+    This host cannot build the repository, so the build is left to remote CI:
+    the answer is ``none`` with a reason, which the merge gate records as a
+    skipped build. With the CI gate off nothing else would verify the build,
+    so the answer is ``fail`` and the merge is refused.
+    """
+    if not ci_gate_on:
+        return {
+            "state": "fail",
+            "error": (
+                f"build tool {tool!r} is not installed on the pipeline host and the CI "
+                "gate is off, so nothing would verify the build"
+            ),
+        }
+    return {
+        "state": "none",
+        "error": (
+            f"build tool {tool!r} is not installed on the pipeline host; "
+            "the build is left to remote CI"
+        ),
+    }
+
+
 def _run_lint_gate(worktree: Path, test_env: dict) -> dict | None:
     lint = detect_lint_command(worktree)
     if lint is None:

@@ -35,6 +35,7 @@ from .build_detect import (
     _scope_test_cmd_to_acceptance,
     detect_build_command,
     detect_test_command,
+    missing_build_tool_answer,
 )
 from .concurrency import _heavy_lock, _is_heavy
 from .config import DEFAULT_MODEL, MERGE_MAX_ATTEMPTS
@@ -558,6 +559,8 @@ def _reverify_build(worktree: str, *, settings: SettingsContext) -> dict[str, st
     The function returns ``{"state": "pass"}`` on success, ``{"state": "fail"}``
     when the build fails, and ``{"state": "none"}`` when the gate is disabled,
     there is no worktree to build against, or no build command is detectable.
+    A build command whose program is not installed on this host is answered by
+    :func:`pipeline.build_detect.missing_build_tool_answer`.
     """
     if not settings.value("merge_build_gate"):
         return {"state": "none", "error": "build gate disabled"}
@@ -576,14 +579,21 @@ def _reverify_build(worktree: str, *, settings: SettingsContext) -> dict[str, st
         and not k.startswith("LOCAL_AGENT_")
         and k != "REPO_ROOT"
     }
-    if _is_heavy(build_cmd):
-        with _heavy_lock():
+    try:
+        if _is_heavy(build_cmd):
+            with _heavy_lock():
+                r = subprocess.run(
+                    tenant_exec.wrap(build_cmd, cwd=str(build_dir), kind="build"), check=False, cwd=build_dir, capture_output=True, text=True, env=build_env
+                )
+        else:
             r = subprocess.run(
                 tenant_exec.wrap(build_cmd, cwd=str(build_dir), kind="build"), check=False, cwd=build_dir, capture_output=True, text=True, env=build_env
             )
-    else:
-        r = subprocess.run(
-            tenant_exec.wrap(build_cmd, cwd=str(build_dir), kind="build"), check=False, cwd=build_dir, capture_output=True, text=True, env=build_env
+    except FileNotFoundError as exc:
+        # The build program is not installed on this host (for example a Rust
+        # repository on a host without cargo).
+        return missing_build_tool_answer(
+            str(exc.filename or build_cmd[0]), ci_gate_on=bool(settings.value("merge_ci_gate"))
         )
 
     if r.returncode == 0:

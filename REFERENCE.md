@@ -5091,6 +5091,8 @@ These keys are tenant settings (ADR 0015). Each is stored in the settings Store 
 | `notification_routes` | pref, channel instances and routes | `{}` | `set_setting` (not the `deployment` layer) |
 | `role_routing` | pref, per-role provider/model pins | `{}` | `set_setting` (not the `deployment` layer) |
 
+`merge_build_gate` runs the repository's detected build command on the pipeline host before a merge. When that command's program is not installed on the host (for example `cargo` for a Rust repository), the build is recorded as skipped and left to remote CI while `merge_ci_gate` is on. With `merge_ci_gate` off, the merge gate fails instead, because nothing else would verify the build.
+
 `tenant_test_policy_locked` is a deployment-only lock. When the deployment layer sets it to `true`, the deployment layer's `test_scope` is final for every team, plan, story and env request (a request for `full` against a `scoped` deployment resolves to `scoped` and is listed as a lock rejection), and the deployment's `reverify_full_suite` value replaces the org, team and team-repo values. Any other value leaves these keys as described above.
 
 `dispatch_hold` is a deployment-only lock that stops new agent dispatch on every plan. When the deployment layer sets it to `true`, the scheduler dispatches no new story and redispatches no interrupted or `changes_requested` story; review, CI polling and merges continue, and running agents are not interrupted. A value that cannot be read, or is not a boolean, counts as `true` and logs a WARNING. Read it with `GET /api/operator/dispatch`, described below.

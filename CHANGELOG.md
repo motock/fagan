@@ -187,6 +187,8 @@ in practice.
 
 ### Fixed
 
+- **A build tool missing from the pipeline host no longer fails the merge gate with a harness error:** when the detected build command's program is not installed (for example `cargo`), `pipeline/ci.py` records the build as skipped and leaves it to remote CI while `merge_ci_gate` is on, and fails the gate with a message naming the tool while `merge_ci_gate` is off. Before, the merge re-verify raised `FileNotFoundError`, retried three times and failed the story.
+
 - **A story's `files` entry that names a directory is refused:** an entry ending in `/` is refused at `ingest_plan` and by `add_files`, naming the story and the entry and saying to list each file. Before, it was accepted and never matched a changed file, so the scope gate reported the files the brief asked for as outside scope. The scope gate's line for a path under a directory entry now says the entry is a directory entry. See REFERENCE.md, "Story file scope (`files`)".
 
 - **A job runner that did not complete the test run is named in the failure reason:** with `PIPELINE_COMMAND_WRAP_PLUGIN` set, a test run the wrap could not complete (exit 124, 125 or 126 with a `job runner: <reason>` last stderr line) gives the failed story `the job runner did not complete the test run (<reason>)` instead of `tests failed (exit N)`, so an operator is not sent looking for a test fault. Any other result keeps the existing text, and the story still ends `failed`. See REFERENCE.md, "Test scope".

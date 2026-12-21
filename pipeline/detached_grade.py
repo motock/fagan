@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, server_bindings, tenant_exec
+from . import bound_records, job_watch, server_bindings, tenant_exec
 from .build_detect import failed_node_ids
 from .host_state import build_host_state
 from .settings_resolve import SAFE_DEFAULT_SOURCE
@@ -505,6 +505,7 @@ def _grade_start(inp: _GradeInputs):
     inp.story["grading_pid"] = grade_pid
     inp.story["grading_started_at"] = datetime.now(UTC).isoformat()
     inp.story["grading_result_path"] = str(result_path)
+    job_watch.register(inp.plan_name, inp.story_key, str(result_path))
     _grade_persist(inp)
     # The tick is free; a LATER tick collects the result.
     return {"status": "grading", "pid": grade_pid}, None

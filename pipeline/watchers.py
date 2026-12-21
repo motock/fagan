@@ -27,6 +27,7 @@ from . import (
     checkpoint_drop,
     ci_rollup,
     forge_github,
+    job_watch,
     manifest_source,
     security_audit,
     usage_drop,
@@ -677,8 +678,15 @@ def publish_requested_wakes(bus) -> list[dict]:
 
 
 def light_pass(bus) -> list[dict]:
-    """Run the per-tick pass that does not read manifests: claim operator wakes."""
-    return publish_requested_wakes(bus)
+    """Run the per-tick pass that does not read manifests: claim operator wakes.
+
+    The job watch list is host-wide, so it is polled only on the default
+    namespace's pass; light_pass runs once per namespace and each tick polls once.
+    """
+    events = publish_requested_wakes(bus)
+    if is_default_namespace(current_namespace()):
+        events += job_watch.poll(bus)
+    return events
 
 
 def scan_all_plans(bus):

@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 import pipeline
+from pipeline import job_watch
 from pipeline.actor import (
     SYSTEM_SCHEDULER,
     bind_correlation_id,
@@ -191,6 +192,7 @@ def start_merge_reverify(
             stdout=log_file,
             stderr=log_file,
         )
+    job_watch.register(plan_name, story_key, str(result_path))
     return {
         "pid": proc.pid,
         "result_path": str(result_path),

@@ -93,6 +93,7 @@ never runs a test suite or build inline.**
 |---|---|---|---|
 | S0 | `PIPELINE_ADVANCE_WORKERS` runs each plan's advance in a child process from a bounded pool with a pass deadline and rotation. The merge-gate re-verify becomes a detached job. The dispatch baseline is computed once per commit. (`scheduler-throughput` plan.) | The plan flock, held by the child; process death releases it. | `system-principals` |
 | S1 | `wake_handler` enqueues instead of advancing inline; long-lived advancers drain an in-process queue; reconcile becomes a staleness sweep. | The plan flock. | S0 |
+| S1.5 | Each writer of a scan signal reports it itself and the full manifest scan becomes a 60-second backstop, behind `PIPELINE_SCAN_SIGNALS_AT_SOURCE=1` (requires `PIPELINE_EVENT_BUS=nats` and `PIPELINE_ADVANCE_MODE=queue`). | The plan flock. | S1 |
 | S2 | Leases and the advance queue move into the control-plane store, written in the same transaction as the event outbox. More than one scheduler process may run. The single-instance lock goes away. | A lease row with an expiry. | ADR 0008 stage 2b, ADR 0010 broker |
 | S3 | Heavy jobs run on workers; CI arrives by webhook; fair-share admission. | A lease row. | ADR 0008 stage 3 |
 
@@ -106,6 +107,15 @@ S1 is specified in `docs/plans/SCHEDULER_EVENT_DRIVEN_PLAN.json` and runs behind
 - Per-repository batched CI status, pulled forward from S3: the per-PR status poll meets GitHub's rate limit at roughly 50-80 open pull requests.
 
 S1's queue, its reconcile sweep and its wake markers, and the S0 worker pool, are namespace-aware as of nq-06: a plan is keyed by `(namespace, plan)`, every in-scope namespace is swept and advanced, and the default namespace behaves exactly as before. S2 (store-backed leases) is still not started.
+
+S1.5 (signals published at the source) is specified in the `scan-signals-at-source-core` plan. Measured on a 414-plan deployment, the scheduler spent about 13% of a core and 97% of its loop in `scan_all_plans`, which re-read every manifest about once a second to synthesize four signals. With `PIPELINE_SCAN_SIGNALS_AT_SOURCE=1` each signal comes from where it starts:
+
+- Agent completion: at dispatch the pipeline mints a random single-use token for (plan, story, attempt) and stores only its SHA-256 and an expiry on the story. A pipeline wrapper around the agent command keeps the token out of the agent's environment and, after the agent exits, posts it to `POST /agent-callback/v1/done` on the dashboard. The server checks it in constant time, burns it and publishes `agent_done`. The endpoint is authenticated by the token alone, rate limited, answers one generic error for an unknown, expired or used token, and audits every attempt by identifiers and outcome. `event_guards.check_precondition` still makes an `agent_done` for a story that is not in progress a no-op. Only the plain local execution mode is wrapped; ssh, the docker sandbox and a tenant command wrap stay on the backstop.
+- Detached job results: the process that starts a review job, a merge re-verify or a detached grade registers the result path on a host-local watch list; each tick stats only the registered paths and publishes `reconcile` (`job_result`) when one appears. The grade wrapper runs inside the story worktree and cannot import the pipeline, which is why the starter registers instead of the job publishing.
+- Story done: after each queue-mode advance the scheduler compares that one plan's story statuses with the previous advance and publishes `story_done` for each story that became `done`; a `story_done` subscriber reads the namespace's manifests once and wakes every plan whose `blocked_by` names it.
+- Operator wakes: the `.wake` markers stay; each tick claims them, which costs a directory listing, not a manifest read.
+
+The full scan still runs every 60 seconds and catches anything lost, as ADR 0010's at-least-once contract assumes; housekeeping on the same pass (status and capacity gauges, CI rollup refresh, checkpoint drops, the security-audit due check, the audit anchor) runs at that cadence too. With the setting off, or without NATS and queue mode, the scan runs every tick exactly as before.
 
 ## Consequences
 
@@ -137,6 +147,8 @@ S1's queue, its reconcile sweep and its wake markers, and the S0 worker pool, ar
 - **No ordering across plans or events** (ADR 0010 rule 3). A handler that
   depends on the order in which plans are advanced is wrong. Read the
   manifest.
+- **S1.5 trades latency on the backstop paths for CPU.** A signal that is lost, or one from an execution mode the wrapper does not cover, now waits for the next 60-second backstop pass instead of the next one-second scan. CI completion is detected on the same pass, so with the setting on it can take up to 60 seconds instead of the 30-second rollup interval. A `done` written outside a queue-mode advance and not followed by a wake (for example by the `advance_pipeline` MCP tool) reaches dependent plans on the backstop pass.
+- **The completion token proves less than it looks.** An agent runs as the same user as its wrapper, so it may be able to read the wrapper's memory; the most a stolen token allows is announcing that story's completion early, which the agent can already do by exiting. The token is never in an environment, an argument list or a log line, and only its hash is stored.
 - **Tempting "fixes" to avoid:** do not parallelize plans on threads while
   `REPO_ROOT` is a process global; do not raise the reconcile deadline to hide
   a slow pass instead of moving its heavy work into a job; do not add a second

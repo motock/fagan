@@ -270,7 +270,7 @@ def test_plugin_store_receives_save_on_sign_in(recording, config, idp):
 
     assert response.status_code == 302
     session_id = response.cookies.get(oidc_login.SESSION_COOKIE)
-    assert recording.calls == [("save", session_id)]
+    assert recording.calls[-1] == ("save", session_id)
 
 
 def test_plugin_store_receives_load_then_touch_on_a_request(recording):

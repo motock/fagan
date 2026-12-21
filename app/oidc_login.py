@@ -77,6 +77,7 @@ from fastapi import FastAPI, Request
 
 from . import oidc, outbound_guard
 from .identity import IdentityError, Principal
+from .session_store import InMemorySessionStore, Session, SessionStore, resolve_store
 
 logger = logging.getLogger("pipeline.auth")
 
@@ -243,20 +244,9 @@ class _PendingLogin:
     next: str = "/"
 
 
-@dataclass
-class Session:
-    """An authenticated browser session: its principal and its deadlines."""
-
-    session_id: str
-    principal: Principal
-    created_at: float
-    last_seen: float
-    #: The ID token from the login that opened this session, kept so sign-out
-    #: can send it to the provider as ``id_token_hint``. Never in a repr or log.
-    id_token: str = field(default="", repr=False)
-
-
 _PENDING: dict[str, _PendingLogin] = {}
+#: The backing dict of the default session store. Kept module-level because
+#: tests read and write it directly, and the default store wraps this object.
 _SESSIONS: dict[str, Session] = {}
 _DISCOVERY: dict[str, tuple[float, dict[str, str]]] = {}
 #: Issuer -> monotonic instant before which discovery is not retried.
@@ -264,20 +254,28 @@ _DISCOVERY_FAILURES: dict[str, float] = {}
 #: Client key -> instants of the recent unauthenticated requests.
 _RATE: dict[str, list[float]] = {}
 _LOCK = threading.Lock()
+#: The resolved session store, built on first use. Guarded by its own lock, not
+#: ``_LOCK``, because resolving a plugin imports code.
+_STORE: SessionStore | None = None
+_STORE_LOCK = threading.Lock()
 
 
 def reset_state() -> None:
     """Drop every pending login, session and cached document.
 
     Module-level state outlives a single test, and a process that reloads its
-    configuration must not keep a session minted under the old one.
+    configuration must not keep a session minted under the old one. The cached
+    session store is dropped too, so the next use resolves it again.
     """
+    global _STORE
     with _LOCK:
         _PENDING.clear()
         _SESSIONS.clear()
         _DISCOVERY.clear()
         _DISCOVERY_FAILURES.clear()
         _RATE.clear()
+    with _STORE_LOCK:
+        _STORE = None
 
 
 # ---------------------------------------------------------------------------
@@ -608,30 +606,51 @@ def _prune_pending(now: float) -> None:
         _PENDING.pop(stale, None)
 
 
-def _prune_sessions(now: float) -> None:
-    """Drop sessions past either deadline. Caller holds ``_LOCK``."""
-    for stale in [
-        key
-        for key, item in _SESSIONS.items()
-        if now - item.created_at >= SESSION_ABSOLUTE_TIMEOUT_S
-        or now - item.last_seen >= SESSION_IDLE_TIMEOUT_S
-    ]:
-        _SESSIONS.pop(stale, None)
+def session_store() -> SessionStore:
+    """Return the session store, resolved once and cached.
+
+    The default is an :class:`InMemorySessionStore` over ``_SESSIONS``. A
+    ``PIPELINE_SESSION_STORE_PLUGIN`` replaces it; a bad plugin raises
+    :class:`~app.plugin_loader.PluginError` here, at the first use.
+    """
+    global _STORE
+    with _STORE_LOCK:
+        if _STORE is None:
+            default = InMemorySessionStore(
+                _SESSIONS,
+                _LOCK,
+                idle_timeout_s=SESSION_IDLE_TIMEOUT_S,
+                absolute_timeout_s=SESSION_ABSOLUTE_TIMEOUT_S,
+            )
+            _STORE = resolve_store(default)
+        return _STORE
+
+
+def _log_store_unavailable(exc: Exception) -> None:
+    """Log that the store failed. Only the exception type: never an id or a value."""
+    logger.warning("session store unavailable", extra={"error_type": type(exc).__name__})
 
 
 def _create_session(principal: Principal, id_token: str = "") -> str:
-    """Store a session for ``principal`` and return its identifier."""
+    """Store a session for ``principal`` and return its identifier.
+
+    A store failure is raised as :class:`OidcLoginError`: the caller must not
+    set a cookie for a session that was not stored.
+    """
     now = _now()
     session_id = _new_token()
-    with _LOCK:
-        _prune_sessions(now)
-        _SESSIONS[session_id] = Session(
-            session_id=session_id,
-            principal=principal,
-            created_at=now,
-            last_seen=now,
-            id_token=id_token,
-        )
+    session = Session(
+        session_id=session_id,
+        principal=principal,
+        created_at=now,
+        last_seen=now,
+        id_token=id_token,
+    )
+    try:
+        session_store().save(session, now=now)
+    except Exception as exc:
+        # A store is operator code: any failure means not signed in.
+        raise OidcLoginError("session store unavailable") from exc
     return session_id
 
 
@@ -642,28 +661,44 @@ def load_session(session_id: str | None) -> Session | None:
     written, and the only write is ``last_seen = max(last_seen, now)``. Writing
     ``now`` unconditionally would corrupt the idle window after a backwards
     clock step, and writing before checking would reset the deadline that is
-    about to expire.
+    about to expire. The store only keeps the record: it applies no deadline of
+    its own, so this function is the one place the deadlines are decided.
 
     This is the only way a session becomes an identity: a caller turns the
     returned principal into ``request.state.principal`` and still goes through
     whatever gate the route already has. A session must never be accepted in
     place of the API-key check, so the two remain separate decisions.
+
+    A store that cannot load the record fails closed: the caller is treated as
+    signed out. A store that loads but cannot record the activity still returns
+    the session, because the session was validly loaded.
     """
     if not isinstance(session_id, str) or not session_id:
         return None
-    with _LOCK:
-        session = _SESSIONS.get(session_id)
-        if session is None:
-            return None
-        now = _now()
-        if now - session.created_at >= SESSION_ABSOLUTE_TIMEOUT_S:
-            _SESSIONS.pop(session_id, None)
-            return None
-        if now - session.last_seen >= SESSION_IDLE_TIMEOUT_S:
-            _SESSIONS.pop(session_id, None)
-            return None
-        session.last_seen = max(session.last_seen, now)
-        return session
+    try:
+        store = session_store()
+        session = store.load(session_id)
+    except Exception as exc:  # noqa: BLE001 - fail closed on any store failure
+        _log_store_unavailable(exc)
+        return None
+    if session is None:
+        return None
+    now = _now()
+    if (
+        now - session.created_at >= SESSION_ABSOLUTE_TIMEOUT_S
+        or now - session.last_seen >= SESSION_IDLE_TIMEOUT_S
+    ):
+        try:
+            store.delete(session_id)
+        except Exception as exc:  # noqa: BLE001 - the session is expired either way
+            _log_store_unavailable(exc)
+        return None
+    session.last_seen = max(session.last_seen, now)
+    try:
+        store.touch(session_id, session.last_seen)
+    except Exception as exc:  # noqa: BLE001 - the session was validly loaded
+        _log_store_unavailable(exc)
+    return session
 
 
 def session_principal(request: Request) -> Principal | None:

@@ -22,6 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from app import oidc
 from app import oidc_login as core
 from app.identity import IdentityError
+from app.plugin_loader import PluginError
 
 # ---------------------------------------------------------------------------
 # Routes
@@ -285,7 +286,12 @@ def _finish_login(config: core.OidcLoginConfig, request: Request) -> Response:
     ):
         return _refuse(401, core.AUTHENTICATION_FAILED, "nonce_mismatch")
 
-    session_id = core._create_session(principal, id_token=id_token)
+    try:
+        session_id = core._create_session(principal, id_token=id_token)
+    except core.OidcLoginError:
+        # Not signed in: no cookie is set, and the store's error is not logged.
+        core.logger.warning("OIDC login unavailable", extra={"reason": "session_store_failed"})
+        return JSONResponse(status_code=503, content=core.AUTHENTICATION_UNAVAILABLE)
     core.logger.info("OIDC login completed", extra={"principal_subject": principal.subject})
     # The destination was validated and stored when the attempt began; it is
     # never re-read from this request.
@@ -407,8 +413,13 @@ def _end_session(
     the provider's end-session URL for the UI to follow.
     """
     session_id = request.cookies.get(core.SESSION_COOKIE) or ""
-    with core._LOCK:
-        session = core._SESSIONS.pop(session_id, None) if session_id else None
+    try:
+        session = core.session_store().delete(session_id) if session_id else None
+    except Exception as exc:  # noqa: BLE001 - sign-out must clear the cookie whatever the store does
+        core.logger.warning(
+            "session store unavailable", extra={"error_type": type(exc).__name__}
+        )
+        session = None
     core.logger.info(
         "OIDC logout completed",
         extra={"principal_subject": session.principal.subject if session else None},
@@ -436,6 +447,12 @@ def mount_auth_routes(app: FastAPI, config: core.OidcLoginConfig) -> None:
     """
     if not config.enabled:
         return
+    # Resolve the session store before anything is mounted, so a bad store
+    # setting stops start-up rather than failing the first sign-in.
+    try:
+        core.session_store()
+    except PluginError as exc:
+        raise core.OidcLoginConfigError(f"OIDC login misconfigured: {exc}") from None
 
     @app.get("/auth/status")
     def status() -> dict[str, bool]:  # pragma: no cover - via TestClient

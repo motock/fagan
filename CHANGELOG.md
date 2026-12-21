@@ -50,6 +50,8 @@ in practice.
 
 ### Added
 
+- **Browser sessions sit behind a session-store seam:** `app/session_store.py` holds every dashboard browser session behind one store, and `PIPELINE_SESSION_STORE_PLUGIN` can replace the default in-memory store, so an operator can keep sessions across a restart. Unset, nothing observable changes. A store failure is treated as signed out, never as signed in. See REFERENCE.md, the `PIPELINE_SESSION_STORE_PLUGIN` row.
+
 - **Team leaders are told once a day when proposed rules are waiting (ADR 0018, decision 14):** the rule-proposal batch sends a plan-level `rule_proposed` notice per team, at most one a day, whose message carries only the count of pending proposals and no rule text.
 
 - **Rule-proposal sink, daily batch and operator read (ADR 0018, decisions 7, 9 and 15):** `PIPELINE_RULE_PROPOSAL_PLUGIN` loads an operator sink (`deliver`, with optional `allows` and `policy_target`) through the plugin allowlist and fails closed when it is broken; `pipeline/rule_proposal_batch.py` runs the lifecycle, assign and draft per team once an hour in a worker thread, delivers proposals, and expires and prunes them; `list_rule_proposals` lists them to the operator in standalone core.

@@ -33,6 +33,7 @@ from app import (
     oidc_login,
     role_registry,
 )
+from app.agent_callback_routes import register_agent_callback
 from app.auth import get_or_create_api_key, refuse_chat_origin, require_api_key
 from app.dashboard_helpers import (  # noqa: F401 (names re-exported; moved routes use them)
     _LOG_TAIL_CAP,
@@ -982,6 +983,7 @@ app.post("/api/plans/{plan_name}/stories/{story_key}/checkpoint")(checkpoint)
 # Registered before the catch-all StaticFiles mount below, which would
 # otherwise swallow /auth/login and /auth/callback.
 mount_routes(app)
+register_agent_callback(app)
 _oidc_login_config = oidc_login.load_config()
 if _oidc_login_config.enabled:
     oidc_login.mount_auth_routes(app, _oidc_login_config)

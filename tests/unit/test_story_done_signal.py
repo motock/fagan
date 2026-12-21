@@ -273,6 +273,16 @@ def test_wake_blocked_by_ignores_a_non_list_blocked_by(blocked_by_env) -> None:
     assert blocked_by_env["bus"].published == []
 
 
+def test_wake_blocked_by_publishes_nothing_for_an_event_without_a_story_key(blocked_by_env) -> None:
+    blocked_by_env["manifests"] = {
+        "beta": {"stories": {"B1": {"status": "in_progress", "blocked_by": ["alpha:S1"]}}}
+    }
+
+    story_done_signal.wake_blocked_by({"type": "story_done", "plan": "alpha"})
+
+    assert blocked_by_env["bus"].published == []
+
+
 def test_wake_blocked_by_stamps_the_event_namespace_on_the_reconcile(blocked_by_env) -> None:
     blocked_by_env["manifests"] = {
         "beta": {"stories": {"B1": {"status": "in_progress", "blocked_by": ["alpha:S1"]}}}

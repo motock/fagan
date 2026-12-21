@@ -30,8 +30,6 @@ logger = logging.getLogger(__name__)
 _LAST_STATUS: dict[tuple[str, str], dict[str, str]] = {}
 _LAST_STATUS_LOCK = threading.Lock()
 
-_DEFAULT_NAMESPACE_LABEL = "default"
-
 
 def _bound(namespace: str | None) -> AbstractContextManager[None]:
     """Bind *namespace* for the block, or leave the default namespace unbound."""
@@ -45,7 +43,7 @@ def _publish_newly_done(bus, plan: str, namespace: str | None) -> list[dict]:
     manifest = manifest_source.read_plan_manifest(plan, fallback_on_error=True)
     if manifest is None:
         return []
-    label = namespace or _DEFAULT_NAMESPACE_LABEL
+    label = actor.current_namespace()
     status_key = (label, plan)
     current = watchers._status_map(manifest)
     with _LAST_STATUS_LOCK:
@@ -98,6 +96,8 @@ def wake_blocked_by(event: dict) -> None:
     plan = event.get("plan")
     story_key = event.get("story_key")
     namespace = event.get("namespace")
+    if not isinstance(plan, str) or not plan or not isinstance(story_key, str) or not story_key:
+        return
     try:
         from . import bound_records, server
 

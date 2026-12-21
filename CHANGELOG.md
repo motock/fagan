@@ -46,6 +46,8 @@ in practice.
 - **Ingest and plan review name a missing companion file:** a repository can declare `companion_files` in `.fagan.json`: a rule with `needs` and `when_files` or `when_brief` names the files a matching story should declare in `files`. `ingest_plan` returns them as `companion_files` and notifies once per story, and plan review shows the same text. The check is advisory: it never blocks, never edits `files` and never changes the approval digest. A core older than this change rejects the key, so upgrade first. See REFERENCE.md, "Declaring commands in `.fagan.json`".
 - **Implementing agents are no longer told to push the branch:** the dispatch prompt and the eleven persona files now end with "commit your work and exit" and say the pipeline pushes the branch. An agent's shell has no git credential, so its `git push` failed and was reported as a failure, while nothing depends on that push (the forge pushes on approval and on a request for changes, and the merge gate pushes after its rebase).
 
+- **Chat runs a tool call written with a `<tool_call>` opener:** a call the model writes as `<tool_call>TOOL_CALL]{...}[/TOOL_CALL]` now runs as the canonical `[TOOL_CALL]` call, and that markup is no longer shown as the answer. `app/chat_tool_markup.py` rewrites the variant tags before the parser, the stall guard and the turn-cap reply see the reply.
+
 ### Added
 
 - **Team leaders are told once a day when proposed rules are waiting (ADR 0018, decision 14):** the rule-proposal batch sends a plan-level `rule_proposed` notice per team, at most one a day, whose message carries only the count of pending proposals and no rule text.

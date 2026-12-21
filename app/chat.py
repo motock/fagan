@@ -25,6 +25,7 @@ from app.chat_empty_reply import EMPTY_REPLY_NUDGE, EMPTY_REPLY_TEXT, log_empty_
 from app.chat_errors import ChatBackendError, is_chat_refusal, refuse
 from app.chat_guidance import RESOLVE_TOOL, guidance_context
 from app.chat_repo_tools import OTHER_REPO_TOOLS, _repo_read_params
+from app.chat_tool_markup import normalize_tool_call_markup, strip_tool_call_markup
 from pipeline import server as _server
 from pipeline.actor import current_correlation_id
 from pipeline.repo_clone import RepoUrlError, parse_repo_url
@@ -421,7 +422,7 @@ def _parse_tool_calls(text: str) -> list[dict]:
     silently skipped.
     """
     calls: list[dict] = []
-    for raw in re.findall(r"\[TOOL_CALL\](.*?)\[/TOOL_CALL\]", text, re.DOTALL):
+    for raw in re.findall(r"\[TOOL_CALL\](.*?)\[/TOOL_CALL\]", normalize_tool_call_markup(text), re.DOTALL):
         try:
             obj = json.loads(raw)
         except json.JSONDecodeError:
@@ -439,8 +440,8 @@ def _parse_tool_calls(text: str) -> list[dict]:
 def _looks_like_unparsed_tool_call(response: str) -> bool:
     """Return True when *response* is a stalled tool call, not a reply.
 
-    True iff a TOOL_CALL-family opener (canonical or attribute-style) appears
-    in *response* AND ``_parse_tool_calls(response)`` yields nothing (malformed
+    True iff a TOOL_CALL-family opener (canonical, ``<tool_call>TOOL_CALL]``
+    variant, or attribute-style) appears in *response* AND ``_parse_tool_calls(response)`` yields nothing (malformed
     JSON, missing closer, missing/mistyped keys, prose inside the tags, or an
     attribute-style ``[TOOL_CALL name=...]`` opener that the parser cannot
     read).  False whenever no such opener is present entirely -- a genuine
@@ -449,7 +450,7 @@ def _looks_like_unparsed_tool_call(response: str) -> bool:
     call parses (the normal tool path runs instead of a nudge).  Pure: no
     instance state, no caching.
     """
-    if not re.search(r"\[TOOL_CALL\b", response):
+    if not re.search(r"\[TOOL_CALL\b", normalize_tool_call_markup(response)):
         return False
     return _parse_tool_calls(response) == []
 
@@ -840,9 +841,7 @@ class ChatService:
         # back as the answer. Strip the call blocks and keep whatever prose
         # remains; when nothing remains, say so plainly. The
         # "(turn cap reached)" marker stays as a stable diagnostic suffix.
-        stripped = re.sub(
-            r"\[TOOL_CALL\].*?\[/TOOL_CALL\]", "", response, flags=re.DOTALL
-        ).strip()
+        stripped = strip_tool_call_markup(response)
         if stripped:
             cap_reply = stripped + "\n\n(turn cap reached)"
         else:

@@ -57,6 +57,7 @@ class RecordingStore:
         self.calls: list[tuple[str, str]] = []
         self.touches: list[tuple[str, float]] = []
         self.sessions: dict[str, Session] = {}
+        self.pending: dict[str, object] = {}
         self.failing: set[str] = set()
 
     def _enter(self, method: str, session_id: str) -> None:
@@ -79,6 +80,15 @@ class RecordingStore:
     def delete(self, session_id: str) -> Session | None:
         self._enter("delete", session_id)
         return self.sessions.pop(session_id, None)
+
+    def save_pending(self, state: str, pending, *, now: float, limit: int) -> bool:
+        self._enter("save_pending", state)
+        self.pending[state] = pending
+        return True
+
+    def take_pending(self, state: str):
+        self._enter("take_pending", state)
+        return self.pending.pop(state, None)
 
 
 STORE = RecordingStore()

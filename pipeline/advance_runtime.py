@@ -133,14 +133,24 @@ def build_runtime(bus, serial_fn):
         # and no handler changes under an operator who did not opt in.
         return serial_fn, _noop_stop
 
+    from . import scan_cadence, story_done_signal
     from .advance_pool import _advance_workers, _plan_timeout_seconds
     from .advance_queue import AdvanceQueue
     from .advance_workers import AdvanceWorkerPool
     from .event_wiring import reconcile_handler, set_wake_hook
 
+    # With the signals-at-source switch on, each queue-mode advance reports the
+    # stories it finished and wakes the plans blocked on them. Off, neither the
+    # hook nor the subscription is added, so the pool is built exactly as before.
+    signals_at_source = scan_cadence.signals_at_source_enabled()
+    pool_options = {}
+    if signals_at_source:
+        pool_options["on_advanced"] = lambda plan, namespace: (
+            story_done_signal.on_plan_advanced(bus, plan, namespace)
+        )
     queue = AdvanceQueue()
     pool = AdvanceWorkerPool(
-        _advance_workers(), queue, plan_timeout_s=_plan_timeout_seconds
+        _advance_workers(), queue, plan_timeout_s=_plan_timeout_seconds, **pool_options
     )
     pool.start()
     # From here on, an event enqueues instead of advancing on the delivering
@@ -153,6 +163,8 @@ def build_runtime(bus, serial_fn):
     # process default and must stay agent_done + notification, and a process
     # without a wake hook would only drop these events.
     bus.subscribe("reconcile", reconcile_handler)
+    if signals_at_source:
+        bus.subscribe("story_done", story_done_signal.wake_blocked_by)
 
     def sweep() -> dict:
         """Queue every active plan whose last advance has gone stale.

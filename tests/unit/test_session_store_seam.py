@@ -57,7 +57,6 @@ class RecordingStore:
         self.calls: list[tuple[str, str]] = []
         self.touches: list[tuple[str, float]] = []
         self.sessions: dict[str, Session] = {}
-        self.pending: dict[str, object] = {}
         self.failing: set[str] = set()
 
     def _enter(self, method: str, session_id: str) -> None:
@@ -83,12 +82,14 @@ class RecordingStore:
 
     def save_pending(self, state: str, pending, *, now: float, limit: int) -> bool:
         self._enter("save_pending", state)
-        self.pending[state] = pending
+        # The login route reads the attempt back from the default dict, as
+        # ``_sign_in`` below does, so the recording store keeps it there too.
+        oidc_login._PENDING[state] = pending
         return True
 
     def take_pending(self, state: str):
         self._enter("take_pending", state)
-        return self.pending.pop(state, None)
+        return oidc_login._PENDING.pop(state, None)
 
 
 STORE = RecordingStore()

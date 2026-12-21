@@ -22,8 +22,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app import oidc, oidc_login
+from app import oidc, oidc_login, session_store
 from app.identity import Principal
+from app.plugin_loader import PluginError
 from app.session_store import InMemorySessionStore, Session
 
 PLUGIN_ENV = "PIPELINE_SESSION_STORE_PLUGIN"
@@ -431,6 +432,17 @@ def test_plugin_missing_touch_is_refused_at_startup_naming_the_method(
     message = str(excinfo.value)
     assert "touch" in message
     assert PLUGIN_ENV in message
+
+
+def test_should_refuse_when_the_loader_returns_no_factory(monkeypatch):
+    monkeypatch.setenv(PLUGIN_ENV, RECORDING_SPEC)
+    monkeypatch.setenv(ALLOWLIST_ENV, __name__)
+    monkeypatch.setattr(session_store, "load_plugin", lambda seam: None)
+
+    with pytest.raises(PluginError) as excinfo:
+        session_store.resolve_store(default=object())
+
+    assert str(excinfo.value) == f"{PLUGIN_ENV} names no plugin"
 
 
 def test_reset_state_drops_the_cached_store(monkeypatch):

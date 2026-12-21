@@ -134,6 +134,8 @@ def resolve_store(default: SessionStore) -> SessionStore:
     env_name = plugin_env_name(SEAM)
     require_allowlist(SEAM)
     factory = load_plugin(SEAM)
+    if factory is None:
+        raise PluginError(f"{env_name} names no plugin")
     try:
         store = factory()
     # The factory is operator code: whatever it raises fails closed as a

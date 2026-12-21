@@ -80,6 +80,17 @@ class RecordingStore:
         self._enter("delete", session_id)
         return self.sessions.pop(session_id, None)
 
+    def save_pending(self, state: str, pending, *, now: float, limit: int) -> bool:
+        self._enter("save_pending", state)
+        # The login route reads the attempt back from the default dict, as
+        # ``_sign_in`` below does, so the recording store keeps it there too.
+        oidc_login._PENDING[state] = pending
+        return True
+
+    def take_pending(self, state: str):
+        self._enter("take_pending", state)
+        return oidc_login._PENDING.pop(state, None)
+
 
 STORE = RecordingStore()
 
@@ -259,7 +270,7 @@ def test_plugin_store_receives_save_on_sign_in(recording, config, idp):
 
     assert response.status_code == 302
     session_id = response.cookies.get(oidc_login.SESSION_COOKIE)
-    assert recording.calls == [("save", session_id)]
+    assert recording.calls[-1] == ("save", session_id)
 
 
 def test_plugin_store_receives_load_then_touch_on_a_request(recording):

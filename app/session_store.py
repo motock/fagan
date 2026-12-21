@@ -43,8 +43,17 @@ class Session:
     id_token: str = field(default="", repr=False)
 
 
+class PendingLogin(Protocol):
+    """One in-flight sign-in, keyed by its ``state``. Secrets: never log it."""
+
+    nonce: str
+    code_verifier: str
+    expires_at: float
+    next: str
+
+
 class SessionStore(Protocol):
-    """Where browser sessions live. Every method may raise; callers fail closed."""
+    """Where browser sessions and in-flight sign-ins live. Every method may raise; callers fail closed."""
 
     def save(self, session: Session, *, now: float) -> None:
         """Store ``session``, first dropping any stored session past its deadline."""
@@ -62,6 +71,19 @@ class SessionStore(Protocol):
         """Remove ``session_id`` and return what was removed, or None."""
         ...
 
+    def save_pending(
+        self, state: str, pending: PendingLogin, *, now: float, limit: int
+    ) -> bool:
+        """Store ``pending`` under ``state`` and return True, unless ``limit`` or more
+        live entries remain: then return False and store nothing. Entries past their
+        ``expires_at`` are dropped first, so they never count against ``limit``."""
+        ...
+
+    def take_pending(self, state: str) -> PendingLogin | None:
+        """Remove and return the entry for ``state``, or None. Single use: a second
+        call for the same ``state`` returns None."""
+        ...
+
 
 #: The methods a plugin store must provide, read from the Protocol above so a
 #: new method cannot be added to the seam without being checked at start-up.
@@ -73,7 +95,7 @@ _STORE_METHODS = tuple(
 
 
 class InMemorySessionStore:
-    """Sessions in a process-local dict, guarded by the lock that owns it."""
+    """Sessions and in-flight sign-ins in process-local dicts, guarded by one lock."""
 
     def __init__(
         self,
@@ -82,8 +104,10 @@ class InMemorySessionStore:
         *,
         idle_timeout_s: float,
         absolute_timeout_s: float,
+        pending: dict[str, PendingLogin] | None = None,
     ) -> None:
         self._sessions = sessions
+        self._pending = pending if pending is not None else {}
         self._lock = lock
         self._idle_timeout_s = idle_timeout_s
         self._absolute_timeout_s = absolute_timeout_s
@@ -119,6 +143,25 @@ class InMemorySessionStore:
     def delete(self, session_id: str) -> Session | None:
         with self._lock:
             return self._sessions.pop(session_id, None)
+
+    def save_pending(
+        self, state: str, pending: PendingLogin, *, now: float, limit: int
+    ) -> bool:
+        with self._lock:
+            for stale in [
+                key for key, item in self._pending.items() if now >= item.expires_at
+            ]:
+                self._pending.pop(stale, None)
+            if len(self._pending) >= limit:
+                return False
+            self._pending[state] = pending
+            return True
+
+    def take_pending(self, state: str) -> PendingLogin | None:
+        if not state:
+            return None
+        with self._lock:
+            return self._pending.pop(state, None)
 
 
 def resolve_store(default: SessionStore) -> SessionStore:

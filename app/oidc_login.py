@@ -77,7 +77,13 @@ from fastapi import FastAPI, Request
 
 from . import oidc, outbound_guard
 from .identity import IdentityError, Principal
-from .session_store import InMemorySessionStore, Session, SessionStore, resolve_store
+from .session_store import (
+    InMemorySessionStore,
+    PendingLogin,
+    Session,
+    SessionStore,
+    resolve_store,
+)
 
 logger = logging.getLogger("pipeline.auth")
 
@@ -244,7 +250,8 @@ class _PendingLogin:
     next: str = "/"
 
 
-_PENDING: dict[str, _PendingLogin] = {}
+#: The backing dict of the default store's in-flight sign-ins, read by tests.
+_PENDING: dict[str, PendingLogin] = {}
 #: The backing dict of the default session store. Kept module-level because
 #: tests read and write it directly, and the default store wraps this object.
 _SESSIONS: dict[str, Session] = {}
@@ -600,16 +607,11 @@ def _discovery(config: OidcLoginConfig) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
-def _prune_pending(now: float) -> None:
-    """Drop attempts whose window has closed. Caller holds ``_LOCK``."""
-    for stale in [key for key, item in _PENDING.items() if now >= item.expires_at]:
-        _PENDING.pop(stale, None)
-
-
 def session_store() -> SessionStore:
     """Return the session store, resolved once and cached.
 
-    The default is an :class:`InMemorySessionStore` over ``_SESSIONS``. A
+    The default is an :class:`InMemorySessionStore` over ``_SESSIONS`` and
+    ``_PENDING``. A
     ``PIPELINE_SESSION_STORE_PLUGIN`` replaces it; a bad plugin raises
     :class:`~app.plugin_loader.PluginError` here, at the first use.
     """
@@ -621,6 +623,7 @@ def session_store() -> SessionStore:
                 _LOCK,
                 idle_timeout_s=SESSION_IDLE_TIMEOUT_S,
                 absolute_timeout_s=SESSION_ABSOLUTE_TIMEOUT_S,
+                pending=_PENDING,
             )
             _STORE = resolve_store(default)
         return _STORE

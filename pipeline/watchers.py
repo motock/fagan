@@ -652,6 +652,35 @@ def _scan_drops(manifest, plan_name):
     usage_drop.scan(manifest, plan_name)
 
 
+def publish_requested_wakes(bus) -> list[dict]:
+    """Publish one ``requested`` reconcile event per claimed operator wake marker.
+
+    Returns the events published. A failing claim is logged by exception class
+    at WARNING and yields the events published before it failed (none, when the
+    claim itself raises).
+    """
+    events: list[dict] = []
+    try:
+        for woken_plan in wake.claim_wakes():
+            event = make_event(
+                "reconcile",
+                woken_plan,
+                payload={"reason": "requested"},
+                namespace=_event_namespace(),
+            )
+            bus.publish(event)
+            events.append(event)
+            logger.info("woke plan: operator requested", extra={"plan": woken_plan})
+    except Exception as exc:  # noqa: BLE001 - one broken wake must not stop the sweep
+        logger.warning("requested wake pass failed: %s", type(exc).__name__)
+    return events
+
+
+def light_pass(bus) -> list[dict]:
+    """Run the per-tick pass that does not read manifests: claim operator wakes."""
+    return publish_requested_wakes(bus)
+
+
 def scan_all_plans(bus):
     """Scan all plan manifests and publish events.
 
@@ -764,19 +793,7 @@ def scan_all_plans(bus):
     # dashboard; nothing in-process crosses to this scheduler on the default bus.
     # The claim is a rename, so a wake is delivered once even with a concurrent
     # pass. Wrapped: a broken wake must not stop the sweep or change its result.
-    try:
-        for woken_plan in wake.claim_wakes():
-            event = make_event(
-                "reconcile",
-                woken_plan,
-                payload={"reason": "requested"},
-                namespace=_event_namespace(),
-            )
-            bus.publish(event)
-            events.append(event)
-            logger.info("woke plan: operator requested", extra={"plan": woken_plan})
-    except Exception as exc:  # noqa: BLE001 - one broken wake must not stop the sweep
-        logger.warning("requested wake pass failed: %s", type(exc).__name__)
+    events.extend(publish_requested_wakes(bus))
     if transitions:
         try:
             wakes = _blocked_by_wakes(manifests, transitions)

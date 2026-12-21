@@ -21,7 +21,7 @@ BASELINE: dict[str, int] = {
     "pipeline/plan_approval.py::PlanApprovalMixin._decide_plan": 156,
     "pipeline/review_orchestrator.py::review_story": 187,
     "pipeline/story_status.py::check_story_status": 171,
-    "pipeline/watchers.py::scan_all_plans": 163,
+    "pipeline/watchers.py::scan_all_plans": 151,
     "scripts/smoke_getting_started.py::_announce_dispatch_backend": 231,
     "scripts/smoke_getting_started.py::run_smoke": 166,
 }

@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **In-flight sign-ins go through the session-store seam:** `/auth/login` saves its pending attempt and `/auth/callback` takes it through `PIPELINE_SESSION_STORE_PLUGIN` (`save_pending` and `take_pending`, new methods a plugin must provide), so a shared store holds them too. A store failure on sign-in answers 503 and on callback refuses the sign-in as an unknown state; nothing changes while the variable is unset. See REFERENCE.md, `PIPELINE_SESSION_STORE_PLUGIN`.
+
 - **Masking forge text takes linear time:** `pipeline/story_evidence.py` redacts a long unbroken run of name characters, or a secret name followed by many spaces, without quadratic backtracking, so one long forge comment can no longer hold a scheduler tick. The masked text is unchanged.
 
 - **macOS is no longer supported or tested in CI:** the CI matrix runs Ubuntu only, and the README's platform section says so. The macOS-only files that remain (`launchd/*.plist`, MLX) are kept without support.

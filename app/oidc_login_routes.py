@@ -118,6 +118,14 @@ def _state_is_from_this_browser(request: Request, state: str) -> bool:
     return hmac.compare_digest(bound, state)
 
 
+def _pending_store_failed(exc: Exception) -> None:
+    """Log that the store failed on a sign-in. Only the exception type: never a value."""
+    core.logger.warning(
+        "OIDC login unavailable",
+        extra={"reason": "session_store_failed", "error_type": type(exc).__name__},
+    )
+
+
 def _begin_login(config: core.OidcLoginConfig, request: Request) -> Response:
     """Mint ``state``/``nonce``/PKCE verifier, store them, and redirect."""
     if core._rate_limited(core._client_key(request), core._now()):
@@ -129,25 +137,26 @@ def _begin_login(config: core.OidcLoginConfig, request: Request) -> Response:
         return JSONResponse(status_code=503, content=core.AUTHENTICATION_UNAVAILABLE)
 
     now = core._now()
-    with core._LOCK:
-        core._prune_pending(now)
-        if len(core._PENDING) >= core.MAX_PENDING_LOGINS:
-            at_capacity = True
-        else:
-            at_capacity = False
-            state = core._new_token()
-            nonce = core._new_token()
-            verifier = core._new_code_verifier()
-            core._PENDING[state] = core._PendingLogin(
-                nonce=nonce,
-                code_verifier=verifier,
-                expires_at=now + core.STATE_TTL_S,
-                # Store the validated value, never the raw query string: this
-                # is what the callback redirects to.
-                next=validate_next_path(request.query_params.get("next")),
-            )
-    if at_capacity:
-        # Unauthenticated callers cannot make the pending map unbounded.
+    state = core._new_token()
+    nonce = core._new_token()
+    verifier = core._new_code_verifier()
+    pending = core._PendingLogin(
+        nonce=nonce,
+        code_verifier=verifier,
+        expires_at=now + core.STATE_TTL_S,
+        # Store the validated value, never the raw query string: this is what
+        # the callback redirects to.
+        next=validate_next_path(request.query_params.get("next")),
+    )
+    try:
+        stored = core.session_store().save_pending(
+            state, pending, now=now, limit=core.MAX_PENDING_LOGINS
+        )
+    except Exception as exc:  # noqa: BLE001 - fail closed on any store failure
+        _pending_store_failed(exc)
+        return JSONResponse(status_code=503, content=core.AUTHENTICATION_UNAVAILABLE)
+    if not stored:
+        # Unauthenticated callers cannot make the pending store unbounded.
         return _refuse(
             429, core.TOO_MANY_REQUESTS, "pending_logins_at_capacity", clear_state=False
         )
@@ -199,12 +208,15 @@ def _finish_login(config: core.OidcLoginConfig, request: Request) -> Response:
         # Login CSRF: a callback URL minted in another browser must not be
         # spendable here, so the entry is left untouched for its real owner.
         return _refuse(400, core.INVALID_REQUEST, "state_not_bound_to_browser")
-    with core._LOCK:
-        now = core._now()
+    now = core._now()
+    try:
         # Single use, unconditionally: the entry is removed before the expiry
         # check and before the exchange, so a replay or a failed exchange can
         # never be retried, and a later callback cannot restart the window.
-        pending = core._PENDING.pop(state, None) if state else None
+        pending = core.session_store().take_pending(state) if state else None
+    except Exception as exc:  # noqa: BLE001 - fail closed: an unreadable attempt is unknown
+        _pending_store_failed(exc)
+        pending = None
     if pending is None:
         return _refuse(400, core.INVALID_REQUEST, "unknown_state")
     if now >= pending.expires_at:

@@ -19,7 +19,7 @@ import threading
 import time
 from typing import Any
 
-from pipeline import config_provenance, manifest_source  # noqa: F401 - re-exported
+from pipeline import config_provenance, manifest_source, scan_cadence, watchers  # noqa: F401 - re-exported
 from pipeline.actor import SYSTEM_SCHEDULER, bind_principal  # noqa: F401 - re-exported
 from pipeline.dispatch_fence import mark_worker_abandoned  # noqa: F401 - re-exported
 from pipeline.event_wiring import build_bus
@@ -566,8 +566,15 @@ def run_daemon() -> int:
     bus = build_bus()
     start_consumers(bus)
 
-    def scan_fn():
+    def full_scan():
         scan_all_namespaces(lambda: scan_all_plans(bus), bus)
+
+    def light_scan():
+        scan_all_namespaces(
+            lambda: watchers.light_pass(bus), bus, scan_other=watchers.light_pass
+        )
+
+    scan_fn = scan_cadence.build_scan_fn(full_scan, light_scan)
 
     # Clamp the scheduler process's per-call model budget BEFORE the lazy
     # import below: once advance_all_plans is in scope the first tick's

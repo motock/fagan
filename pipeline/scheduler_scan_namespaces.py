@@ -38,14 +38,18 @@ def _in_scope_others(scope: SchedulerScope) -> list[str]:
 
 
 def scan_all_namespaces(
-    scan_default: Callable[[], list[dict[str, Any]]], bus: Any
+    scan_default: Callable[[], list[dict[str, Any]]],
+    bus: Any,
+    *,
+    scan_other: Callable[[Any], list[dict[str, Any]]] | None = None,
 ) -> list[dict[str, Any]]:
     """Scan the default namespace via *scan_default*, then every other in-scope namespace.
 
     *scan_default* runs unguarded and first, so a default-namespace failure
     propagates exactly as it did before namespaces were scanned. Each other
-    namespace runs ``watchers.scan_all_plans(bus)`` under its own binding; a
-    failure there is logged by exception class and the next namespace still runs.
+    namespace runs *scan_other* (by default ``watchers.scan_all_plans(bus)``)
+    under its own binding; a failure there is logged by exception class and the
+    next namespace still runs.
 
     Returns the default scan's events followed by each namespace's events.
     """
@@ -70,7 +74,8 @@ def scan_all_namespaces(
     for namespace in others:
         try:
             with bind_namespace(namespace):
-                events.extend(watchers.scan_all_plans(bus) or [])
+                other = scan_other if scan_other is not None else watchers.scan_all_plans
+                events.extend(other(bus) or [])
         except Exception as exc:  # noqa: BLE001 - reported by class name, one namespace only
             logger.warning("namespace scan failed error_class=%s", type(exc).__name__)
     return events

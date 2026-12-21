@@ -205,12 +205,15 @@ class AdvanceWorkerPool:
         size: int,
         queue: AdvanceQueue,
         plan_timeout_s: Callable[[], float],
+        *,
+        on_advanced: Callable[[str, str | None], object] | None = None,
     ) -> None:
         if size < 1:
             raise ValueError("advance worker pool size must be at least 1")
         self._size = size
         self._queue = queue
         self._plan_timeout_s = plan_timeout_s
+        self._on_advanced = on_advanced
         self._stopping = threading.Event()
         self._lock = threading.Lock()
         self._threads: list[threading.Thread] = []
@@ -375,6 +378,14 @@ class AdvanceWorkerPool:
 
         with self._lock:
             self._advances += 1
+        if self._on_advanced is not None:
+            try:
+                self._on_advanced(plan, namespace)
+            except Exception as exc:  # noqa: BLE001 - a hook must not end the slot
+                logger.warning(
+                    "advance completion hook failed",
+                    extra=_log_fields(plan, namespace, error=type(exc).__name__),
+                )
         return child
 
     def _spawn(self) -> _Child | None:

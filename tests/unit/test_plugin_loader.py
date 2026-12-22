@@ -602,3 +602,93 @@ def test_load_plugin_logs_the_variable_name_for_audit(plugin_env, caplog):
     records = [r for r in caplog.records if r.name == "app.plugin_loader"]
     assert len(records) == 1
     assert records[0].plugin_env == ENV_EVENT_BUS
+
+
+# ---------------------------------------------------------------------------
+# Log a plugin load at INFO once per process: the scheduler resolves its
+# plugins on every loop pass, so repeats drop to DEBUG. Only the level changes.
+# ---------------------------------------------------------------------------
+
+
+def loader_records(caplog):
+    """Return the records emitted by the plugin loader's logger."""
+    return [r for r in caplog.records if r.name == "app.plugin_loader"]
+
+
+def test_repeat_load_logs_info_once_then_debug(plugin_env, caplog):
+    environ = {ENV_EVENT_BUS: "plugin_ok_mod:factory"}
+
+    with caplog.at_level(logging.DEBUG, logger="app.plugin_loader"):
+        load_plugin("event_bus", environ)
+        load_plugin("event_bus", environ)
+
+    records = loader_records(caplog)
+    assert [r.levelno for r in records] == [logging.INFO, logging.DEBUG]
+    assert [r.getMessage() for r in records] == ["plugin loaded", "plugin loaded"]
+
+
+def test_repeat_load_debug_record_carries_the_same_fields(plugin_env, caplog):
+    environ = {ENV_EVENT_BUS: "plugin_ok_mod:factory"}
+
+    with caplog.at_level(logging.DEBUG, logger="app.plugin_loader"):
+        load_plugin("event_bus", environ)
+        load_plugin("event_bus", environ)
+
+    info, debug = loader_records(caplog)
+    assert (debug.plugin_seam, debug.plugin_env, debug.plugin_module, debug.plugin_attr) == (
+        info.plugin_seam,
+        info.plugin_env,
+        info.plugin_module,
+        info.plugin_attr,
+    )
+    assert (debug.plugin_seam, debug.plugin_env, debug.plugin_module, debug.plugin_attr) == (
+        "event_bus",
+        ENV_EVENT_BUS,
+        "plugin_ok_mod",
+        "factory",
+    )
+
+
+def test_same_seam_with_a_different_spec_logs_info_again(plugin_env, caplog):
+    with caplog.at_level(logging.DEBUG, logger="app.plugin_loader"):
+        load_plugin("event_bus", {ENV_EVENT_BUS: "plugin_ok_mod:factory"})
+        load_plugin("event_bus", {ENV_EVENT_BUS: "plugin_list_first:factory"})
+
+    assert [r.levelno for r in loader_records(caplog)] == [logging.INFO, logging.INFO]
+
+
+def test_list_load_logs_info_per_entry_once_then_none_at_info(plugin_env, caplog):
+    environ = {
+        ENV_EVENT_BUS_LIST: "plugin_list_first:factory, plugin_list_second:factory"
+    }
+
+    with caplog.at_level(logging.DEBUG, logger="app.plugin_loader"):
+        load_plugin_list("event_bus", environ)
+        first = [r.levelno for r in loader_records(caplog)]
+        caplog.clear()
+        load_plugin_list("event_bus", environ)
+        second = [r.levelno for r in loader_records(caplog)]
+
+    assert first == [logging.INFO, logging.INFO]
+    assert logging.INFO not in second
+    assert second == [logging.DEBUG, logging.DEBUG]
+
+
+def test_failed_load_is_not_remembered_as_logged(plugin_env, caplog):
+    with caplog.at_level(logging.DEBUG, logger="app.plugin_loader"):
+        with pytest.raises(PluginError):
+            load_plugin("event_bus", {ENV_EVENT_BUS: "plugin_ok_mod:missing_attr"})
+        failed = loader_records(caplog)
+        load_plugin("event_bus", {ENV_EVENT_BUS: "plugin_ok_mod:factory"})
+
+    assert failed == []
+    assert [r.levelno for r in loader_records(caplog)] == [logging.INFO]
+
+
+def test_unset_security_seam_warns_on_every_call(caplog):
+    with caplog.at_level(logging.WARNING, logger="app.plugin_loader"):
+        load_plugin("auth", {}, required_methods=["authorize"])
+        load_plugin("auth", {}, required_methods=["authorize"])
+
+    warnings = [r for r in loader_records(caplog) if r.levelno == logging.WARNING]
+    assert len(warnings) == 2

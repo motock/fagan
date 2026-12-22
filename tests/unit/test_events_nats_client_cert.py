@@ -12,7 +12,6 @@ from __future__ import annotations
 import logging
 import shutil
 import ssl
-import subprocess
 import sys
 import types
 
@@ -27,6 +26,7 @@ from pipeline.events_nats import (
     NatsEventBus,
     nats_settings_from_env,
 )
+from tests.unit._nats_pki_helpers import issue_authority, issue_leaf, write_key
 
 LOCAL_URL = "nats://127.0.0.1:4222"
 REMOTE_URL = "nats://nats.example.com:4222"
@@ -52,57 +52,29 @@ requires_openssl = pytest.mark.skipif(
 )
 
 
-def _openssl(*args: str) -> None:
-    subprocess.run(["openssl", *args], check=True, capture_output=True)
-
-
 @pytest.fixture(scope="module")
 def pki(tmp_path_factory):
-    """A throwaway CA, a client certificate it issued, and an unrelated key."""
+    """A throwaway CA, a client certificate it issued, and an unrelated key.
+
+    ``other-ca`` is a second, unrelated CA; ``other-client`` is issued by it.
+    Every certificate carries the extensions a strict chain check needs.
+    """
     root = tmp_path_factory.mktemp("client-cert-pki")
-    curve = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1"]
-    paths = {name: root / name for name in ("ca.pem", "ca.key", "client.pem")}
-    paths |= {
+    issue_authority(root, "ca", "pipeline-test-ca")
+    issue_leaf(root, "client", "pipeline-client", "ca", "clientAuth", 2)
+    write_key(root, "other", "unrelated")
+    issue_authority(root, "other-ca", "other-test-ca")
+    issue_leaf(root, "other-client", "pipeline-client", "other-ca", "clientAuth", 3)
+    return {
+        "ca.pem": root / "ca.pem",
+        "ca.key": root / "ca.key",
+        "client.pem": root / "client.pem",
         "client.key": root / "client.key",
-        "client.csr": root / "client.csr",
         "other.key": root / "other.key",
         "other-ca.pem": root / "other-ca.pem",
         "other-ca.key": root / "other-ca.key",
         "other-client.pem": root / "other-client.pem",
     }
-
-    _openssl(
-        "req", "-x509", *curve, "-nodes", "-days", "1",
-        "-subj", "/CN=pipeline-test-ca",
-        "-keyout", str(paths["ca.key"]), "-out", str(paths["ca.pem"]),
-    )
-    _openssl(
-        "req", *curve, "-nodes", "-subj", "/CN=pipeline-client",
-        "-keyout", str(paths["client.key"]), "-out", str(paths["client.csr"]),
-    )
-    _openssl(
-        "x509", "-req", "-days", "1", "-set_serial", "2",
-        "-in", str(paths["client.csr"]),
-        "-CA", str(paths["ca.pem"]), "-CAkey", str(paths["ca.key"]),
-        "-out", str(paths["client.pem"]),
-    )
-    _openssl(
-        "req", *curve, "-nodes", "-subj", "/CN=unrelated",
-        "-keyout", str(paths["other.key"]), "-out", str(root / "other.csr"),
-    )
-    paths["other.key"].chmod(0o600)
-    _openssl(
-        "req", "-x509", *curve, "-nodes", "-days", "1",
-        "-subj", "/CN=other-test-ca",
-        "-keyout", str(paths["other-ca.key"]), "-out", str(paths["other-ca.pem"]),
-    )
-    _openssl(
-        "x509", "-req", "-days", "1", "-set_serial", "3",
-        "-in", str(paths["client.csr"]),
-        "-CA", str(paths["other-ca.pem"]), "-CAkey", str(paths["other-ca.key"]),
-        "-out", str(paths["other-client.pem"]),
-    )
-    return paths
 
 
 @pytest.fixture
@@ -367,6 +339,17 @@ def test_client_certificate_context_checks_the_broker_hostname(
     _publish_once(clean_env, TLS_URL, client_files, ca=pki["ca.pem"])
 
     assert fake_nats[0]["tls"].check_hostname is True
+
+
+def test_client_certificate_context_keeps_the_strict_chain_check(
+    clean_env, fake_nats, client_files, pki
+):
+    _publish_once(clean_env, TLS_URL, client_files, ca=pki["ca.pem"])
+
+    default_flags = ssl.create_default_context().verify_flags
+    assert (fake_nats[0]["tls"].verify_flags & ssl.VERIFY_X509_STRICT) == (
+        default_flags & ssl.VERIFY_X509_STRICT
+    )
 
 
 # ---------------------------------------------------------------------------

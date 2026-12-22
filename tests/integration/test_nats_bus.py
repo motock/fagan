@@ -38,6 +38,7 @@ import pytest
 # tests/unit/test_triage_cap_silent_skip.py.
 import pipeline.server  # noqa: F401  # isort: skip
 from pipeline.events_nats import EventPublishError, NatsEventBus
+from tests.unit._nats_pki_helpers import issue_authority, issue_leaf
 
 NATS_SERVER = shutil.which("nats-server")
 #: Whether a missing binary must fail instead of skip. ``tests/conftest.py``
@@ -325,51 +326,24 @@ def test_the_ci_gate_survives_the_suite_env_scrub():
 TLS_STREAM = "PIPELINE_TLS_IT"
 
 
-def _openssl(*args: str) -> None:
-    subprocess.run(["openssl", *args], check=True, capture_output=True)
-
-
 @pytest.fixture(scope="session")
 def tls_pki(tmp_path_factory):
     """The broker's CA, its server certificate, and two client identities.
 
     The server certificate is valid for ``localhost`` and the client
     certificates carry ``clientAuth``. ``other-client`` is issued by a second,
-    unrelated CA: a broker that trusts only ``ca`` must refuse it.
+    unrelated CA: a broker that trusts only ``ca`` must refuse it. Every
+    certificate carries the extensions a strict chain check needs.
     """
     root = tmp_path_factory.mktemp("nats-mtls-pki")
-    ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"]
-    server_ext = root / "server.ext"
-    server_ext.write_text(
-        "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"
+    issue_authority(root, "ca", "pipeline-broker-ca")
+    issue_authority(root, "other-ca", "unrelated-ca")
+    issue_leaf(
+        root, "server", "localhost", "ca", "serverAuth", 10,
+        san="DNS:localhost,IP:127.0.0.1",
     )
-    client_ext = root / "client.ext"
-    client_ext.write_text("extendedKeyUsage=clientAuth\n")
-
-    def authority(name: str, subject: str) -> None:
-        _openssl(
-            "req", "-x509", *ec, "-days", "1", "-subj", f"/CN={subject}",
-            "-keyout", str(root / f"{name}.key"), "-out", str(root / f"{name}.pem"),
-        )
-
-    def leaf(name: str, subject: str, issuer: str, ext: Path, serial: int) -> None:
-        _openssl(
-            "req", *ec, "-subj", f"/CN={subject}",
-            "-keyout", str(root / f"{name}.key"), "-out", str(root / f"{name}.csr"),
-        )
-        _openssl(
-            "x509", "-req", "-days", "1", "-set_serial", str(serial),
-            "-extfile", str(ext), "-in", str(root / f"{name}.csr"),
-            "-CA", str(root / f"{issuer}.pem"), "-CAkey", str(root / f"{issuer}.key"),
-            "-out", str(root / f"{name}.pem"),
-        )
-        (root / f"{name}.key").chmod(0o600)
-
-    authority("ca", "pipeline-broker-ca")
-    authority("other-ca", "unrelated-ca")
-    leaf("server", "localhost", "ca", server_ext, 10)
-    leaf("client", "pipeline-client", "ca", client_ext, 11)
-    leaf("other-client", "pipeline-client", "other-ca", client_ext, 12)
+    issue_leaf(root, "client", "pipeline-client", "ca", "clientAuth", 11)
+    issue_leaf(root, "other-client", "pipeline-client", "other-ca", "clientAuth", 12)
     return {
         "ca": root / "ca.pem",
         "server_cert": root / "server.pem",

@@ -18,7 +18,6 @@ from typing import Any
 
 from .actor import current_namespace
 from .manifest_revision import StaleManifestError
-from .store_records import UnknownNamespaceError
 
 logger = logging.getLogger(__name__)
 
@@ -79,20 +78,14 @@ def consume(
 ) -> str:
     """Burn the story's token if *presented* is valid; return the outcome.
 
-    Returns ``"accepted"``, ``"refused"``, ``"busy"`` (plan lock not acquired,
-    or a concurrent write made the commit stale) or ``"unknown"`` (no such plan
-    or story). An unknown target is checked before any lock is requested, so an
-    unauthenticated caller cannot create lock files or contend for a plan lock
-    by naming a plan that does not exist. Nothing is written unless the token
-    verifies.
+    Returns ``"accepted"``, ``"refused"`` or ``"busy"`` (plan lock not acquired,
+    or a concurrent write made the commit stale). Nothing is written unless
+    the token verifies.
     """
     from . import concurrency
 
     if now is None:
         now = datetime.now(UTC)
-    if _target_story(plan_name, story_key) is None:
-        _log_unknown_target()
-        return "unknown"
     for tries_left in range(lock_attempts, 0, -1):
         with concurrency._plan_lock(plan_name) as acquired:
             if acquired:
@@ -111,12 +104,14 @@ def _consume_locked(
     now: datetime,
 ) -> str:
     """Verify and burn under the plan lock. The caller holds the lock."""
-    from . import concurrency, story_commit
+    from . import bound_records, concurrency, server, story_commit
 
-    story = _target_story(plan_name, story_key)
-    if story is None:
-        _log_unknown_target()
-        return "unknown"
+    manifest = bound_records.get_manifest(server._store, plan_name)
+    stories = manifest.get("stories") if manifest is not None else None
+    story = stories.get(story_key) if isinstance(stories, dict) else None
+    if not isinstance(story, dict):
+        _log(plan_name, story_key, attempt, "refused", "unknown_story")
+        return "refused"
     if story.get("status") != _IN_PROGRESS:
         _log(plan_name, story_key, attempt, "refused", "not_in_progress")
         return "refused"
@@ -131,27 +126,6 @@ def _consume_locked(
         return "busy"
     _log(plan_name, story_key, attempt, "accepted", "token_burned")
     return "accepted"
-
-
-def _target_story(plan_name: str, story_key: str) -> dict[str, Any] | None:
-    """Return the story record, or None when the namespace, plan or story is unknown.
-
-    A read only: it takes no lock and creates no file.
-    """
-    from . import bound_records, server
-
-    try:
-        manifest = bound_records.get_manifest(server._store, plan_name)
-    except UnknownNamespaceError:
-        return None
-    stories = manifest.get("stories") if manifest is not None else None
-    story = stories.get(story_key) if isinstance(stories, dict) else None
-    return story if isinstance(story, dict) else None
-
-
-def _log_unknown_target() -> None:
-    """Log the outcome only: an unknown plan or story name is caller-chosen."""
-    logger.info("agent callback target unknown", extra={"outcome": "unknown"})
 
 
 def _log(plan_name: str, story_key: str, attempt: int, outcome: str, reason: str) -> None:

@@ -43,9 +43,6 @@ _INVALID = {"detail": "invalid request"}
 _TOO_MANY = {"detail": "too many requests"}
 _TRY_AGAIN = {"detail": "try again"}
 
-_AUDITED_OUTCOMES = frozenset({"accepted", "refused"})
-_REFUSED_OUTCOMES = frozenset({"refused", "unknown"})
-
 _limiter: RateLimiter | None = None
 _limiter_lock = threading.Lock()
 
@@ -168,25 +165,19 @@ def _publish_agent_done(callback: _Callback) -> None:
 
 
 def _verify_and_publish(callback: _Callback) -> str:
-    """Burn the token inside the request namespace, publish on acceptance, audit the outcome.
-
-    Only ``accepted`` and ``refused`` are audited: both mean the story exists in
-    the request namespace. ``unknown`` names no story, so an unauthenticated
-    caller cannot write to any tenant's audit chain through it.
-    """
+    """Burn the token inside the request namespace, publish on acceptance, audit the outcome."""
     with _namespace_scope(callback.namespace):
         outcome = agent_callback_token.consume(
             callback.plan, callback.story_key, callback.attempt, callback.token
         )
         if outcome == "accepted":
             _publish_agent_done(callback)
-        if outcome in _AUDITED_OUTCOMES:
-            audit.record_audit(
-                callback.plan,
-                action="agent_callback",
-                outcome=outcome,
-                target={"story": callback.story_key, "attempt": callback.attempt},
-            )
+        audit.record_audit(
+            callback.plan,
+            action="agent_callback",
+            outcome=outcome,
+            target={"story": callback.story_key, "attempt": callback.attempt},
+        )
     return outcome
 
 
@@ -220,7 +211,7 @@ async def agent_done_callback(request: Request) -> JSONResponse:
     outcome = await run_in_threadpool(_verify_and_publish, callback)
     if outcome == "busy":
         return JSONResponse(status_code=503, content=_TRY_AGAIN)
-    if outcome in _REFUSED_OUTCOMES:
+    if outcome == "refused":
         limiter.record_failed_auth(client)
         return JSONResponse(status_code=404, content=_NOT_FOUND)
     return JSONResponse(status_code=202, content={"ok": True})

@@ -26,9 +26,12 @@ from starlette.concurrency import run_in_threadpool
 
 from pipeline import agent_callback_token, audit, event_wiring, events, scan_cadence
 from pipeline.actor import bind_namespace
-from pipeline.parsers import _validate_key
 from pipeline.rate_limit import RateLimiter
-from pipeline.store_records import validate_namespace
+from pipeline.store_records import (
+    validate_namespace,
+    validate_plan_name,
+    validate_story_key,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +40,7 @@ REQUESTS_PER_MINUTE = 300
 FAILED_ATTEMPTS_PER_MINUTE = 10
 MAX_BODY_BYTES = 2048
 MAX_TOKEN_LENGTH = 128
+MAX_ATTEMPT = 1_000_000
 _FIELDS = frozenset({"namespace", "plan", "story_key", "attempt", "token"})
 _NOT_FOUND = {"detail": "Not Found"}
 _INVALID = {"detail": "invalid request"}
@@ -100,7 +104,7 @@ def _text(value: object, check: Callable[[str], object]) -> str:
 
 
 def _attempt(value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_ATTEMPT:
         raise _Malformed("attempt")
     return value
 
@@ -115,7 +119,7 @@ def _parse_callback(raw: bytes) -> _Callback:
     """Return the validated callback, or raise ``_Malformed``."""
     try:
         body = json.loads(raw)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise _Malformed("not_json") from exc
     if not isinstance(body, dict) or frozenset(body) != _FIELDS:
         raise _Malformed("fields")
@@ -124,11 +128,27 @@ def _parse_callback(raw: bytes) -> _Callback:
         namespace = _text(namespace, validate_namespace)
     return _Callback(
         namespace=namespace,
-        plan=_text(body["plan"], _validate_key),
-        story_key=_text(body["story_key"], _validate_key),
+        plan=_text(body["plan"], validate_plan_name),
+        story_key=_text(body["story_key"], validate_story_key),
         attempt=_attempt(body["attempt"]),
         token=_token(body["token"]),
     )
+
+
+def _request_shape_refusal(request: Request) -> str | None:
+    """Return why the request's shape is refused, or None for the agent's own POST shape.
+
+    The agent posts JSON with no ``Origin`` and no forwarding header. A browser
+    or a proxy adds one of these, so they are refused before the body is read.
+    """
+    media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if media_type != "application/json":
+        return "content_type"
+    if "origin" in request.headers:
+        return "origin"
+    if "x-forwarded-for" in request.headers or "forwarded" in request.headers:
+        return "forwarded"
+    return None
 
 
 async def _read_capped(request: Request) -> bytes:
@@ -204,6 +224,13 @@ async def agent_done_callback(request: Request) -> JSONResponse:
         return _rate_limited(client)
     if not limiter.check_request(client).allowed:
         return _rate_limited(client)
+    refusal = _request_shape_refusal(request)
+    if refusal is not None:
+        logger.warning(
+            "agent callback rejected",
+            extra={"reason": refusal, "client_class": _client_class(client)},
+        )
+        return JSONResponse(status_code=400, content=_INVALID)
     try:
         raw = await _read_capped(request)
     except _BodyTooLarge:

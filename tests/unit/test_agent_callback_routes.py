@@ -397,6 +397,144 @@ def test_body_of_2049_bytes_answers_413(client, stub_consume, bus):
     assert response.status_code == 413
 
 
+@pytest.mark.parametrize("plan", ["host", "a..b", "_x", "p" * 200, "plan-a\n"])
+def test_plan_name_the_store_refuses_answers_400_and_never_consumes(client, stub_consume, bus, plan):
+    stub = stub_consume("accepted")
+
+    response = _post(client, _body("tok", plan=plan))
+
+    assert (response.status_code, response.json(), stub.calls) == (400, {"detail": "invalid request"}, [])
+
+
+@pytest.mark.parametrize("story_key", ["a..b", "_x", "p" * 200, "story-1\n"])
+def test_story_key_the_store_refuses_answers_400_and_never_consumes(client, stub_consume, bus, story_key):
+    stub = stub_consume("accepted")
+
+    response = _post(client, _body("tok", story_key=story_key))
+
+    assert (response.status_code, response.json(), stub.calls) == (400, {"detail": "invalid request"}, [])
+
+
+def test_story_key_host_is_accepted(client, stub_consume, bus):
+    stub_consume("accepted")
+
+    response = _post(client, _body("tok", story_key="host"))
+
+    assert (response.status_code, response.json()) == (202, {"ok": True})
+
+
+def test_deeply_nested_json_answers_400(client, stub_consume, bus):
+    response = _post_raw(client, b"[" * 2048)
+
+    assert (response.status_code, response.json()) == (400, {"detail": "invalid request"})
+
+
+def test_attempt_at_the_maximum_answers_202(client, stub_consume, bus):
+    stub_consume("accepted")
+
+    response = _post(client, _body("tok", attempt=routes.MAX_ATTEMPT))
+
+    assert (response.status_code, response.json()) == (202, {"ok": True})
+
+
+def test_attempt_above_the_maximum_answers_400_and_never_consumes(client, stub_consume, bus):
+    stub = stub_consume("accepted")
+
+    response = _post(client, _body("tok", attempt=routes.MAX_ATTEMPT + 1))
+
+    assert (response.status_code, stub.calls) == (400, [])
+
+
+# ---------------------------------------------------------------------------
+# Request shape: refused before the body is read or the store is touched
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("content_type", ["text/plain", "application/x-www-form-urlencoded"])
+def test_non_json_content_type_answers_400_and_never_consumes(client, stub_consume, bus, content_type):
+    stub = stub_consume("accepted")
+
+    response = client.post(PATH, content=json.dumps(_body("tok")), headers={"Content-Type": content_type})
+
+    assert (response.status_code, stub.calls) == (400, [])
+
+
+def test_missing_content_type_answers_400_and_never_consumes(client, stub_consume, bus):
+    stub = stub_consume("accepted")
+
+    response = client.post(PATH, content=json.dumps(_body("tok")))
+
+    assert (response.status_code, stub.calls) == (400, [])
+
+
+def test_json_content_type_with_charset_answers_202(client, stub_consume, bus):
+    stub_consume("accepted")
+
+    response = client.post(
+        PATH, content=json.dumps(_body("tok")), headers={"Content-Type": "application/json; charset=utf-8"}
+    )
+
+    assert response.status_code == 202
+
+
+def test_upper_case_json_content_type_answers_202(client, stub_consume, bus):
+    stub_consume("accepted")
+
+    response = client.post(PATH, content=json.dumps(_body("tok")), headers={"Content-Type": "APPLICATION/JSON"})
+
+    assert response.status_code == 202
+
+
+def test_origin_header_answers_400_and_never_consumes(client, stub_consume, bus):
+    stub = stub_consume("accepted")
+
+    response = client.post(PATH, json=_body("tok"), headers={"Origin": "https://evil.example"})
+
+    assert (response.status_code, stub.calls) == (400, [])
+
+
+def test_forwarded_for_header_answers_400_and_never_consumes(client, stub_consume, bus):
+    stub = stub_consume("accepted")
+
+    response = client.post(PATH, json=_body("tok"), headers={"X-Forwarded-For": "203.0.113.7"})
+
+    assert (response.status_code, stub.calls) == (400, [])
+
+
+def test_forwarded_header_answers_400_and_never_consumes(client, stub_consume, bus):
+    stub = stub_consume("accepted")
+
+    response = client.post(PATH, json=_body("tok"), headers={"Forwarded": "for=203.0.113.7"})
+
+    assert (response.status_code, stub.calls) == (400, [])
+
+
+def test_origin_header_with_setting_off_answers_404(client, stub_consume, bus, monkeypatch):
+    stub = stub_consume("accepted")
+    monkeypatch.setattr(scan_cadence, "signals_at_source_enabled", lambda *a, **k: False)
+
+    response = client.post(PATH, json=_body("tok"), headers={"Origin": "https://evil.example"})
+
+    assert (response.status_code, stub.calls) == (404, [])
+
+
+def test_request_shaped_like_the_exit_wrapper_answers_202(client, stub_consume, bus):
+    stub_consume("accepted")
+
+    response = _post_raw(client, json.dumps(_body("tok")).encode())
+
+    assert response.status_code == 202
+
+
+def test_request_shape_rejection_logs_reason_without_the_header_value(client, stub_consume, bus, caplog):
+    stub_consume("accepted")
+
+    client.post(PATH, json=_body("tok"), headers={"Origin": "https://evil.example"})
+
+    rejected = [r for r in caplog.records if r.name == routes.__name__ and r.levelno == logging.WARNING]
+    assert (len(rejected), rejected[0].reason, "https://evil.example" in caplog.text) == (1, "origin", False)
+
+
 # ---------------------------------------------------------------------------
 # Real consume against the tmp plan store
 # ---------------------------------------------------------------------------

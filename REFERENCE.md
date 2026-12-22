@@ -5010,6 +5010,12 @@ install, and `requirements.txt` gains nothing.
 | `PIPELINE_OIDC_REDIRECT_URI` | unset | Callback URL registered with the identity provider. Required, together with the other two sign-in variables, to switch sign-in on. |
 | `PIPELINE_OIDC_INTERNAL_BASE_URL` | unset | Optional in-network origin the server uses for discovery and the token exchange. The browser still uses the public issuer. Set it when the identity provider is reachable from the browser but not from the server. |
 
+### Instance identity
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PIPELINE_INSTANCE_ID` | unset (computed) | Identity of this pipeline instance, recorded beside every persisted agent pid. Unset, it is derived from the hostname, the kernel boot id and the start time of pid 1, so it changes on a container or host restart and stays the same when a pipeline process restarts inside a running container. When set, it replaces the computed id and must be 8 to 64 lowercase letters, digits or hyphens, starting with a letter or digit; any other value raises an error that names the variable and not the value. Give each instance on a shared lease store its own value when the hostname or boot id cannot tell them apart. |
+
 ### Scheduler daemon
 
 | Variable | Default | Meaning |

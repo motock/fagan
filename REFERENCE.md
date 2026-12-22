@@ -276,6 +276,11 @@ has a dashboard HTTP route.
   unknown plan or story returns `{"ok": false, "status": 404}`. Read-only; it
   backs the story modal's **Diff** section. HTTP:
   `GET /api/plans/{plan_name}/stories/{story_key}/diff?path=...`.
+- `check_story_status(plan_name, story_key)` holds the per-plan lock when it is
+  called as a tool, for the whole check, because the check can stop a hung
+  agent and save the story. When the lock is held it returns
+  `{ok: true, skipped: "locked"}` with `retry_after_seconds` and reads, stops
+  and saves nothing. The scheduler's own call already holds the lock.
 
 ### Story diagnosis tools
 

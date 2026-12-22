@@ -283,3 +283,29 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
     if story.get("failure_kind"):
         result["failure_kind"] = story["failure_kind"]
     return result
+
+
+def check_story_status_locked(plan_name: str, story_key: str) -> dict[str, Any]:
+    """
+    Check whether a dispatched agent has finished. If complete, runs tests
+    in the worktree and reports pass/fail without auto-merging.
+
+    Holds the plan lock for the whole check, because the check can stop a hung
+    agent and save the story. When another command holds the lock the reply is
+    {"ok": True, "skipped": "locked", "retry_after_seconds": ...} and nothing
+    is read, stopped or saved.
+    """
+    from .concurrency import _plan_lock, command_lock_wait_seconds
+
+    server_bindings.server()._validate_key(plan_name)
+    server_bindings.server()._validate_key(story_key)
+    wait_seconds = command_lock_wait_seconds()
+    with _plan_lock(plan_name, wait_seconds=wait_seconds) as acquired:
+        if not acquired:
+            return {
+                "ok": True,
+                "skipped": "locked",
+                "retry_after_seconds": wait_seconds,
+                "reason": "another dispatch/interrupt is in progress for this plan",
+            }
+        return check_story_status(plan_name, story_key)

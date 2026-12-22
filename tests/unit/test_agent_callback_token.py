@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import json
 import logging
+import threading
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
@@ -303,6 +304,73 @@ def test_consume_never_requests_the_plan_lock_for_an_unknown_plan(plan_dir, monk
     act.consume("no-such-plan", "S1", ATTEMPT, token, now=NOW)
 
     assert requested == []
+
+
+def _spy_plan_lock(monkeypatch) -> list[str]:
+    """Replace the plan lock with a spy that records each plan it is asked to lock."""
+    requested: list[str] = []
+
+    @contextmanager
+    def _spy(plan_name, wait_seconds=0.0):
+        requested.append(plan_name)
+        yield True
+
+    monkeypatch.setattr("pipeline.concurrency._plan_lock", _spy)
+    return requested
+
+
+def test_consume_never_requests_the_plan_lock_for_a_wrong_token(plan_dir, monkeypatch):
+    requested = _spy_plan_lock(monkeypatch)
+    _, record = act.mint(ATTEMPT, NOW)
+    _write_manifest(plan_dir, "p1", {"S1": _story("in_progress", record)})
+
+    outcome = act.consume("p1", "S1", ATTEMPT, "not-the-token", now=NOW)
+
+    assert (outcome, requested) == ("refused", [])
+
+
+def test_consume_never_requests_the_plan_lock_for_a_story_not_in_progress(plan_dir, monkeypatch):
+    requested = _spy_plan_lock(monkeypatch)
+    token, record = act.mint(ATTEMPT, NOW)
+    _write_manifest(plan_dir, "p1", {"S1": _story("done", record)})
+
+    outcome = act.consume("p1", "S1", ATTEMPT, token, now=NOW)
+
+    assert (outcome, requested) == ("refused", [])
+
+
+def test_consume_never_requests_the_plan_lock_for_a_wrong_attempt(plan_dir, monkeypatch):
+    requested = _spy_plan_lock(monkeypatch)
+    token, record = act.mint(ATTEMPT, NOW)
+    _write_manifest(plan_dir, "p1", {"S1": _story("in_progress", record)})
+
+    outcome = act.consume("p1", "S1", ATTEMPT + 1, token, now=NOW)
+
+    assert (outcome, requested) == ("refused", [])
+
+
+def test_two_concurrent_consumes_of_one_valid_token_accept_exactly_once(plan_dir):
+    token, record = act.mint(ATTEMPT, NOW)
+    _write_manifest(plan_dir, "p1", {"S1": _story("in_progress", record)})
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def _consume_once() -> None:
+        barrier.wait(timeout=10)
+        outcomes.append(act.consume("p1", "S1", ATTEMPT, token, now=NOW))
+
+    threads = [threading.Thread(target=_consume_once) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert (len(outcomes), outcomes.count("accepted"), set(outcomes) <= {"accepted", "refused", "busy"}) == (
+        2,
+        1,
+        True,
+    )
+    assert act.STORY_FIELD not in _read_stories(plan_dir, "p1")["S1"]
 
 
 def test_unknown_target_log_carries_only_the_outcome(plan_dir, caplog):

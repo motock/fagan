@@ -81,18 +81,28 @@ def consume(
 
     Returns ``"accepted"``, ``"refused"``, ``"busy"`` (plan lock not acquired,
     or a concurrent write made the commit stale) or ``"unknown"`` (no such plan
-    or story). An unknown target is checked before any lock is requested, so an
-    unauthenticated caller cannot create lock files or contend for a plan lock
-    by naming a plan that does not exist. Nothing is written unless the token
+    or story). A refusal is decided before any lock is requested: an unknown
+    target, a story not in progress, or a token that does not verify is answered
+    from the lock-free read, so an unauthenticated caller cannot create lock
+    files or contend for a plan lock by naming a plan that does not exist or by
+    presenting a wrong token. Only a token that verifies takes the plan lock,
+    where it is verified again and burned. Nothing is written unless the token
     verifies.
     """
     from . import concurrency
 
     if now is None:
         now = datetime.now(UTC)
-    if _target_story(plan_name, story_key) is None:
+    story = _target_story(plan_name, story_key)
+    if story is None:
         _log_unknown_target()
         return "unknown"
+    if story.get("status") != _IN_PROGRESS:
+        _log(plan_name, story_key, attempt, "refused", "not_in_progress")
+        return "refused"
+    if not verify(story.get(STORY_FIELD), presented, attempt, now):
+        _log(plan_name, story_key, attempt, "refused", "token_rejected")
+        return "refused"
     for tries_left in range(lock_attempts, 0, -1):
         with concurrency._plan_lock(plan_name) as acquired:
             if acquired:

@@ -7,6 +7,13 @@ credential, and the namespace comes from the validated body. Deny by default:
 the route answers 404 unless ``PIPELINE_SCAN_SIGNALS_AT_SOURCE`` is on.
 
 Tokens are never logged or audited; only their outcome is.
+
+A refused token is charged to a bucket keyed on the story it names, never to
+the client address: every loopback caller shares one address, so a client-keyed
+failure bucket would let one agent's wrong tokens answer 429 to every other
+agent's genuine callback. Once a story's bucket is spent, its further refusals
+answer 429 and are not audited. A correct token is always checked, whatever the
+bucket holds. The per-client request bucket is the only flood limit.
 """
 
 from __future__ import annotations
@@ -24,6 +31,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
+from app.credentials import is_default_namespace
 from pipeline import agent_callback_token, audit, event_wiring, events, scan_cadence
 from pipeline.actor import bind_namespace
 from pipeline.rate_limit import RateLimiter
@@ -46,9 +54,6 @@ _NOT_FOUND = {"detail": "Not Found"}
 _INVALID = {"detail": "invalid request"}
 _TOO_MANY = {"detail": "too many requests"}
 _TRY_AGAIN = {"detail": "try again"}
-
-_AUDITED_OUTCOMES = frozenset({"accepted", "refused"})
-_REFUSED_OUTCOMES = frozenset({"refused", "unknown"})
 
 _limiter: RateLimiter | None = None
 _limiter_lock = threading.Lock()
@@ -187,12 +192,36 @@ def _publish_agent_done(callback: _Callback) -> None:
         )
 
 
-def _verify_and_publish(callback: _Callback) -> str:
-    """Burn the token inside the request namespace, publish on acceptance, audit the outcome.
+def _target_key(callback: _Callback) -> str:
+    """Return the refusal-bucket key for the story a callback names.
 
-    Only ``accepted`` and ``refused`` are audited: both mean the story exists in
-    the request namespace. ``unknown`` names no story, so an unauthenticated
-    caller cannot write to any tenant's audit chain through it.
+    A null namespace and the default namespace name the same story, so both
+    charge the same bucket.
+    """
+    namespace = callback.namespace
+    if namespace is None or is_default_namespace(namespace):
+        namespace = "default"
+    return f"target:{namespace}|{callback.plan}|{callback.story_key}"
+
+
+def _record_outcome(callback: _Callback, outcome: str) -> None:
+    """Write one audit record for *outcome*. The caller holds the namespace scope."""
+    audit.record_audit(
+        callback.plan,
+        action="agent_callback",
+        outcome=outcome,
+        target={"story": callback.story_key, "attempt": callback.attempt},
+    )
+
+
+def _verify_and_publish(callback: _Callback) -> str:
+    """Burn the token inside the request namespace; publish and audit on acceptance.
+
+    Runs in the threadpool, so it never calls the rate limiter, which has no
+    lock of its own. A ``refused`` outcome is charged and audited by the handler
+    on the event loop. ``unknown`` names no story and is neither charged nor
+    audited, so an unauthenticated caller cannot write to any tenant's audit
+    chain through it.
     """
     with _namespace_scope(callback.namespace):
         outcome = agent_callback_token.consume(
@@ -200,14 +229,14 @@ def _verify_and_publish(callback: _Callback) -> str:
         )
         if outcome == "accepted":
             _publish_agent_done(callback)
-        if outcome in _AUDITED_OUTCOMES:
-            audit.record_audit(
-                callback.plan,
-                action="agent_callback",
-                outcome=outcome,
-                target={"story": callback.story_key, "attempt": callback.attempt},
-            )
+            _record_outcome(callback, outcome)
     return outcome
+
+
+def _audit_refusal(callback: _Callback) -> None:
+    """Audit a refusal the handler has charged to its story bucket, in the request namespace."""
+    with _namespace_scope(callback.namespace):
+        _record_outcome(callback, "refused")
 
 
 def _rate_limited(client: str) -> JSONResponse:
@@ -220,8 +249,6 @@ async def agent_done_callback(request: Request) -> JSONResponse:
         return JSONResponse(status_code=404, content=_NOT_FOUND)
     limiter = _rate_limiter()
     client = limiter.client_ip(dict(request.scope))
-    if not limiter.peek_failed_auth(client).allowed:
-        return _rate_limited(client)
     if not limiter.check_request(client).allowed:
         return _rate_limited(client)
     refusal = _request_shape_refusal(request)
@@ -247,10 +274,13 @@ async def agent_done_callback(request: Request) -> JSONResponse:
     outcome = await run_in_threadpool(_verify_and_publish, callback)
     if outcome == "busy":
         return JSONResponse(status_code=503, content=_TRY_AGAIN)
-    if outcome in _REFUSED_OUTCOMES:
-        limiter.record_failed_auth(client)
-        return JSONResponse(status_code=404, content=_NOT_FOUND)
-    return JSONResponse(status_code=202, content={"ok": True})
+    if outcome == "accepted":
+        return JSONResponse(status_code=202, content={"ok": True})
+    if outcome == "refused":
+        if not limiter.record_failed_auth(_target_key(callback)).allowed:
+            return _rate_limited(client)
+        await run_in_threadpool(_audit_refusal, callback)
+    return JSONResponse(status_code=404, content=_NOT_FOUND)
 
 
 def register_agent_callback(app: FastAPI) -> None:

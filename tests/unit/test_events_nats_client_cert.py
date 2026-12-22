@@ -9,6 +9,7 @@ stand-in (the external boundary), and the certificates are generated with the
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import shutil
 import ssl
@@ -26,6 +27,7 @@ from pipeline.events_nats import (
     NatsEventBus,
     nats_settings_from_env,
 )
+from pipeline.events_nats_consumer import _collect_consumer_status_async
 from tests.unit._nats_pki_helpers import issue_authority, issue_leaf, write_key
 
 LOCAL_URL = "nats://127.0.0.1:4222"
@@ -416,3 +418,62 @@ def test_a_malformed_certificate_fails_the_publish(
 
     with pytest.raises(EventPublishError):
         _publish_once(clean_env, TLS_URL, client_files, ca=pki["ca.pem"])
+
+
+# ---------------------------------------------------------------------------
+# The health probe opens its own connection and presents the same identity
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def refusing_nats(monkeypatch):
+    """A ``nats`` module whose ``connect`` records its options and then refuses.
+
+    The health probe needs nothing past the connect, so a refusal stops it there
+    and the recorded options are all these tests read.
+    """
+    connect_kwargs: list[dict] = []
+
+    async def connect(**kwargs):
+        connect_kwargs.append(kwargs)
+        raise ConnectionRefusedError("recording stand-in: no broker")
+
+    module = types.ModuleType("nats")
+    module.connect = connect
+    monkeypatch.setitem(sys.modules, "nats", module)
+    return connect_kwargs
+
+
+async def _probe_once():
+    """Run the health probe's broker read; the recording stand-in refuses it."""
+    with pytest.raises(ConnectionRefusedError):
+        await _collect_consumer_status_async()
+
+
+def test_health_probe_connect_options_carry_the_client_certificate_context(
+    clean_env, refusing_nats, client_files, pki
+):
+    clean_env.setenv("PIPELINE_NATS_URL", TLS_URL)
+    clean_env.setenv("PIPELINE_NATS_TLS_CA_FILE", str(pki["ca.pem"]))
+    clean_env.setenv("PIPELINE_NATS_TLS_CERT_FILE", str(client_files["cert"]))
+    clean_env.setenv("PIPELINE_NATS_TLS_KEY_FILE", str(client_files["key"]))
+
+    asyncio.run(_probe_once())
+
+    context = refusing_nats[0]["tls"]
+    assert isinstance(context, ssl.SSLContext)
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname is True
+
+
+@requires_openssl
+def test_health_probe_refuses_to_dial_with_a_key_that_does_not_match(
+    clean_env, refusing_nats, client_files, pki
+):
+    clean_env.setenv("PIPELINE_NATS_URL", TLS_URL)
+    clean_env.setenv("PIPELINE_NATS_TLS_CA_FILE", str(pki["ca.pem"]))
+    clean_env.setenv("PIPELINE_NATS_TLS_CERT_FILE", str(client_files["cert"]))
+    clean_env.setenv("PIPELINE_NATS_TLS_KEY_FILE", str(pki["other.key"]))
+
+    with pytest.raises(ssl.SSLError):
+        asyncio.run(_collect_consumer_status_async())
+
+    assert refusing_nats == []

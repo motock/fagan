@@ -61,7 +61,7 @@ from typing import Any, cast
 from . import persistence
 from .actor import current_namespace
 from .events import JsonlEventBus, namespace_binding_for_event
-from .events_nats import NatsEventBus
+from .events_nats import NatsEventBus, tls_context_for
 
 __all__ = [
     "consumer_status",
@@ -717,10 +717,9 @@ async def _collect_consumer_status_async() -> dict:
     }
     if settings.creds_file:
         options["user_credentials"] = settings.creds_file
-    if settings.tls_ca_file:
-        import ssl
-
-        options["tls"] = ssl.create_default_context(cafile=settings.tls_ca_file)
+    tls = tls_context_for(settings)
+    if tls is not None:
+        options["tls"] = tls
 
     nc = await nats.connect(**options)
     try:

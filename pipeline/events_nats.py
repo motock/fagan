@@ -327,6 +327,28 @@ def nats_settings_from_env() -> _NatsSettings:
     )
 
 
+def tls_context_for(settings: _NatsSettings) -> ssl.SSLContext | None:
+    """The ``tls`` connect option for *settings*, or ``None`` for plain connect.
+
+    Every NATS connection the pipeline opens goes through here, so the publisher
+    and the health probe present the same identity. With a client certificate,
+    one context both verifies the broker and presents the client identity.
+    Nothing here turns verification off. A malformed or mismatched key raises
+    from ``load_cert_chain``, which fails the connect like an unreachable
+    broker; its message is not reported, since it may name the path.
+    """
+    if settings.tls_cert_file:
+        context = ssl.create_default_context(cafile=settings.tls_ca_file)
+        context.load_cert_chain(
+            certfile=settings.tls_cert_file,
+            keyfile=settings.tls_key_file,
+        )
+        return context
+    if settings.tls_ca_file:
+        return ssl.create_default_context(cafile=settings.tls_ca_file)
+    return None
+
+
 def _run_loop(loop: asyncio.AbstractEventLoop) -> None:
     """Thread target: make *loop* this thread's loop and run it forever."""
     asyncio.set_event_loop(loop)
@@ -707,22 +729,9 @@ class NatsEventBus(EventBus):
         }
         if self._settings.creds_file:
             options["user_credentials"] = self._settings.creds_file
-        if self._settings.tls_cert_file:
-            # One context both verifies the broker and presents the client
-            # identity. Nothing here turns verification off. A malformed or
-            # mismatched key raises from load_cert_chain, which fails the
-            # connect like an unreachable broker; its message is not
-            # reported, since it may name the path.
-            context = ssl.create_default_context(cafile=self._settings.tls_ca_file)
-            context.load_cert_chain(
-                certfile=self._settings.tls_cert_file,
-                keyfile=self._settings.tls_key_file,
-            )
-            options["tls"] = context
-        elif self._settings.tls_ca_file:
-            options["tls"] = ssl.create_default_context(
-                cafile=self._settings.tls_ca_file
-            )
+        tls = tls_context_for(self._settings)
+        if tls is not None:
+            options["tls"] = tls
         return await nats.connect(**options)
 
     async def _verify_stream_async(self) -> None:

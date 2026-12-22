@@ -311,13 +311,44 @@ def test_fourth_request_in_a_minute_answers_429_when_limit_is_three(client, stub
     assert (response.status_code, response.json()) == (429, {"detail": "too many requests"})
 
 
-def test_eleventh_refused_attempt_in_a_minute_answers_429(client, stub_consume, bus):
+def test_eleventh_refused_attempt_in_a_minute_answers_404(client, stub_consume, bus):
     stub_consume("refused")
     _post_n_times(client, routes.FAILED_ATTEMPTS_PER_MINUTE, _body("tok"))
 
     response = _post(client, _body("tok"))
 
-    assert response.status_code == 429
+    assert (response.status_code, response.json()) == (404, {"detail": "Not Found"})
+
+
+def test_spent_story_bucket_answers_like_an_unknown_story(client, plan_dir, bus, audit_records):
+    _seed(plan_dir)
+    count = routes.FAILED_ATTEMPTS_PER_MINUTE + 1
+
+    spent = [(r.status_code, r.json()) for r in (_post(client, _body("wrong-token-xyz")) for _ in range(count))]
+    unknown = [
+        (r.status_code, r.json())
+        for r in (_post(client, _body("wrong-token-xyz", plan="no-such-plan")) for _ in range(count))
+    ]
+
+    assert spent == unknown
+
+
+def test_correct_token_after_a_spent_bucket_still_answers_202(client, plan_dir, bus, audit_records):
+    token = _seed(plan_dir)
+    _post_n_times(client, routes.FAILED_ATTEMPTS_PER_MINUTE + 1, _body("wrong-token-xyz"))
+
+    response = _post(client, _body(token))
+
+    assert (response.status_code, len(bus.published)) == (202, 1)
+
+
+def test_spent_story_bucket_logs_without_the_story_or_token(client, plan_dir, bus, audit_records, caplog):
+    caplog.set_level(logging.WARNING)
+    _seed(plan_dir)
+    _post_n_times(client, routes.FAILED_ATTEMPTS_PER_MINUTE + 1, _body("wrong-token-xyz"))
+
+    spent_logs = [r for r in caplog.records if r.getMessage() == "agent callback refusal bucket spent"]
+    assert (len(spent_logs), STORY in caplog.text, "wrong-token-xyz" in caplog.text) == (1, False, False)
 
 
 def test_rate_limited_request_logs_a_warning_without_the_token(client, stub_consume, bus, monkeypatch, caplog):
@@ -731,7 +762,7 @@ def test_ten_wrong_tokens_for_one_story_do_not_block_a_second_story(client, plan
     assert (response.status_code, [event["story_key"] for event in bus.published]) == (202, [STORY_2])
 
 
-def test_eleventh_wrong_token_for_one_story_answers_429_and_audits_only_the_first_ten(
+def test_eleventh_wrong_token_for_one_story_answers_404_and_audits_only_the_first_ten(
     client, plan_dir, bus, audit_records
 ):
     _seed(plan_dir)
@@ -740,8 +771,8 @@ def test_eleventh_wrong_token_for_one_story_answers_429_and_audits_only_the_firs
     response = _post(client, _body("not-the-token"))
 
     assert (response.status_code, response.json(), len(audit_records), {r["outcome"] for r in audit_records}) == (
-        429,
-        {"detail": "too many requests"},
+        404,
+        {"detail": "Not Found"},
         routes.FAILED_ATTEMPTS_PER_MINUTE,
         {"refused"},
     )
@@ -772,7 +803,7 @@ def test_null_and_default_namespace_refusals_share_one_story_bucket(client, plan
         _post(client, _body("not-the-token", namespace=namespace)).status_code for namespace in namespaces
     ]
 
-    assert statuses == [404] * 10 + [429]
+    assert (statuses, len(audit_records)) == ([404] * 11, routes.FAILED_ATTEMPTS_PER_MINUTE)
 
 
 def test_story_key_for_refusal_bucket_joins_namespace_plan_and_story():

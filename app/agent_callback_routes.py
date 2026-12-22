@@ -10,10 +10,12 @@ Tokens are never logged or audited; only their outcome is.
 
 A refused token is charged to a bucket keyed on the story it names, never to
 the client address: every loopback caller shares one address, so a client-keyed
-failure bucket would let one agent's wrong tokens answer 429 to every other
-agent's genuine callback. Once a story's bucket is spent, its further refusals
-answer 429 and are not audited. A correct token is always checked, whatever the
-bucket holds. The per-client request bucket is the only flood limit.
+failure bucket would let one agent's wrong tokens block every other agent's
+genuine callback. Once a story's bucket is spent, its further refusals are not
+audited; they answer the same 404 as any refusal, so the response never shows
+whether the named story exists. A correct token is always checked, whatever the
+bucket holds. The per-client request bucket is the only flood limit, and the
+only source of a 429.
 """
 
 from __future__ import annotations
@@ -280,9 +282,13 @@ async def agent_done_callback(request: Request) -> JSONResponse:
     if outcome == "accepted":
         return JSONResponse(status_code=202, content={"ok": True})
     if outcome == "refused":
-        if not limiter.record_failed_auth(_target_key(callback)).allowed:
-            return _rate_limited(client)
-        await run_in_threadpool(_audit_refusal, callback)
+        if limiter.record_failed_auth(_target_key(callback)).allowed:
+            await run_in_threadpool(_audit_refusal, callback)
+        else:
+            logger.warning(
+                "agent callback refusal bucket spent",
+                extra={"client_class": _client_class(client)},
+            )
     return JSONResponse(status_code=404, content=_NOT_FOUND)
 
 

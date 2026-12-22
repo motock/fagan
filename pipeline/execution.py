@@ -130,7 +130,7 @@ def _spawn_ssh(cmd: list[str], *, cwd: Path, log_path: Path, append: bool, env: 
 
 from app.backend_types import AgentHandle
 from app.credentials import is_default_namespace
-from pipeline import forge_auth, tenant_exec
+from pipeline import agent_callback_launch, forge_auth, tenant_exec
 from pipeline.actor import current_namespace
 from pipeline.sandbox import (
     build_docker_command,
@@ -450,6 +450,7 @@ def spawn_harness(
             }
         )
         cmd = build_docker_command(str(cwd), cmd, allowlisted_env)
+    cmd = agent_callback_launch.wrap_command(cmd, role=role, mode=mode, sandbox=sandbox, wrapped=wrapped)
     cmd = tenant_exec.wrap(
         cmd, cwd=str(cwd), kind="review" if role == "review" else "agent"
     )

@@ -16,7 +16,7 @@ import signal
 from pathlib import Path
 from typing import Any
 
-from . import process_tree
+from . import agent_callback_launch, agent_callback_token, process_tree
 from .manifest_revision import StaleManifestError
 
 # The story fields a launch records once the agent is running.
@@ -29,6 +29,7 @@ _LAUNCH_FIELDS = (
     "dispatched_model",
     "persona_provenance",
     "_dispatched_agent_instructions",
+    agent_callback_token.STORY_FIELD,
 )
 _LAUNCH_SAVE_ATTEMPTS = 3
 
@@ -59,6 +60,9 @@ def _save_launch_record(
         if story is None:
             break
         story.pop("conflict_handoff", None)
+        # A re-read copy may still hold an older attempt's callback record; this launch's
+        # fields replace it, and a launch with no record leaves none behind.
+        story.pop(agent_callback_token.STORY_FIELD, None)
         story.update(launch_fields)
         try:
             bound_records.put_manifest(store, plan_name, manifest)
@@ -138,9 +142,12 @@ def spawn_agent(
     if traceparent is not None:
         os.environ["TRACEPARENT"] = traceparent
     try:
-        handle = _home.backend.get_backend("dispatch", name=dispatch_backend).dispatch(
-            **dispatch_kwargs
-        )
+        with agent_callback_launch.staged(
+            plan_name, story_key, story.get("dispatch_attempts", 0)
+        ) as staged:
+            handle = _home.backend.get_backend("dispatch", name=dispatch_backend).dispatch(
+                **dispatch_kwargs
+            )
     finally:
         os.environ.pop("TRACEPARENT", None)
         if prev_traceparent is not None:
@@ -149,6 +156,12 @@ def spawn_agent(
             os.environ.pop("PIPELINE_CORRELATION_ID", None)
         else:
             os.environ["PIPELINE_CORRELATION_ID"] = prev_correlation_env
+    # Only a launch that really went through the exit wrapper gets a callback record;
+    # a relaunch that did not must not keep an older attempt's record.
+    if staged is not None and staged.used:
+        story[agent_callback_token.STORY_FIELD] = staged.record
+    else:
+        story.pop(agent_callback_token.STORY_FIELD, None)
 
     story["status"] = "in_progress"
     story.pop("conflict_handoff", None)

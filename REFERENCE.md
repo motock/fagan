@@ -62,10 +62,7 @@ This is a detailed reference for Fagan's quickstart guide (README.md). It contai
 - `check_story_status(plan_name, story_key)` — has the agent finished? If so,
   runs the detected test suite and sets `tests_passed`/`failed`. An
   `interrupted` story is reported as-is without running tests against its
-  incomplete tree. Called as a tool it holds the per-plan lock for the whole
-  check, because the check can stop a hung agent and save the story; when the
-  lock is held it returns `{ok: true, skipped: "locked"}` with
-  `retry_after_seconds` and reads, stops and saves nothing. If the story carries an `acceptance` block, the gate runs
+  incomplete tree. If the story carries an `acceptance` block, the gate runs
   **only** the acceptance fixture file(s), not the whole worktree suite —
   `_scope_test_cmd_to_acceptance` derives the scoped command per runner
   (pytest: append the fixture paths; cargo: `cargo test --test <stem>` per
@@ -279,6 +276,11 @@ has a dashboard HTTP route.
   unknown plan or story returns `{"ok": false, "status": 404}`. Read-only; it
   backs the story modal's **Diff** section. HTTP:
   `GET /api/plans/{plan_name}/stories/{story_key}/diff?path=...`.
+- `check_story_status(plan_name, story_key)` holds the per-plan lock when it is
+  called as a tool, for the whole check, because the check can stop a hung
+  agent and save the story. When the lock is held it returns
+  `{ok: true, skipped: "locked"}` with `retry_after_seconds` and reads, stops
+  and saves nothing. The scheduler's own call already holds the lock.
 
 ### Story diagnosis tools
 

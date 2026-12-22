@@ -200,3 +200,11 @@ def seed_merge_gate(tmp_path, monkeypatch):
         )
 
     return seed
+
+
+@pytest.fixture(autouse=True)
+def _reset_plugin_load_log_memory(monkeypatch):
+    """Each test sees a first plugin load: the loader reports a pair at INFO once per process."""
+    from app import plugin_loader
+
+    monkeypatch.setattr(plugin_loader, "_LOGGED_LOADS", set())

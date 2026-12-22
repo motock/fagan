@@ -57,6 +57,8 @@ SPEC_RE = re.compile(
 )
 # Seams are lowercase identifiers with underscores, e.g. ``event_bus``.
 _SEAM_RE = re.compile(r"^[a-z][a-z_]*\Z")
+# (variable name, spec) pairs already reported at INFO by this process.
+_LOGGED_LOADS: set[tuple[str, str]] = set()
 
 # Optional operator allowlist: comma-separated module names (or package
 # prefixes). When set, only matching modules may be used as plugins.
@@ -208,6 +210,29 @@ def check_no_conflict(
         raise PluginError(f"{name} conflicts with {selector}; unset one of them")
 
 
+def _log_loaded(seam: str, name: str, spec: str) -> None:
+    """Record a successful load: INFO the first time in this process, DEBUG after.
+
+    Callers such as the scheduler resolve the same plugin on every loop pass;
+    one INFO record per variable and spec keeps the audit line without the
+    repeats.
+    """
+    key = (name, spec)
+    level = logging.DEBUG if key in _LOGGED_LOADS else logging.INFO
+    _LOGGED_LOADS.add(key)
+    module_name, _, attr = spec.partition(":")
+    logger.log(
+        level,
+        "plugin loaded",
+        extra={
+            "plugin_seam": seam,
+            "plugin_env": name,
+            "plugin_module": module_name,
+            "plugin_attr": attr,
+        },
+    )
+
+
 def load_plugin(
     seam: str,
     environ: Mapping[str, str] | None = None,
@@ -243,16 +268,7 @@ def load_plugin(
     factory = _resolve(name, spec, env)
     if required_methods:
         require_methods(factory, required_methods, seam)
-    module_name, _, attr = spec.partition(":")
-    logger.info(
-        "plugin loaded",
-        extra={
-            "plugin_seam": seam,
-            "plugin_env": name,
-            "plugin_module": module_name,
-            "plugin_attr": attr,
-        },
-    )
+    _log_loaded(seam, name, spec)
     return factory
 
 
@@ -300,16 +316,7 @@ def load_plugin_list(
         factory = _resolve(name, spec, env)
         if required_methods:
             require_methods(factory, required_methods, seam)
-        module_name, _, attr = spec.partition(":")
-        logger.info(
-            "plugin loaded",
-            extra={
-                "plugin_seam": seam,
-                "plugin_env": name,
-                "plugin_module": module_name,
-                "plugin_attr": attr,
-            },
-        )
+        _log_loaded(seam, name, spec)
         factories.append(factory)
     return factories
 

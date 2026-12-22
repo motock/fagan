@@ -272,12 +272,47 @@ def test_consume_keeps_the_field_when_story_not_in_progress(plan_dir):
     assert _read_stories(plan_dir, "p1")["S1"][act.STORY_FIELD] == record
 
 
-def test_consume_refuses_unknown_plan(plan_dir):
+def test_consume_reports_unknown_for_unknown_plan(plan_dir):
     token, _ = act.mint(ATTEMPT, NOW)
 
     outcome = act.consume("no-such-plan", "S1", ATTEMPT, token, now=NOW)
 
-    assert outcome == "refused"
+    assert outcome == "unknown"
+
+
+def test_consume_reports_unknown_for_unknown_story(plan_dir):
+    token, record = act.mint(ATTEMPT, NOW)
+    _write_manifest(plan_dir, "p1", {"S1": _story("in_progress", record)})
+
+    outcome = act.consume("p1", "no-such-story", ATTEMPT, token, now=NOW)
+
+    assert outcome == "unknown"
+
+
+def test_consume_never_requests_the_plan_lock_for_an_unknown_plan(plan_dir, monkeypatch):
+    requested: list[str] = []
+
+    @contextmanager
+    def _spy(plan_name, wait_seconds=0.0):
+        requested.append(plan_name)
+        yield True
+
+    monkeypatch.setattr("pipeline.concurrency._plan_lock", _spy)
+    token, _ = act.mint(ATTEMPT, NOW)
+
+    act.consume("no-such-plan", "S1", ATTEMPT, token, now=NOW)
+
+    assert requested == []
+
+
+def test_unknown_target_log_carries_only_the_outcome(plan_dir, caplog):
+    caplog.set_level(logging.INFO)
+    token, _ = act.mint(ATTEMPT, NOW)
+
+    act.consume("no-such-plan", "S1", ATTEMPT, token, now=NOW)
+
+    records = [record for record in caplog.records if record.name == act.logger.name]
+    assert [(getattr(record, "outcome", None), hasattr(record, "plan")) for record in records] == [("unknown", False)]
 
 
 def test_consume_busy_when_plan_lock_is_held(plan_dir, monkeypatch):

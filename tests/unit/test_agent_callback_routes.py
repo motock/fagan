@@ -216,6 +216,31 @@ def test_null_namespace_publishes_agent_done_on_the_default_namespace(client, st
     assert "namespace" not in bus.published[0]
 
 
+def test_default_namespace_publishes_agent_done_without_a_namespace_stamp(client, stub_consume, bus):
+    stub_consume("accepted")
+
+    _post(client, _body("tok", namespace="default"))
+
+    assert "namespace" not in bus.published[0]
+
+
+def test_default_and_null_namespace_share_one_event_id(client, stub_consume, bus):
+    stub_consume("accepted")
+
+    _post(client, _body("tok", namespace="default"))
+    _post(client, _body("tok", namespace=None))
+
+    assert bus.published[0]["event_id"] == bus.published[1]["event_id"]
+
+
+def test_consume_runs_inside_the_default_namespace_for_a_default_body(client, stub_consume, bus):
+    stub = stub_consume("accepted")
+
+    _post(client, _body("tok", namespace="default"))
+
+    assert stub.namespaces == ["default"]
+
+
 def test_agent_done_event_id_is_the_sha256_of_the_attempt_identity(client, stub_consume, bus):
     stub_consume("accepted")
 

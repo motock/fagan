@@ -3048,6 +3048,16 @@ fails closed: the scheduler advances nothing and every request is refused with
 `namespace_error`. The scope is read on every call, so a change applies
 without a restart.
 
+**Scheduler lease.** With a shared lease store (`PIPELINE_LEASE_STORE_PLUGIN`),
+one scheduler across the deployment is active and the others stand by. A
+standby does no scheduler work and keeps its health file fresh with
+`"role": "standby"`; the active one writes `"role": "active"`. When the active
+scheduler stops, another takes over within one `PIPELINE_SCHEDULER_LEASE_TTL_SECONDS`.
+With a host-local store the daemon runs as before, with no lease. This alone
+does not make a second instance safe: operator commands on another instance
+still take the host-local plan lock, and agent liveness is still judged by
+local pid.
+
 **Scheduling.** The scheduler tick advances the `default` namespace, then each
 other namespace that holds plans, bound to that namespace. The advance worker,
 the review job and the dispatched agent run in the plan's namespace: the agent
@@ -5002,6 +5012,7 @@ install, and `requirements.txt` gains nothing.
 | `PIPELINE_SCHEDULER_INTERVAL_S` | `60` | Seconds between scheduler ticks. Must be a positive integer, or the daemon exits with an error. |
 | `PIPELINE_SCHEDULER_HEARTBEAT_SECONDS` | `30` | Interval at which the watchdog wait on a scan or reconcile pass slices its sleep and refreshes the scheduler health file. |
 | `PIPELINE_SCHEDULER_HEALTH_PATH` | unset (host state's scheduler health file) | Where the scheduler writes its liveness snapshot. |
+| `PIPELINE_SCHEDULER_LEASE_TTL_SECONDS` | `30` | Lifetime, in seconds, of the shared scheduler lease when the lease store is shared. An integer from 10 to 300; anything else stops the daemon with an error. Ignored with a host-local lease store. Takeover happens within one TTL of the active scheduler stopping. |
 | `PIPELINE_SCHEDULER_ROLE_CALL_TIMEOUT_SECONDS` | `180` | Per-call model budget, in seconds, inside the scheduler process. It is separate from `PIPELINE_ROLE_CALL_TIMEOUT_SECONDS` (default `600`). |
 | `PIPELINE_SCAN_JOIN_TIMEOUT_SECONDS` | `900` | Watchdog bound, in seconds, on one scan pass, so a hung pass costs one skipped tick. Malformed, zero, negative or non-finite values use the default. |
 | `PIPELINE_RECONCILE_JOIN_TIMEOUT_SECONDS` | `900` | Watchdog bound, in seconds, on one reconcile pass. Malformed, zero, negative or non-finite values use the default. |

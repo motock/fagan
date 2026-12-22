@@ -95,12 +95,13 @@ def active() -> bool:
     return leases.lease_store().shared
 
 
-def acquire(plan_name: str) -> bool:
-    """Take the store lease for ``plan_name``. True only when it was taken."""
+def acquire(plan_name: str) -> leases.Lease | None:
+    """Take the store lease for ``plan_name``. Returns the lease, or None when
+    it was not taken."""
     with _registry_lock:
         refused = _refused_at.get(plan_name)
         if refused is not None and time.monotonic() - refused < REFUSAL_MEMO_SECONDS:
-            return False
+            return None
     try:
         lease = leases.lease_store().acquire(
             lease_name(plan_name), scheduler_lease.owner_id(), ttl_seconds()
@@ -110,30 +111,34 @@ def acquire(plan_name: str) -> bool:
             "plan lease acquire failed", extra={"error_type": type(exc).__name__}
         )
         _remember_refusal(plan_name)
-        return False
+        return None
     if lease is None:
         _remember_refusal(plan_name)
-        return False
+        return None
     with _registry_lock:
         _held[plan_name] = lease
         _refused_at.pop(plan_name, None)
     _ensure_renewer()
-    return True
+    return lease
 
 
-def release(plan_name: str) -> None:
-    """Drop the store lease for ``plan_name``. A plan not held calls nothing.
+def release(plan_name: str, lease: leases.Lease) -> None:
+    """Drop the store lease ``lease`` for ``plan_name``.
 
+    Only the registry entry holding the same token is released. A caller whose
+    lease was already released, or taken over by a later acquire, calls nothing:
+    releasing the registry's current entry would drop another holder's lease.
     A store error is logged by type and swallowed: the lease then expires on
     its own.
     """
     with _registry_lock:
-        lease = _held.pop(plan_name, None)
+        current = _held.get(plan_name)
+        if current is None or current.token != lease.token:
+            return
+        del _held[plan_name]
         _refused_at.pop(plan_name, None)
-    if lease is None:
-        return
     try:
-        leases.lease_store().release(lease)
+        leases.lease_store().release(current)
     except Exception as exc:  # noqa: BLE001 - release is best effort, the lease expires
         logger.warning(
             "plan lease release failed", extra={"error_type": type(exc).__name__}

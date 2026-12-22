@@ -109,7 +109,7 @@ def test_active_propagates_a_lease_error_from_the_store_lookup(monkeypatch):
 
 
 def test_acquire_on_a_free_plan_takes_the_store_lease(store):
-    assert plan_lease.acquire(PLAN) is True
+    assert plan_lease.acquire(PLAN) is not None
     holder = store.read(plan_lease.lease_name(PLAN))
     assert holder is not None
     assert holder.owner == scheduler_lease.owner_id()
@@ -117,7 +117,7 @@ def test_acquire_on_a_free_plan_takes_the_store_lease(store):
 
 def test_acquire_on_a_plan_another_owner_holds_returns_false(store):
     store.acquire(plan_lease.lease_name(PLAN), OTHER_OWNER, 60)
-    assert plan_lease.acquire(PLAN) is False
+    assert plan_lease.acquire(PLAN) is None
     assert store.read(plan_lease.lease_name(PLAN)).owner == OTHER_OWNER
 
 
@@ -130,7 +130,7 @@ def test_acquire_returns_false_and_logs_only_the_error_type_when_store_raises(
         raise RuntimeError("secret detail in store message")
 
     monkeypatch.setattr(store, "acquire", boom)
-    assert plan_lease.acquire(PLAN) is False
+    assert plan_lease.acquire(PLAN) is None
     warnings = _records(caplog, logging.WARNING)
     assert len(warnings) == 1
     assert warnings[0].getMessage() == "plan lease acquire failed"
@@ -151,26 +151,67 @@ def test_refused_acquire_within_the_memo_window_does_not_call_the_store(
         return real_acquire(name, owner, ttl)
 
     monkeypatch.setattr(store, "acquire", counting)
-    assert plan_lease.acquire(PLAN) is False
-    assert plan_lease.acquire(PLAN) is False
+    assert plan_lease.acquire(PLAN) is None
+    assert plan_lease.acquire(PLAN) is None
     assert len(calls) == 1
 
 
 def test_refusal_memo_expires_so_a_later_acquire_calls_the_store(store):
     other = store.acquire(plan_lease.lease_name(PLAN), OTHER_OWNER, 60)
-    assert plan_lease.acquire(PLAN) is False
+    assert plan_lease.acquire(PLAN) is None
     store.release(other)
     time.sleep(0.3)
-    assert plan_lease.acquire(PLAN) is True
+    assert plan_lease.acquire(PLAN) is not None
 
 
 # -- release -------------------------------------------------------------------
 
 
+def test_acquire_returns_the_lease_the_store_granted(store):
+    lease = plan_lease.acquire(PLAN)
+    assert lease is not None
+    assert lease.name == plan_lease.lease_name(PLAN)
+    assert lease.token == store.read(plan_lease.lease_name(PLAN)).token
+
+
 def test_release_frees_the_store_lease_for_another_owner_at_once(store):
-    assert plan_lease.acquire(PLAN) is True
-    plan_lease.release(PLAN)
+    lease = plan_lease.acquire(PLAN)
+    assert lease is not None
+    plan_lease.release(PLAN, lease)
     assert store.acquire(plan_lease.lease_name(PLAN), OTHER_OWNER, 60) is not None
+
+
+def test_release_with_a_token_the_registry_does_not_hold_calls_nothing(
+    store, monkeypatch
+):
+    lease = plan_lease.acquire(PLAN)
+    assert lease is not None
+    stale = leases.Lease(
+        name=lease.name,
+        owner=lease.owner,
+        token=lease.token + 1,
+        expires_at=lease.expires_at,
+    )
+
+    def no_release(released):
+        raise AssertionError("release must not be called for a stale token")
+
+    monkeypatch.setattr(store, "release", no_release)
+    plan_lease.release(PLAN, stale)
+    assert store.read(plan_lease.lease_name(PLAN)).token == lease.token
+    assert PLAN in plan_lease._held
+
+
+def test_release_of_a_plan_with_no_entry_calls_nothing(store, monkeypatch):
+    lease = plan_lease.acquire(PLAN)
+    assert lease is not None
+    plan_lease.release(PLAN, lease)
+
+    def no_release(released):
+        raise AssertionError("release must not be called without an entry")
+
+    monkeypatch.setattr(store, "release", no_release)
+    plan_lease.release(PLAN, lease)
 
 
 def test_release_of_an_unknown_plan_calls_nothing(monkeypatch):
@@ -188,18 +229,25 @@ def test_release_of_an_unknown_plan_calls_nothing(monkeypatch):
             raise AssertionError("read must not be called")
 
     monkeypatch.setattr(leases, "lease_store", lambda: _NoCalls())
-    plan_lease.release("never-acquired")
+    unknown = leases.Lease(
+        name=plan_lease.lease_name("never-acquired"),
+        owner=scheduler_lease.owner_id(),
+        token=1,
+        expires_at=0.0,
+    )
+    plan_lease.release("never-acquired", unknown)
 
 
 def test_release_swallows_a_store_error_and_logs_a_warning(store, monkeypatch, caplog):
     caplog.set_level(logging.WARNING, logger=LOGGER_NAME)
-    assert plan_lease.acquire(PLAN) is True
+    lease = plan_lease.acquire(PLAN)
+    assert lease is not None
 
-    def boom(lease):
+    def boom(released):
         raise RuntimeError("release failed")
 
     monkeypatch.setattr(store, "release", boom)
-    plan_lease.release(PLAN)
+    plan_lease.release(PLAN, lease)
     warnings = _records(caplog, logging.WARNING)
     assert len(warnings) == 1
     assert warnings[0].error_type == "RuntimeError"
@@ -209,16 +257,16 @@ def test_release_swallows_a_store_error_and_logs_a_warning(store, monkeypatch, c
 
 
 def test_first_successful_acquire_starts_exactly_one_daemon_renewer(store):
-    assert plan_lease.acquire(PLAN) is True
+    assert plan_lease.acquire(PLAN) is not None
     threads = _renewer_threads()
     assert len(threads) == 1
     assert threads[0].daemon is True
-    assert plan_lease.acquire("beta plan") is True
+    assert plan_lease.acquire("beta plan") is not None
     assert len(_renewer_threads()) == 1
 
 
 def test_renew_round_extends_the_stored_expiry(store, clock):
-    assert plan_lease.acquire(PLAN) is True
+    assert plan_lease.acquire(PLAN) is not None
     clock.now = 1030.0
     plan_lease.renew_round()
     holder = store.read(plan_lease.lease_name(PLAN))
@@ -229,7 +277,7 @@ def test_renew_that_returns_none_removes_the_entry_and_logs_an_error(
     store, clock, caplog
 ):
     caplog.set_level(logging.ERROR, logger=LOGGER_NAME)
-    assert plan_lease.acquire(PLAN) is True
+    assert plan_lease.acquire(PLAN) is not None
     clock.now = 1000.0 + plan_lease.DEFAULT_TTL_SECONDS + 1
     store.acquire(plan_lease.lease_name(PLAN), OTHER_OWNER, 60)
     plan_lease.renew_round()
@@ -245,7 +293,7 @@ def test_renew_that_raises_keeps_the_entry_for_the_next_round(
     store, monkeypatch, caplog
 ):
     caplog.set_level(logging.WARNING, logger=LOGGER_NAME)
-    assert plan_lease.acquire(PLAN) is True
+    assert plan_lease.acquire(PLAN) is not None
 
     def boom(lease, ttl):
         raise RuntimeError("renew failed")
@@ -262,11 +310,11 @@ def test_lease_released_during_a_renew_round_is_not_put_back(
     store, monkeypatch, caplog
 ):
     caplog.set_level(logging.ERROR, logger=LOGGER_NAME)
-    assert plan_lease.acquire(PLAN) is True
+    assert plan_lease.acquire(PLAN) is not None
     real_renew = store.renew
 
     def renew_after_release(lease, ttl):
-        plan_lease.release(PLAN)
+        plan_lease.release(PLAN, lease)
         return real_renew(lease, ttl)
 
     monkeypatch.setattr(store, "renew", renew_after_release)

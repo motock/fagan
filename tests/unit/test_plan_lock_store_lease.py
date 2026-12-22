@@ -7,7 +7,9 @@ scheduler holds. The flock files live under the per-test plans directory the
 autouse ``_isolate_plan_dir`` fixture in ``tests/unit/conftest.py`` provides.
 """
 
+import fcntl
 import logging
+import os
 import threading
 
 import pytest
@@ -56,11 +58,14 @@ def _isolated_lock_state(monkeypatch):
     monkeypatch.delenv(plan_lease.TTL_ENV, raising=False)
     monkeypatch.delenv(REACQUIRE_ENV, raising=False)
     concurrency._held_plan_locks().clear()
+    concurrency._held_plan_locks().clear()
     concurrency._held_plan_lock_fds().clear()
+    concurrency._held_plan_leases().clear()
     plan_lease.reset_for_tests()
     yield
     concurrency._held_plan_locks().clear()
     concurrency._held_plan_lock_fds().clear()
+    concurrency._held_plan_leases().clear()
     plan_lease.reset_for_tests()
 
 
@@ -201,3 +206,80 @@ def test_released_plan_lock_raises_timeout_when_another_owner_keeps_the_lease(
         plan_lease.reset_for_tests()
         with concurrency._plan_lock(PLAN) as nested:
             assert nested is True
+
+
+def test_reacquire_timeout_leaves_the_other_threads_lease_and_flock_alone(
+    store, monkeypatch
+):
+    monkeypatch.setenv(REACQUIRE_ENV, "0.2")
+    other_holds = threading.Event()
+    release_other = threading.Event()
+    outcomes = []
+
+    def other_thread():
+        with concurrency._plan_lock(PLAN) as acquired:
+            outcomes.append(acquired)
+            other_holds.set()
+            release_other.wait(timeout=5)
+
+    other = threading.Thread(target=other_thread, daemon=True)
+    with concurrency._plan_lock(PLAN) as acquired:
+        assert acquired is True
+        with (
+            pytest.raises(concurrency.PlanLockReacquireTimeout, match="gamma-plan"),
+            concurrency._released_plan_lock(PLAN),
+        ):
+            other.start()
+            assert other_holds.wait(timeout=5)
+        assert PLAN not in concurrency._held_plan_locks()
+        assert PLAN not in concurrency._held_plan_leases()
+
+        # The other thread's lease is still the one in the store and in the
+        # registry: this thread's timed-out exit must not release it.
+        holder = store.read(plan_lease.lease_name(PLAN))
+        assert holder is not None
+        assert plan_lease._held[PLAN].token == holder.token
+
+    release_other.set()
+    other.join(timeout=5)
+    assert not other.is_alive()
+    assert outcomes == [True]
+    assert _holder_owner(store) is None
+
+
+def test_lease_is_released_before_the_flock_is_dropped(store, monkeypatch):
+    lock_path = concurrency._host_state()._root() / f"{PLAN}.lock"
+    probes = []
+    real_release = store.release
+
+    def release_and_probe(lease):
+        # A fresh open file description conflicts with the outer hold's flock
+        # only while that flock is still held. "held" means the flock was up.
+        fd = os.open(lock_path, os.O_RDWR)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            probes.append("free")
+        except BlockingIOError:
+            probes.append("held")
+        finally:
+            os.close(fd)
+        return real_release(lease)
+
+    monkeypatch.setattr(store, "release", release_and_probe)
+    with concurrency._plan_lock(PLAN) as acquired:
+        assert acquired is True
+        with concurrency._released_plan_lock(PLAN):
+            pass
+    assert probes == ["held", "held"]
+
+
+def test_window_exit_stores_the_retaken_lease_in_this_threads_map(store):
+    with concurrency._plan_lock(PLAN) as acquired:
+        assert acquired is True
+        assert PLAN in concurrency._held_plan_leases()
+        with concurrency._released_plan_lock(PLAN):
+            assert PLAN not in concurrency._held_plan_leases()
+        retaken = concurrency._held_plan_leases()[PLAN]
+        assert store.read(plan_lease.lease_name(PLAN)).token == retaken.token
+    assert PLAN not in concurrency._held_plan_leases()
+    assert _holder_owner(store) is None

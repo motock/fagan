@@ -120,7 +120,9 @@ def _drive_standby(env, on_sleep) -> list[float]:
 
 def _run(env) -> int:
     """Run the production daemon entrypoint against this test's plan dir and a no-op advance."""
-    return mod.run_daemon(plan_dir=env["tmp_path"], advance_fn=lambda: None)
+    host_state = FileHostState(env["tmp_path"])
+    host_state.ensure_root()
+    return mod.run_daemon(host_state=host_state, advance_fn=lambda: None)
 
 
 def _health_file(env) -> dict:

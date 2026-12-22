@@ -18,7 +18,6 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from pipeline import config_provenance, manifest_source, scan_cadence, watchers  # noqa: F401 - re-exported
@@ -27,7 +26,7 @@ from pipeline.dispatch_fence import mark_worker_abandoned  # noqa: F401 - re-exp
 from pipeline.event_wiring import build_bus
 from pipeline.events import EventBus
 from pipeline.events_nats_consumer import start_consumers, stop_consumers
-from pipeline.host_state import FileHostState, build_host_state
+from pipeline.host_state import HostState, build_host_state
 from pipeline.scheduler_daemon_health import (
     STALE_CHECKOUT_NOTIFIED as _STALE_CHECKOUT_NOTIFIED,  # noqa: F401 - re-exported
 )
@@ -530,7 +529,7 @@ def _report_env_conflicts() -> None:
 
 def run_daemon(
     *,
-    plan_dir: Path | None = None,
+    host_state: HostState | None = None,
     advance_fn: Callable[[], Any] | None = None,
 ) -> int:
     """Production composition root: build real collaborators and run.
@@ -541,7 +540,7 @@ def run_daemon(
     the lock, this returns 1 immediately without calling ``scan_fn``,
     ``reconcile_fn``, or ``run_forever``.
 
-    ``plan_dir`` and ``advance_fn`` default to the live plan directory and
+    ``host_state`` and ``advance_fn`` default to the live host state and
     ``pipeline.server.advance_all_plans``; tests pass their own instead of
     patching the server module.
     """
@@ -574,11 +573,8 @@ def run_daemon(
         )
         return 1
 
-    if plan_dir is None:
+    if host_state is None:
         host_state = build_host_state()
-    else:
-        host_state = FileHostState(plan_dir)
-        host_state.ensure_root()
     # Held for the process lifetime: the lock object owns the fd, so it must
     # stay referenced until run_forever() returns or the flock releases early.
     lock = host_state.scheduler_pid_lock()

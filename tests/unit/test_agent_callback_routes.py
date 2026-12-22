@@ -498,3 +498,34 @@ def test_logs_and_audit_never_contain_the_token_or_its_digest(client, plan_dir, 
         False,
         False,
     )
+
+
+# ---------------------------------------------------------------------------
+# Unknown namespace or plan: an unauthenticated caller must leave no trace
+# ---------------------------------------------------------------------------
+
+
+def test_unknown_namespace_and_plan_write_no_audit_and_no_files(client, plan_dir, bus, audit_records, tmp_path):
+    _seed(plan_dir)
+    before = sorted(path.relative_to(tmp_path) for path in tmp_path.rglob("*"))
+
+    response = _post(client, _body("not-the-token", namespace="tenant-a", plan="no-such-plan"))
+
+    after = sorted(path.relative_to(tmp_path) for path in tmp_path.rglob("*"))
+    assert (response.status_code, audit_records, bus.published, after) == (404, [], [], before)
+
+
+def test_unknown_target_outcome_answers_404_with_the_not_found_body(client, stub_consume, bus):
+    stub_consume("unknown")
+
+    response = _post(client, _body("not-the-token"))
+
+    assert (response.status_code, response.json()) == (404, {"detail": "Not Found"})
+
+
+def test_unknown_target_outcome_audits_nothing(client, stub_consume, bus, audit_records):
+    stub_consume("unknown")
+
+    _post(client, _body("not-the-token"))
+
+    assert audit_records == []

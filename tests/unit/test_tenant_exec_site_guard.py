@@ -24,6 +24,7 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("app/ollama_prompt_utils.py", "_bounded_bash_run"): "/bin/sh -c branch runs only when no wrap plugin is configured; with a plugin the command goes through tenant_exec.wrap",
     ("pipeline/advance_pool.py", "advance_plan_subprocess"): "sys.executable -m pipeline.advance_one; plan name is validated",
     ("pipeline/advance_workers.py", "_spawn"): "sys.executable -m pipeline.advance_worker with inherited pipe fds",
+    ("pipeline/agent_exit_wrapper.py", "_run_agent"): "agent harness argv passed by the dispatcher after the -- separator, not repo content",
     ("pipeline/build_detect.py", "_lint_acceptance_fixtures"): "ruff from PATH run over a temporary copy of the story's fixtures; a linter executes no repository code",
     ("pipeline/ci_rollup.py", "_owner_and_name"): "fixed gh repo view argv; no repository-supplied command word",
     ("pipeline/ci_rollup.py", "_graphql_payload"): "fixed gh api argv; owner and name are data fields, query is a constant",

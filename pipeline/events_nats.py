@@ -337,10 +337,11 @@ def tls_context_for(settings: _NatsSettings) -> ssl.SSLContext | None:
     from ``load_cert_chain``, which fails the connect like an unreachable
     broker; its message is not reported, since it may name the path.
     """
-    if settings.tls_cert_file:
+    cert_file = getattr(settings, "tls_cert_file", None)
+    if cert_file:
         context = ssl.create_default_context(cafile=settings.tls_ca_file)
         context.load_cert_chain(
-            certfile=settings.tls_cert_file,
+            certfile=cert_file,
             keyfile=settings.tls_key_file,
         )
         return context

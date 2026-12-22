@@ -22,6 +22,7 @@ import json
 import os
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -36,7 +37,7 @@ import pytest
 # uses, to defuse a pre-existing import cycle; see the same idiom in
 # tests/unit/test_triage_cap_silent_skip.py.
 import pipeline.server  # noqa: F401  # isort: skip
-from pipeline.events_nats import NatsEventBus
+from pipeline.events_nats import EventPublishError, NatsEventBus
 
 NATS_SERVER = shutil.which("nats-server")
 #: Whether a missing binary must fail instead of skip. ``tests/conftest.py``
@@ -316,3 +317,195 @@ def test_the_ci_gate_survives_the_suite_env_scrub():
         "the scrub must still delete runtime configuration such as "
         f"PIPELINE_NATS_URL, got {scrubbed!r}"
     )
+
+
+# ---------------------------------------------------------------------------
+# Mutual TLS: a broker that verifies the pipeline's client certificate
+# ---------------------------------------------------------------------------
+TLS_STREAM = "PIPELINE_TLS_IT"
+
+
+def _openssl(*args: str) -> None:
+    subprocess.run(["openssl", *args], check=True, capture_output=True)
+
+
+@pytest.fixture(scope="session")
+def tls_pki(tmp_path_factory):
+    """The broker's CA, its server certificate, and two client identities.
+
+    The server certificate is valid for ``localhost`` and the client
+    certificates carry ``clientAuth``. ``other-client`` is issued by a second,
+    unrelated CA: a broker that trusts only ``ca`` must refuse it.
+    """
+    root = tmp_path_factory.mktemp("nats-mtls-pki")
+    ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"]
+    server_ext = root / "server.ext"
+    server_ext.write_text(
+        "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"
+    )
+    client_ext = root / "client.ext"
+    client_ext.write_text("extendedKeyUsage=clientAuth\n")
+
+    def authority(name: str, subject: str) -> None:
+        _openssl(
+            "req", "-x509", *ec, "-days", "1", "-subj", f"/CN={subject}",
+            "-keyout", str(root / f"{name}.key"), "-out", str(root / f"{name}.pem"),
+        )
+
+    def leaf(name: str, subject: str, issuer: str, ext: Path, serial: int) -> None:
+        _openssl(
+            "req", *ec, "-subj", f"/CN={subject}",
+            "-keyout", str(root / f"{name}.key"), "-out", str(root / f"{name}.csr"),
+        )
+        _openssl(
+            "x509", "-req", "-days", "1", "-set_serial", str(serial),
+            "-extfile", str(ext), "-in", str(root / f"{name}.csr"),
+            "-CA", str(root / f"{issuer}.pem"), "-CAkey", str(root / f"{issuer}.key"),
+            "-out", str(root / f"{name}.pem"),
+        )
+        (root / f"{name}.key").chmod(0o600)
+
+    authority("ca", "pipeline-broker-ca")
+    authority("other-ca", "unrelated-ca")
+    leaf("server", "localhost", "ca", server_ext, 10)
+    leaf("client", "pipeline-client", "ca", client_ext, 11)
+    leaf("other-client", "pipeline-client", "other-ca", client_ext, 12)
+    return {
+        "ca": root / "ca.pem",
+        "server_cert": root / "server.pem",
+        "server_key": root / "server.key",
+        "client_cert": root / "client.pem",
+        "client_key": root / "client.key",
+        "other_client_cert": root / "other-client.pem",
+        "other_client_key": root / "other-client.key",
+    }
+
+
+def _client_context(pki) -> ssl.SSLContext:
+    """What a correctly configured pipeline presents and verifies with."""
+    context = ssl.create_default_context(cafile=str(pki["ca"]))
+    context.load_cert_chain(
+        certfile=str(pki["client_cert"]), keyfile=str(pki["client_key"])
+    )
+    return context
+
+
+async def _tls_jetstream_ready(url: str, context, timeout: float = 20.0) -> None:
+    """Wait until the TLS server answers JetStream API calls to a verified client."""
+    import nats
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        nc = None
+        try:
+            nc = await nats.connect(servers=[url], tls=context)
+            await nc.jetstream().account_info()
+            return
+        except Exception:
+            await asyncio.sleep(0.1)
+        finally:
+            if nc is not None:
+                await nc.close()
+    raise RuntimeError("TLS nats-server JetStream API did not become available")
+
+
+@pytest.fixture(scope="session")
+def tls_nats_url(tls_pki):
+    """URL of a session-scoped ``nats-server -js`` that verifies client certificates."""
+    if NATS_SERVER is None:
+        pytest.fail(
+            "PIPELINE_REQUIRE_NATS_TESTS=1 but no nats-server binary is on PATH: "
+            "the broker suite must not be skipped in CI"
+        )
+
+    port = _free_port()
+    store = tempfile.mkdtemp(prefix="pipeline-nats-mtls-")
+    process = subprocess.Popen(
+        [
+            NATS_SERVER,
+            "-js",
+            "-a", "127.0.0.1",
+            "-p", str(port),
+            "-sd", store,
+            "--tls",
+            "--tlscert", str(tls_pki["server_cert"]),
+            "--tlskey", str(tls_pki["server_key"]),
+            "--tlscacert", str(tls_pki["ca"]),
+            "--tlsverify",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    url = f"tls://localhost:{port}"
+    try:
+        try:
+            _wait_for_port(port)
+            asyncio.run(_tls_jetstream_ready(url, _client_context(tls_pki)))
+        except (RuntimeError, OSError):
+            process.terminate()
+            output = process.stdout.read() if process.stdout is not None else b""
+            pytest.fail(f"TLS nats-server failed to start: {output[-400:]!r}")
+        yield url
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:  # pragma: no cover - stubborn server
+            process.kill()
+
+
+@pytest.fixture
+def tls_env(monkeypatch, tls_nats_url, tls_pki):
+    """Point the bus at the TLS server, verifying it against the broker's CA.
+
+    Each case sets its own client certificate and key; none is set here.
+    """
+    for name in (
+        "PIPELINE_NATS_CREDS_FILE",
+        "PIPELINE_NATS_TLS_CERT_FILE",
+        "PIPELINE_NATS_TLS_KEY_FILE",
+        "PIPELINE_NATS_DURABLE_TYPES",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("PIPELINE_NATS_URL", tls_nats_url)
+    monkeypatch.setenv("PIPELINE_NATS_TLS_CA_FILE", str(tls_pki["ca"]))
+    monkeypatch.setenv("PIPELINE_NATS_STREAM", TLS_STREAM)
+    monkeypatch.setenv("PIPELINE_NATS_MANAGE_STREAM", "1")
+    monkeypatch.setenv("PIPELINE_EVENT_PUBLISH_TIMEOUT_S", "5")
+    return tls_nats_url
+
+
+def test_publish_presents_the_client_certificate_to_a_verifying_broker(
+    tls_env, monkeypatch, tls_pki
+):
+    monkeypatch.setenv("PIPELINE_NATS_TLS_CERT_FILE", str(tls_pki["client_cert"]))
+    monkeypatch.setenv("PIPELINE_NATS_TLS_KEY_FILE", str(tls_pki["client_key"]))
+    bus = NatsEventBus()
+    try:
+        bus.publish(_event())
+    finally:
+        bus.close()
+
+
+def test_publish_without_a_client_certificate_is_refused_by_the_broker(tls_env):
+    bus = NatsEventBus()
+    try:
+        with pytest.raises(EventPublishError):
+            bus.publish(_event())
+    finally:
+        bus.close()
+
+
+def test_publish_with_a_certificate_from_another_ca_is_refused_by_the_broker(
+    tls_env, monkeypatch, tls_pki
+):
+    monkeypatch.setenv(
+        "PIPELINE_NATS_TLS_CERT_FILE", str(tls_pki["other_client_cert"])
+    )
+    monkeypatch.setenv("PIPELINE_NATS_TLS_KEY_FILE", str(tls_pki["other_client_key"]))
+    bus = NatsEventBus()
+    try:
+        with pytest.raises(EventPublishError):
+            bus.publish(_event())
+    finally:
+        bus.close()

@@ -529,10 +529,10 @@ def test_request_shaped_like_the_exit_wrapper_answers_202(client, stub_consume, 
 def test_request_shape_rejection_logs_reason_without_the_header_value(client, stub_consume, bus, caplog):
     stub_consume("accepted")
 
-    client.post(PATH, json=_body("tok"), headers={"Origin": "https://evil.example"})
+    client.post(PATH, json=_body("tok"), headers={"Origin": "https://origin-marker-7f3a.invalid"})
 
     rejected = [r for r in caplog.records if r.name == routes.__name__ and r.levelno == logging.WARNING]
-    assert (len(rejected), rejected[0].reason, "https://evil.example" in caplog.text) == (1, "origin", False)
+    assert (len(rejected), rejected[0].reason, "origin-marker-7f3a" in caplog.text) == (1, "origin", False)
 
 
 # ---------------------------------------------------------------------------

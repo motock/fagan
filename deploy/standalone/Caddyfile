@@ -41,6 +41,13 @@
 		}
 	}
 
+	# The agent completion callback is posted from inside the pipeline container
+	# only. It is never served through this proxy.
+	@agent_callback path /agent-callback/*
+	handle @agent_callback {
+		respond 404
+	}
+
 	# Everything else is the dashboard.
 	handle {
 		reverse_proxy pipeline:8000 {

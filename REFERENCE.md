@@ -3052,11 +3052,9 @@ without a restart.
 one scheduler across the deployment is active and the others stand by. A
 standby does no scheduler work and keeps its health file fresh with
 `"role": "standby"`; the active one writes `"role": "active"`. When the active
-scheduler stops, another takes over within one `PIPELINE_SCHEDULER_LEASE_TTL_SECONDS`.
+scheduler stops cleanly, another takes over within a third of `PIPELINE_SCHEDULER_LEASE_TTL_SECONDS`; after a crash it can take up to one and a third of it.
 With a host-local store the daemon runs as before, with no lease. This alone
-does not make a second instance safe: operator commands on another instance
-still take the host-local plan lock, and agent liveness is still judged by
-local pid.
+does not make a second instance safe: with a shared lease store the plan lock also takes a store lease, so a command on one instance and the scheduler on another exclude each other; a holder cut off from the store for longer than `PIPELINE_PLAN_LEASE_TTL_SECONDS` is not fenced; after a crash a plan stays locked for up to that TTL; agent liveness is still judged by local pid, so a second instance is still not safe to run.
 
 **Scheduling.** The scheduler tick advances the `default` namespace, then each
 other namespace that holds plans, bound to that namespace. The advance worker,
@@ -4960,6 +4958,7 @@ install, and `requirements.txt` gains nothing.
 | `PIPELINE_INFRA_FAILURE_FALLBACK_THRESHOLD` | `3` | Consecutive infrastructure failures of one story before it switches to the plan's opted-in local model or, with `PIPELINE_BACKEND_DISPATCH=auto`, escalates to Claude. Infrastructure failures never count toward the step-cap streak. |
 | `PIPELINE_REWORK_MAX_ATTEMPTS_NO_COMMIT` | `2` | Rework budget for a story whose rework round made no commit. It is lower than `PIPELINE_REWORK_MAX_ATTEMPTS`, so a story that makes no progress parks sooner. |
 | `PIPELINE_PLAN_LOCK_REACQUIRE_TIMEOUT_SECONDS` | `300` | Seconds a tick may wait to take back a plan lock it released mid-tick. A timeout aborts the tick rather than continuing unlocked. Fractions are accepted. |
+| `PIPELINE_PLAN_LEASE_TTL_SECONDS` | `60` | Lifetime, in seconds, of the store lease a plan lock takes alongside the flock when the lease store is shared. An integer from 15 to 600; any other value uses the default and logs a warning. Ignored with a host-local lease store. |
 | `PIPELINE_AUTO_ESCALATE` | unset (on only when `PIPELINE_BACKEND_DISPATCH=auto`) | `1`, `true`, `yes` or `on` turns automatic escalation to Claude on; `0`, `false`, `no` or `off` turns it off. Any other value is ignored. |
 | `PIPELINE_MAX_CONCURRENT_GRADES` | `1` | Detached grades allowed in flight per scheduler tick. A value that is not a positive integer warns once and uses `1`. |
 | `PIPELINE_SANDBOX_IMAGE` | unset | Container image for sandboxed runs. Unset, the sandbox refuses to build a `docker run` command (fail closed). |
@@ -5012,7 +5011,7 @@ install, and `requirements.txt` gains nothing.
 | `PIPELINE_SCHEDULER_INTERVAL_S` | `60` | Seconds between scheduler ticks. Must be a positive integer, or the daemon exits with an error. |
 | `PIPELINE_SCHEDULER_HEARTBEAT_SECONDS` | `30` | Interval at which the watchdog wait on a scan or reconcile pass slices its sleep and refreshes the scheduler health file. |
 | `PIPELINE_SCHEDULER_HEALTH_PATH` | unset (host state's scheduler health file) | Where the scheduler writes its liveness snapshot. |
-| `PIPELINE_SCHEDULER_LEASE_TTL_SECONDS` | `30` | Lifetime, in seconds, of the shared scheduler lease when the lease store is shared. An integer from 10 to 300; anything else stops the daemon with an error. Ignored with a host-local lease store. Takeover happens within one TTL of the active scheduler stopping. |
+| `PIPELINE_SCHEDULER_LEASE_TTL_SECONDS` | `30` | Lifetime, in seconds, of the shared scheduler lease when the lease store is shared. An integer from 10 to 300; anything else stops the daemon with an error. Ignored with a host-local lease store. After a clean stop, takeover happens within a third of a TTL; after a crash, it can take up to one and a third TTL. |
 | `PIPELINE_SCHEDULER_ROLE_CALL_TIMEOUT_SECONDS` | `180` | Per-call model budget, in seconds, inside the scheduler process. It is separate from `PIPELINE_ROLE_CALL_TIMEOUT_SECONDS` (default `600`). |
 | `PIPELINE_SCAN_JOIN_TIMEOUT_SECONDS` | `900` | Watchdog bound, in seconds, on one scan pass, so a hung pass costs one skipped tick. Malformed, zero, negative or non-finite values use the default. |
 | `PIPELINE_RECONCILE_JOIN_TIMEOUT_SECONDS` | `900` | Watchdog bound, in seconds, on one reconcile pass. Malformed, zero, negative or non-finite values use the default. |

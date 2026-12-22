@@ -25,7 +25,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import bound_records
+from . import bound_records, leases, plan_lease
 from .host_state import build_host_state
 
 # Same convention as the rest of the package (pipeline/advance_pool.py,
@@ -297,9 +297,18 @@ def _plan_lock_once(plan_name: str):
                     acquired = True
                 except BlockingIOError:
                     pass
+        lease: leases.Lease | None = None
+        if acquired:
+            acquired, lease = _take_plan_lease(plan_name)
+            if not acquired:
+                # No store lease, no hold: drop the flock so the else branch
+                # reports contention exactly as a failed flock does.
+                fcntl.flock(fd, fcntl.LOCK_UN)
         if acquired:
             held.add(plan_name)
             _held_plan_lock_fds()[plan_name] = fd
+            if lease is not None:
+                _held_plan_leases()[plan_name] = lease
             with _process_plan_holders_lock:
                 _process_plan_holders.add(plan_name)
             # Start the hold clock only on a REAL flock (never on the
@@ -333,8 +342,33 @@ def _plan_lock_once(plan_name: str):
                 _held_plan_lock_fds().pop(plan_name, None)
                 with _process_plan_holders_lock:
                     _process_plan_holders.discard(plan_name)
+                # The lease goes before the flock: no other thread may see the
+                # flock free while this hold's lease is still in the store.
+                lease = _held_plan_leases().pop(plan_name, None)
+                if lease is not None:
+                    plan_lease.release(plan_name, lease)
                 fcntl.flock(fd, fcntl.LOCK_UN)
                 _finish_plan_lock_hold(plan_name)
+
+
+def _take_plan_lease(plan_name: str) -> tuple[bool, leases.Lease | None]:
+    """Take the store lease that goes with a real flock hold.
+
+    Returns ``(acquired, lease)``. A host-local store takes no lease and
+    returns ``(True, None)``. A refused or unavailable lease returns
+    ``(False, None)``: the caller must drop the flock it holds, because the
+    plan is not held across hosts. Fail closed on every path.
+    """
+    try:
+        if not plan_lease.active():
+            return True, None
+    except leases.LeaseError as exc:
+        logger.error(
+            "plan lease store unavailable", extra={"error_type": type(exc).__name__}
+        )
+        return False, None
+    lease = plan_lease.acquire(plan_name)
+    return lease is not None, lease
 
 
 _plan_lock_state = threading.local()
@@ -434,6 +468,22 @@ def _held_plan_lock_fds() -> dict[str, int]:
         fds = {}
         _plan_lock_state.fds = fds
     return fds
+
+
+def _held_plan_leases() -> dict[str, leases.Lease]:
+    """Per-thread map of plan name -> the store lease taken with this thread's
+    flock, parallel to _held_plan_lock_fds().
+
+    A lease is recorded only when a store lease was taken (a shared store), and
+    it is released by the same thread that holds the flock. Keeping it
+    per-thread means a release can only ever drop this thread's own lease, never
+    a lease another thread of this process holds for the same plan.
+    """
+    leases_by_plan = getattr(_plan_lock_state, "leases", None)
+    if leases_by_plan is None:
+        leases_by_plan = {}
+        _plan_lock_state.leases = leases_by_plan
+    return leases_by_plan
 
 
 def _plan_lock_timings() -> dict[str, dict]:
@@ -634,6 +684,12 @@ def _released_plan_lock(plan_name: str):
     # Pop the held-set entry BEFORE dropping the flock: the held set must
     # never claim a lock this thread has already released (fail-open).
     held.discard(plan_name)
+    # The store lease goes before the flock: while the flock is still held no
+    # other thread can reach the lease store for this plan, so none can be
+    # refused a lease this hold is about to give up.
+    lease = _held_plan_leases().pop(plan_name, None)
+    if lease is not None:
+        plan_lease.release(plan_name, lease)
     fcntl.flock(fd, fcntl.LOCK_UN)
     # Credit the window to this thread's hold: the DEBUG/INFO release record
     # subtracts it, so a slow phase inside the window does not make the hold
@@ -659,26 +715,47 @@ def _released_plan_lock(plan_name: str):
         # deadline breaks if the system clock steps backwards mid-wait.
         deadline = time.monotonic() + _plan_reacquire_timeout()
         while True:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            reacquired, lease = _reacquire_plan_flock(fd, plan_name)
+            if reacquired:
                 break
-            except (BlockingIOError, OSError):
-                if time.monotonic() >= deadline:
-                    # Leave the held-set entry ABSENT on timeout: the
-                    # thread does not own the flock, and restoring the name
-                    # would make the next nested _plan_lock short-circuit
-                    # to True while someone else owns the real lock.
-                    raise PlanLockReacquireTimeout(
-                        f"timed out re-acquiring the plan flock for "
-                        f"'{plan_name}' after releasing it for "
-                        f"_released_plan_lock "
-                        f"({_plan_reacquire_timeout():g}s)"
-                    ) from None
-                time.sleep(0.05)
+            if time.monotonic() >= deadline:
+                # Leave the held-set entry ABSENT on timeout: the
+                # thread does not own the flock, and restoring the name
+                # would make the next nested _plan_lock short-circuit
+                # to True while someone else owns the real lock. Nothing is
+                # stored for the lease either, so the outer exit releases none.
+                raise PlanLockReacquireTimeout(
+                    f"timed out re-acquiring the plan flock for "
+                    f"'{plan_name}' after releasing it for "
+                    f"_released_plan_lock "
+                    f"({_plan_reacquire_timeout():g}s)"
+                ) from None
+            time.sleep(0.05)
         # Success: restore the held-set entry so nested _plan_lock calls in
         # the same tick still see the plan as held (and skip re-flocking).
         held.add(plan_name)
         _held_plan_lock_fds()[plan_name] = fd
+        if lease is not None:
+            _held_plan_leases()[plan_name] = lease
+
+
+def _reacquire_plan_flock(fd: int, plan_name: str) -> tuple[bool, leases.Lease | None]:
+    """One non-blocking try at the flock and the store lease, together.
+
+    Returns ``(True, lease)`` (``lease`` is None on a host-local store) when
+    both are held, and ``(False, None)`` with neither held when either is
+    refused. The flock is dropped again when only the lease fails, so a waiting
+    thread or process cannot see the plan as held by a hold that does not exist.
+    """
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (BlockingIOError, OSError):
+        return False, None
+    lease_ok, lease = _take_plan_lease(plan_name)
+    if lease_ok:
+        return True, lease
+    fcntl.flock(fd, fcntl.LOCK_UN)
+    return False, None
 
 
 @contextmanager

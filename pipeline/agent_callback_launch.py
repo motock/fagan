@@ -7,8 +7,10 @@ through ``agent_exit_wrapper.py`` via :func:`wrap_command`, and the wrapper read
 and removes that file before the agent starts. The story keeps only the token's
 SHA-256, attempt and expiry; the token never enters the agent's argv or env.
 
-Only a local dispatch with no docker sandbox and no tenant command wrap is
-wrapped. ssh, docker-sandboxed and tenant-wrapped launches are NOT wrapped: they
+A local dispatch with no docker sandbox is wrapped, including one started
+through a tenant command wrap: the wrapper is the outermost prefix, so it, the
+token file and the callback stay on the pipeline host and never enter the
+operator's sandbox. ssh and docker-sandboxed launches are NOT wrapped: they
 keep completing through the ``.agent_done`` markers and the dead-process check
 on the 60-second backstop.
 
@@ -155,20 +157,19 @@ def staged(plan: str, story_key: str, attempt: int) -> Iterator[StagedLaunch | N
                 token_file.unlink()
 
 
-def wrap_command(
-    cmd: list[str], *, role: str, mode: str, sandbox: str, wrapped: bool
-) -> list[str]:
+def wrap_command(cmd: list[str], *, role: str, mode: str, sandbox: str) -> list[str]:
     """Return *cmd* started under the exit wrapper when a staged launch is eligible, else *cmd*.
 
-    Eligible: a staged launch not yet used, a ``dispatch`` role, ``local`` mode,
-    no docker sandbox and no tenant command wrap. The argv names the token file,
-    never the token. The wrapper is the outermost prefix, so a caller that wraps
-    the result must not wrap an already-wrapped command.
+    Eligible: a staged launch not yet used, a ``dispatch`` role, ``local`` mode
+    and no docker sandbox. *cmd* is the complete local argv, already rewritten by
+    the tenant command wrap when one is configured, so the exit wrapper is the
+    outermost prefix and runs on the pipeline host. The argv names the token
+    file, never the token.
     """
     launch = _staged.get()
     if launch is None or launch.used:
         return cmd
-    if role != "dispatch" or mode != "local" or sandbox == "docker" or wrapped:
+    if role != "dispatch" or mode != "local" or sandbox == "docker":
         return cmd
     launch.used = True
     return [

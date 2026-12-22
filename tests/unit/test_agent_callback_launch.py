@@ -102,7 +102,7 @@ def spawn_capture(monkeypatch):
 
 
 def _wrap(**overrides):
-    options = {"role": "dispatch", "mode": "local", "sandbox": "none", "wrapped": False}
+    options = {"role": "dispatch", "mode": "local", "sandbox": "none"}
     options.update(overrides)
     return launch_mod.wrap_command(list(AGENT), **options)
 
@@ -313,9 +313,8 @@ def test_wrap_command_marks_the_launch_used(armed):
         {"role": "review"},
         {"mode": "ssh"},
         {"sandbox": "docker"},
-        {"wrapped": True},
     ],
-    ids=["review-role", "ssh-mode", "docker-sandbox", "tenant-wrapped"],
+    ids=["review-role", "ssh-mode", "docker-sandbox"],
 )
 def test_wrap_command_leaves_the_command_unchanged_when_the_launch_is_not_a_local_dispatch(
     armed, declined

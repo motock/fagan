@@ -10,6 +10,11 @@ With ``PIPELINE_COMMAND_WRAP_PLUGIN`` unset or blank there is no plugin and
 is the only answer: a failure to load, call or validate the plugin refuses the
 command with ``CommandWrapError``, and the unwrapped argv is never used.
 
+One prefix may sit outside the plugin's answer: for a dispatch launch with a
+staged completion callback, ``execution.spawn_harness`` starts the answer under
+``agent_exit_wrapper.py``. That wrapper is pipeline code, none of its arguments
+selects what runs, and it runs the plugin's argv unchanged as its only child.
+
 Cold import: this module imports only the standard library at module level.
 The plugin loader and the actor helper load inside ``wrap``, on the configured
 path only.

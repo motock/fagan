@@ -36,15 +36,22 @@ output at all.
 | `PIPELINE_ADVANCE_MODE` | `printenv PIPELINE_ADVANCE_MODE` | `queue` |
 | `PIPELINE_NATS_DURABLE_TYPES` | `printenv PIPELINE_NATS_DURABLE_TYPES` | unset, or a list containing `agent_done` |
 | `PIPELINE_SANDBOX` | `printenv PIPELINE_SANDBOX` | not `docker` |
-| `PIPELINE_COMMAND_WRAP_PLUGIN` | `printenv PIPELINE_COMMAND_WRAP_PLUGIN` | unset |
 | `PIPELINE_EXEC_DISPATCH` | `printenv PIPELINE_EXEC_DISPATCH` | unset, or `local` |
 
-If `PIPELINE_SANDBOX` is `docker`, `PIPELINE_COMMAND_WRAP_PLUGIN` is set, or
-`PIPELINE_EXEC_DISPATCH` is anything other than `local`, the agents do not run
-under the completion-callback wrapper. Their completions are then detected by
-the 60-second backstop scan. The activation still works, but the agent-exit
-latency you measure in section 4 will reflect the backstop, and you must say so
-in the results.
+If `PIPELINE_SANDBOX` is `docker` or `PIPELINE_EXEC_DISPATCH` is anything other
+than `local`, the agents do not run under the completion-callback wrapper.
+Their completions are then detected by the 60-second backstop scan. The
+activation still works, but the agent-exit latency you measure in section 4
+will reflect the backstop, and you must say so in the results.
+
+Agents started through `PIPELINE_COMMAND_WRAP_PLUGIN` are wrapped like any
+other local agent. The wrapper runs on the pipeline host, outside the
+operator's sandbox, and the token never enters the sandbox. When such an agent
+is stopped, the operator's runner receives one SIGTERM and is not killed while
+the wrapper is alive, so it has the time it needs to stop its own sandbox. The
+scheduler, the dashboard and the MCP server must all run with the same
+`PIPELINE_COMMAND_WRAP_PLUGIN` value: a process without it stops such an agent
+as an ordinary one and kills the runner after five seconds.
 
 Check that the dashboard is reachable from inside the container at the callback
 URL:

@@ -211,6 +211,13 @@ def test_returns_agent_exit_code_three_when_agent_fails(tmp_path):
     assert code == 3
 
 
+def test_returns_agent_exit_code_125_unchanged_when_agent_exits_125(tmp_path):
+    with _serve() as rec:
+        options = _options(_token_file(tmp_path, _new_token()), rec.url)
+        code, _, _ = _run(_argv(options, _agent(EXIT_WITH, "125")), rec)
+    assert code == 125
+
+
 def test_forwards_sigterm_received_by_wrapper_to_agent(tmp_path):
     marker = tmp_path / "terminated"
     options = _options(tmp_path / "no-token-file", "http://127.0.0.1:9/unused")

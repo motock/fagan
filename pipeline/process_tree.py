@@ -23,6 +23,8 @@ from typing import NamedTuple
 
 logger = logging.getLogger(__name__)
 
+_EXIT_WRAPPER = "agent_exit_wrapper.py"
+
 # Total time granted to SIGTERM before the survivors get SIGKILL.
 GRACE_SECONDS = 5.0
 POLL_SECONDS = 0.05
@@ -174,6 +176,34 @@ def _detached_matches(
     return matches
 
 
+def _command_line(pid: int) -> list[str]:
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as fh:
+            return [os.fsdecode(part) for part in fh.read().split(b"\0") if part]
+    except OSError:
+        return []
+
+
+def _supervised_runner(table: dict[int, _Entry], agent_pid: int) -> set[int]:
+    """The tenant runner the exit wrapper supervises, which must not be SIGKILLed.
+
+    With a tenant command wrap configured and agent_pid being the completion
+    callback's exit wrapper, the wrapper's direct children are the operator's
+    runner. The wrapper forwards the caller's SIGTERM to it, and it must be
+    left the time it needs to stop its own sandbox, exactly as when it is the
+    launched process itself.
+    """
+    # Imported here: this module stays loadable by file path, with no package import.
+    from pipeline import tenant_exec
+
+    if not tenant_exec.is_configured():
+        return set()
+    argv = _command_line(agent_pid)
+    if len(argv) < 3 or argv[1] != "-I" or Path(argv[2]).name != _EXIT_WRAPPER:
+        return set()
+    return {entry.pid for entry in table.values() if entry.ppid == agent_pid}
+
+
 def snapshot(
     agent_pid: int | None,
     correlation_id: str | None,
@@ -191,6 +221,10 @@ def snapshot(
     The agent_pid itself is never returned, even when rule (b) matches it:
     the caller's own os.kill is the only signal the agent receives. With
     agent_pid None (a reused pid) nothing is excluded on that account.
+
+    When a tenant command wrap is configured and agent_pid is the completion
+    callback's exit wrapper, the wrapper's direct children are not returned
+    either, even when rule (b) matches them; their own descendants still are.
     """
     try:
         table = _process_table()
@@ -205,6 +239,7 @@ def snapshot(
             )
         if agent_pid is not None:
             pids.discard(agent_pid)
+            pids.difference_update(_supervised_runner(table, agent_pid))
         return [
             (pid, table[pid].start)
             for pid in sorted(pids)

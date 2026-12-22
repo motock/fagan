@@ -137,6 +137,7 @@ class SchedulerDaemon:
         sleep_fn=time.sleep,
         clock=time.monotonic,
         health_path=None,
+        lease=None,
     ) -> None:
         self._reconcile_fn = reconcile_fn
         self._scan_fn = scan_fn
@@ -211,6 +212,9 @@ class SchedulerDaemon:
         # start a second drainer that would race the outbox merge and drop a
         # spooled notification. Overwritten only when a new worker is started.
         self._drain_worker: threading.Thread | None = None
+        # Shared scheduler lease (see pipeline/scheduler_lease.py). None means a
+        # host-local store: no lease check and no "role" in the health file.
+        self._lease = lease
 
     def start(self) -> None:
         """Perform an immediate reconcile sweep on startup.
@@ -372,6 +376,8 @@ class SchedulerDaemon:
         # ``checkout_behind_origin`` (health()'s key set is pinned).
         config = self.config_fingerprint()
         payload = {**health, "config": config}
+        if self._lease is not None:
+            payload["role"] = "active"
         # Liveness heartbeat (story SCHED-HEARTBEAT): present in the FILE only
         # while a watchdog join is mid-phase, so a busy-but-alive daemon's file
         # keeps advancing and a reader can distinguish it from a dead or wedged
@@ -423,6 +429,22 @@ class SchedulerDaemon:
             scan_fn, timeout_s=_scan_join_timeout_seconds(), label="scan"
         )
 
+    def _require_lease_held(self) -> None:
+        """Exit before the next phase when the shared lease is lost.
+
+        A phase already running is not interrupted; only the start of each phase
+        is gated. The supervisor restarts the process, which then stands by.
+        """
+        if self._lease is None or self._lease.held():
+            return
+        logger.error("scheduler: lease lost, stopping")
+        if self._health_path is not None:
+            try:
+                self.write_health(self._health_path)
+            except Exception:
+                logger.exception("write_health failed after lease loss")
+        raise SystemExit(1)
+
     def run_once(self) -> dict:
         """Perform one iteration: scan first, then reconcile if due.
 
@@ -437,6 +459,9 @@ class SchedulerDaemon:
         the health file is written first and THEN ``SystemExit(1)`` is
         raised, so launchd restarts the process and releases any leaked plan
         flock.
+
+        With a shared scheduler lease, each phase starts only while the lease is
+        held; otherwise ``SystemExit(1)`` is raised before that phase runs.
         """
         from pipeline import scheduler_tick
 
@@ -444,12 +469,16 @@ class SchedulerDaemon:
         # abandons a worker below, every phase completed normally and the
         # streak ends — finish_tick resets it after the phases.
         streak_at_start = self._consecutive_abandons
+        self._require_lease_held()
         scanned = scheduler_tick.run_scan_phase(self)
         now = self._clock()
         reconciled = False
         if scheduler_tick.reconcile_is_due(self, now):
+            self._require_lease_held()
             reconciled = scheduler_tick.run_reconcile_phase(self, now)
+        self._require_lease_held()
         scheduler_tick.run_drain_phase(self)
+        self._require_lease_held()
         scheduler_tick.run_intake_phases()
         scheduler_tick.check_abandoned_workers(self)
         scheduler_tick.finish_tick(self, streak_at_start)
@@ -506,6 +535,8 @@ def run_daemon() -> int:
     the lock, this returns 1 immediately without calling ``scan_fn``,
     ``reconcile_fn``, or ``run_forever``.
     """
+    from pipeline import leases, scheduler_lease
+
     from .authorization import activate_authorizer
     from .log_format import configure_logging_from_env
     from .settings_env_guard import refuse_retired_env
@@ -563,6 +594,28 @@ def run_daemon() -> int:
         host_state.scheduler_health_path()
     )
 
+    stop_event = threading.Event()
+    renewer_stop = threading.Event()
+    lease = None
+    try:
+        store = leases.lease_store()
+    except leases.LeaseError as exc:
+        print(f"scheduler_daemon: lease store unavailable: {exc}", file=sys.stderr)
+        return 1
+    if store.shared:
+        try:
+            ttl_s = scheduler_lease.ttl_from_env()
+        except ValueError as exc:
+            print(f"scheduler_daemon: {exc}", file=sys.stderr)
+            return 1
+        lease = scheduler_lease.SchedulerLease(store, scheduler_lease.owner_id(), ttl_s)
+        # Signals must stop a standby too, so the handlers go in before it waits.
+        signal(_signal_module.SIGTERM, lambda _signum, _frame: stop_event.set())
+        signal(_signal_module.SIGINT, lambda _signum, _frame: stop_event.set())
+        if not scheduler_lease.stand_by(lease, host_state, stop_event, stop_event.wait):
+            return 0
+        lease.start_renewing(renewer_stop)
+
     bus = build_bus()
     start_consumers(bus)
 
@@ -598,8 +651,12 @@ def run_daemon() -> int:
         bus=bus,
         interval_s=interval_s,
         health_path=health_path,
+        lease=lease,
     )
-    daemon.run_forever(threading.Event())
+    daemon.run_forever(stop_event)
+    if lease is not None:
+        renewer_stop.set()
+        lease.release()
     stop_runtime()
     stop_consumers()
     return 0

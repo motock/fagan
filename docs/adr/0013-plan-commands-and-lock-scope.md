@@ -123,7 +123,8 @@ manifest, independent of how long the advancer's heavy work takes.**
   - **A second scheduler before S2.** Without leases in the store, two
     schedulers advance the same plan concurrently and corrupt the manifest;
     "exactly one consumer" (ADR 0011 decision 7) is a consequence of S2, not a
-    prerequisite that can be skipped.
+    prerequisite that can be skipped. A standby scheduler behind the shared
+    scheduler lease is permitted; two ACTIVE schedulers are still forbidden.
 - **No measured baseline yet.** The claim that commands are cheap and holds are
   dominated by heavy work is an argument from code structure, not a
   measurement. When the lock-hold log yields numbers, record them here.

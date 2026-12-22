@@ -18,6 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from typing import IO
 
 MAX_TOKEN_BYTES = 256
 CALLBACK_TIMEOUT_S = 5.0
@@ -32,8 +33,28 @@ VALUE_OPTIONS = frozenset(
 )
 USAGE_EXIT = 2
 SPAWN_FAILED_EXIT = 127
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect, so a 3xx reaches the caller as an HTTPError."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: http.client.HTTPMessage,
+        newurl: str,
+    ) -> None:
+        return None
+
+
 # Ignore proxy environment variables: the callback goes to loopback or a configured endpoint.
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+# Never follow a redirect: the callback URL is the only host the token may reach.
+_OPENER = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}), _NoRedirectHandler()
+)
 
 
 @dataclass(frozen=True)
@@ -81,7 +102,8 @@ def _arm_callback(token_path: str, url: str) -> str | None:
     """Return the one-time token when a callback may be armed, else None.
 
     The token file is removed whether or not it is usable, so the agent never
-    sees it. The URL must be loopback http or any https.
+    sees it. The URL must be http or https to a loopback host, and must not
+    carry userinfo.
     """
     try:
         token = _read_token(token_path)
@@ -93,8 +115,9 @@ def _arm_callback(token_path: str, url: str) -> str | None:
     except ValueError:
         return None
     host = parts.hostname or ""
-    loopback = parts.scheme == "http" and host in LOOPBACK_HOSTS
-    if not (loopback or (parts.scheme == "https" and host)):
+    if parts.scheme not in ("http", "https") or host not in LOOPBACK_HOSTS:
+        return None
+    if parts.username is not None or parts.password is not None:
         return None
     return token
 

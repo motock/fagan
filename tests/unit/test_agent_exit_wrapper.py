@@ -6,6 +6,7 @@ whether the wrapper process was still alive when each POST arrived, which is
 the ordering the advance depends on.
 """
 
+import importlib.util
 import itertools
 import json
 import secrets
@@ -14,6 +15,7 @@ import signal
 import subprocess
 import sys
 import threading
+import urllib.parse
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,6 +23,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
+CALLBACK_HOST_URL = "https://example.test/agent-callback/v1/done"
 WRAPPER = ROOT / "pipeline" / "agent_exit_wrapper.py"
 PLAN = "scan-signals-at-source-core"
 STORY = "sigsrc-07"
@@ -84,6 +87,7 @@ class _Recorder:
         self._statuses = statuses
         self._cond = threading.Condition()
         self._hits: list[_Hit] = []
+        self._gets = 0
 
     def record(self, body: dict[str, object]) -> int:
         alive = self.proc is None or self.proc.poll() is None
@@ -91,6 +95,15 @@ class _Recorder:
             self._hits.append(_Hit(body, alive))
             self._cond.notify_all()
             return self._statuses.pop(0) if self._statuses else 202
+
+    def note_get(self) -> None:
+        with self._cond:
+            self._gets += 1
+
+    @property
+    def gets(self) -> int:
+        with self._cond:
+            return self._gets
 
     def wait_for(self, count: int, timeout: float) -> bool:
         with self._cond:
@@ -110,6 +123,14 @@ class _Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(length))
         status = self.server.recorder.record(body)  # type: ignore[attr-defined]
         self.send_response(status)
+        if 300 <= status < 400:
+            self.send_header("Location", "/elsewhere")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self) -> None:
+        self.server.recorder.note_get()  # type: ignore[attr-defined]
+        self.send_response(404)
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -298,6 +319,58 @@ def test_runs_agent_but_does_not_post_when_url_is_not_loopback_or_https(tmp_path
         assert not rec.wait_for(1, NEGATIVE_WAIT_S)
     assert code == 0
     assert marker.exists()
+
+
+def test_does_not_post_when_url_is_https_to_a_non_loopback_host(tmp_path):
+    marker = tmp_path / "ran"
+    options = _options(_token_file(tmp_path, _new_token()), CALLBACK_HOST_URL)
+    code, _, _ = _run(_argv(options, _agent(MARK, str(marker))))
+    assert code == 0
+    assert marker.exists()
+
+
+def _load_wrapper_module():
+    spec = importlib.util.spec_from_file_location("agent_exit_wrapper", WRAPPER)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_arm_callback_refuses_https_to_a_non_loopback_host(tmp_path):
+    token_path = _token_file(tmp_path, _new_token())
+    armed = _load_wrapper_module()._arm_callback(str(token_path), CALLBACK_HOST_URL)
+    assert armed is None
+
+
+def test_arm_callback_refuses_a_loopback_url_that_carries_userinfo(tmp_path):
+    token_path = _token_file(tmp_path, _new_token())
+    url = "http://user:pw@127.0.0.1:9/agent-callback/v1/done"
+    armed = _load_wrapper_module()._arm_callback(str(token_path), url)
+    assert armed is None
+
+
+def test_does_not_post_when_url_carries_userinfo(tmp_path):
+    marker = tmp_path / "ran"
+    with _serve() as rec:
+        port = urllib.parse.urlsplit(rec.url).port
+        options = _options(
+            _token_file(tmp_path, _new_token()), f"http://user:pw@127.0.0.1:{port}/x"
+        )
+        code, _, _ = _run(_argv(options, _agent(MARK, str(marker))), rec)
+        assert not rec.wait_for(1, NEGATIVE_WAIT_S)
+    assert code == 0
+    assert marker.exists()
+
+
+def test_posts_once_and_does_not_follow_a_302_redirect(tmp_path):
+    with _serve([302]) as rec:
+        options = _options(_token_file(tmp_path, _new_token()), rec.url)
+        _run(_argv(options, _agent(EXIT_WITH, "0")), rec)
+        assert rec.wait_for(1, WAIT_S)
+        assert not rec.wait_for(2, NEGATIVE_WAIT_S)
+    assert len(rec.hits) == 1
+    assert rec.gets == 0
 
 
 def test_does_not_post_when_token_file_is_group_readable(tmp_path):

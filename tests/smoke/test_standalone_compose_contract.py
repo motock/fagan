@@ -269,6 +269,25 @@ def test_caddy_catch_all_goes_to_the_dashboard() -> None:
     assert _handle_target(_text(CADDYFILE), None) == "pipeline:8000"
 
 
+def test_caddy_refuses_agent_callback_path_with_404() -> None:
+    caddy = _text(CADDYFILE)
+    assert "@agent_callback path /agent-callback/*" in caddy
+    match = re.search(
+        r"^\s*handle @agent_callback \{\n(.*?)^\s*\}", caddy, re.MULTILINE | re.DOTALL
+    )
+    assert match, "no handle @agent_callback block"
+    assert "respond 404" in match.group(1)
+    assert "reverse_proxy" not in match.group(1)
+
+
+def test_caddy_agent_callback_refusal_precedes_the_catch_all() -> None:
+    caddy = _text(CADDYFILE)
+    refusal = caddy.index("handle @agent_callback {")
+    catch_all = re.search(r"^\s*handle \{", caddy, re.MULTILINE)
+    assert catch_all, "no catch-all handle"
+    assert refusal < catch_all.start()
+
+
 def test_caddy_site_and_tls_come_from_the_environment() -> None:
     caddy = _text(CADDYFILE)
 
@@ -383,8 +402,8 @@ def test_caddy_routes_order_is_unchanged_after_the_extra_routes_import() -> None
 
     handles = [h.strip() for h in re.findall(r"^(handle[^\n{]*)\{", body, re.MULTILINE)]
     matchers = re.findall(r"^(@\w+)\s", body, re.MULTILINE)
-    assert handles == ["handle @mcp", "handle @identity", "handle"]
-    assert matchers == ["@mcp", "@identity"]
+    assert handles == ["handle @mcp", "handle @identity", "handle @agent_callback", "handle"]
+    assert matchers == ["@mcp", "@identity", "@agent_callback"]
     assert body.count(EXTRA_ROUTES_IMPORT) == 1
 
 

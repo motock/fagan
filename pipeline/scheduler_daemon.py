@@ -17,6 +17,8 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from pipeline import config_provenance, manifest_source, scan_cadence, watchers  # noqa: F401 - re-exported
@@ -25,7 +27,7 @@ from pipeline.dispatch_fence import mark_worker_abandoned  # noqa: F401 - re-exp
 from pipeline.event_wiring import build_bus
 from pipeline.events import EventBus
 from pipeline.events_nats_consumer import start_consumers, stop_consumers
-from pipeline.host_state import build_host_state
+from pipeline.host_state import FileHostState, build_host_state
 from pipeline.scheduler_daemon_health import (
     STALE_CHECKOUT_NOTIFIED as _STALE_CHECKOUT_NOTIFIED,  # noqa: F401 - re-exported
 )
@@ -526,7 +528,11 @@ def _report_env_conflicts() -> None:
     config_provenance.report_env_conflicts(_BENIGN_ONE_SIDED_DIFFS)
 
 
-def run_daemon() -> int:
+def run_daemon(
+    *,
+    plan_dir: Path | None = None,
+    advance_fn: Callable[[], Any] | None = None,
+) -> int:
     """Production composition root: build real collaborators and run.
 
     Acquires an exclusive, non-blocking single-instance lock at
@@ -534,6 +540,10 @@ def run_daemon() -> int:
     two daemons can never run two clocks. If another instance already holds
     the lock, this returns 1 immediately without calling ``scan_fn``,
     ``reconcile_fn``, or ``run_forever``.
+
+    ``plan_dir`` and ``advance_fn`` default to the live plan directory and
+    ``pipeline.server.advance_all_plans``; tests pass their own instead of
+    patching the server module.
     """
     from pipeline import leases, scheduler_lease
 
@@ -564,7 +574,11 @@ def run_daemon() -> int:
         )
         return 1
 
-    host_state = build_host_state()
+    if plan_dir is None:
+        host_state = build_host_state()
+    else:
+        host_state = FileHostState(plan_dir)
+        host_state.ensure_root()
     # Held for the process lifetime: the lock object owns the fd, so it must
     # stay referenced until run_forever() returns or the flock releases early.
     lock = host_state.scheduler_pid_lock()
@@ -641,8 +655,9 @@ def run_daemon() -> int:
     from .server import advance_all_plans  # type: ignore[attr-defined]  # noqa: I001  -- injected into server globals; must stay first
     from .advance_runtime import build_runtime
     from .scheduler_namespaces import advance_all_namespaces
+    advance = advance_all_plans if advance_fn is None else advance_fn
     tick_fn, stop_runtime = build_runtime(
-        bus, lambda: advance_all_namespaces(advance_all_plans)
+        bus, lambda: advance_all_namespaces(advance)
     )
 
     daemon = SchedulerDaemon(

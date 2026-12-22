@@ -10,10 +10,9 @@ from typing import ClassVar
 
 import pytest
 
-from pipeline import host_state as host_state_mod
 from pipeline import leases, scheduler_lease, scheduler_tick
 from pipeline import scheduler_daemon as mod
-from pipeline import server as server_mod
+from pipeline.host_state import FileHostState
 from pipeline.scheduler_daemon import SchedulerDaemon
 from pipeline.scheduler_lease import LEASE_NAME, TTL_ENV, SchedulerLease
 
@@ -65,7 +64,6 @@ class FakeSchedulerDaemon:
 def env(tmp_path, monkeypatch):
     """Patch the collaborators run_daemon() wires up; the lease store is set per test."""
     FakeSchedulerDaemon.instances = []
-    monkeypatch.setattr(server_mod, "PLAN_DIR", tmp_path)
     monkeypatch.setattr(mod, "SchedulerDaemon", FakeSchedulerDaemon)
     monkeypatch.delenv("PIPELINE_SCHEDULER_INTERVAL_S", raising=False)
     monkeypatch.delenv("PIPELINE_SCHEDULER_HEALTH_PATH", raising=False)
@@ -85,7 +83,6 @@ def env(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(mod, "stop_consumers", fake_stop_consumers)
     monkeypatch.setattr(mod, "scan_all_plans", lambda bus: calls["scan"].append(bus))
-    monkeypatch.setattr(server_mod, "advance_all_plans", lambda: None)
     handlers: dict[int, object] = {}
     monkeypatch.setattr(
         mod, "signal", lambda signum, handler: handlers.__setitem__(signum, handler)
@@ -121,8 +118,13 @@ def _drive_standby(env, on_sleep) -> list[float]:
     return intervals
 
 
-def _health_file() -> dict:
-    path = host_state_mod.build_host_state().scheduler_health_path()
+def _run(env) -> int:
+    """Run the production daemon entrypoint against this test's plan dir and a no-op advance."""
+    return mod.run_daemon(plan_dir=env["tmp_path"], advance_fn=lambda: None)
+
+
+def _health_file(env) -> dict:
+    path = FileHostState(env["tmp_path"]).scheduler_health_path()
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -136,7 +138,7 @@ def test_should_run_host_local_without_a_lease_and_start_consumers_once(env):
 
     _use_store(env, _Local())
 
-    assert mod.run_daemon() == 0
+    assert _run(env) == 0
 
     assert acquire_calls == []
     assert env["calls"]["build_bus"] == 1
@@ -154,7 +156,7 @@ def test_should_stand_by_with_no_bus_consumers_or_scan_and_return_0_on_sigterm(e
 
     intervals = _drive_standby(env, _sigterm)
 
-    assert mod.run_daemon() == 0
+    assert _run(env) ==0
 
     assert intervals == [TTL_S / 3]
     assert env["calls"]["build_bus"] == 0
@@ -173,9 +175,9 @@ def test_should_write_standby_health_with_fresh_heartbeat_while_waiting(env):
 
     _drive_standby(env, _sigterm)
 
-    assert mod.run_daemon() == 0
+    assert _run(env) ==0
 
-    health = _health_file()
+    health = _health_file(env)
     assert health["role"] == "standby"
     heartbeat = dt.datetime.fromisoformat(health["heartbeat_ts"])
     assert abs((dt.datetime.now(dt.UTC) - heartbeat).total_seconds()) < 60
@@ -190,7 +192,7 @@ def test_should_become_active_once_other_owner_lease_expires_and_start_consumers
     _use_store(env, store)
     intervals = _drive_standby(env, wall.advance)
 
-    assert mod.run_daemon() == 0
+    assert _run(env) ==0
 
     # Held by the other owner at t=0, 10 and 20; free at t=30 when its TTL ends.
     assert intervals == [TTL_S / 3, TTL_S / 3, TTL_S / 3]
@@ -216,7 +218,7 @@ def test_should_refuse_invalid_ttl_before_any_lease_call_and_return_1(
 
     _use_store(env, _Recording(clock=FakeClock()))
 
-    assert mod.run_daemon() == 1
+    assert _run(env) ==1
 
     assert acquire_calls == []
     assert env["calls"]["build_bus"] == 0
@@ -231,7 +233,7 @@ def test_should_return_1_with_one_line_when_lease_store_cannot_be_built(env, cap
 
     env["monkeypatch"].setattr(leases, "lease_store", _unusable)
 
-    assert mod.run_daemon() == 1
+    assert _run(env) ==1
 
     assert env["calls"]["build_bus"] == 0
     err_lines = capsys.readouterr().err.strip().splitlines()

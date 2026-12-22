@@ -175,13 +175,16 @@ def _namespace_scope(namespace: str | None) -> AbstractContextManager[None]:
 def _publish_agent_done(callback: _Callback) -> None:
     """Publish ``agent_done``; a failure is logged by class and never raised."""
     identity = f"agent_done:{callback.namespace or 'default'}:{callback.plan}:{callback.story_key}:{callback.attempt}"
+    # Stamp only a non-default namespace: an explicit "default" stamp would make
+    # the wake key (namespace, plan) differ from every other publisher's (None, plan).
+    namespace = None if callback.namespace is None or is_default_namespace(callback.namespace) else callback.namespace
     event = events.make_event(
         "agent_done",
         callback.plan,
         story_key=callback.story_key,
         payload={"source": "callback", "attempt": callback.attempt},
         event_id=hashlib.sha256(identity.encode()).hexdigest(),
-        namespace=callback.namespace,
+        namespace=namespace,
     )
     try:
         event_wiring.get_bus().publish(event)

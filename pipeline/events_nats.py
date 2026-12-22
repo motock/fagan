@@ -72,6 +72,11 @@ ENV_NATS_CREDS_FILE = "PIPELINE_NATS_CREDS_FILE"
 #: ``PIPELINE_NATS_TLS_CA_FILE`` -- CA bundle that makes a plaintext-looking
 #: remote URL acceptable, and that the connection is verified against.
 ENV_NATS_TLS_CA_FILE = "PIPELINE_NATS_TLS_CA_FILE"
+#: ``PIPELINE_NATS_TLS_CERT_FILE`` -- client certificate (PEM) the bus presents
+#: to a broker that verifies its clients. Set together with the key file.
+ENV_NATS_TLS_CERT_FILE = "PIPELINE_NATS_TLS_CERT_FILE"
+#: ``PIPELINE_NATS_TLS_KEY_FILE`` -- private key (PEM) of that certificate.
+ENV_NATS_TLS_KEY_FILE = "PIPELINE_NATS_TLS_KEY_FILE"
 #: ``PIPELINE_NATS_STREAM`` -- JetStream stream name (default ``PIPELINE``).
 ENV_NATS_STREAM = "PIPELINE_NATS_STREAM"
 #: ``PIPELINE_EVENT_PUBLISH_TIMEOUT_S`` -- upper bound on one publish (default 5).
@@ -135,6 +140,8 @@ class _NatsSettings:
     manage_stream: bool
     creds_file: str | None = None
     tls_ca_file: str | None = None
+    tls_cert_file: str | None = None
+    tls_key_file: str | None = None
     durable_types: frozenset[str] = field(default_factory=frozenset)
 
 
@@ -165,20 +172,55 @@ def _validate_url_setting(url: str, tls_ca_file: str | None) -> None:
         )
 
 
-def _validate_creds_file(raw: str) -> str:
-    """Refuse a credentials file that is missing or readable by anyone else."""
+def _validate_owner_only_file(variable: str, raw: str) -> str:
+    """Refuse a secret file that is missing or readable by anyone else.
+
+    Used for the credentials file and the client key: the same rule, named
+    after the variable that carries the path.
+    """
     path = Path(raw)
     if not path.is_file():
-        raise _refuse(ENV_NATS_CREDS_FILE, "must name an existing file")
+        raise _refuse(variable, "must name an existing file")
     try:
         mode = stat.S_IMODE(path.stat().st_mode)
     except OSError:
-        raise _refuse(ENV_NATS_CREDS_FILE, "must name a readable file") from None
+        raise _refuse(variable, "must name a readable file") from None
     if mode != _CREDS_MODE:
-        raise _refuse(
-            ENV_NATS_CREDS_FILE, "must be readable by its owner only (mode 600)"
-        )
+        raise _refuse(variable, "must be readable by its owner only (mode 600)")
     return raw
+
+
+def _validate_client_certificate(
+    raw_cert: str, raw_key: str, url: str, tls_ca_file: str | None
+) -> tuple[str | None, str | None]:
+    """Refuse a client certificate that is half-configured, missing or unencrypted.
+
+    Both variables are empty or both are set. A certificate sent over a
+    connection that is not encrypted would be silently ignored by the broker's
+    handshake, so it is refused here instead: the URL must be ``tls://`` or the
+    CA bundle must be set.
+    """
+    if raw_cert and not raw_key:
+        raise _refuse(
+            ENV_NATS_TLS_KEY_FILE, f"must be set together with {ENV_NATS_TLS_CERT_FILE}"
+        )
+    if raw_key and not raw_cert:
+        raise _refuse(
+            ENV_NATS_TLS_CERT_FILE, f"must be set together with {ENV_NATS_TLS_KEY_FILE}"
+        )
+    if not raw_cert:
+        return None, None
+
+    if not Path(raw_cert).is_file():
+        raise _refuse(ENV_NATS_TLS_CERT_FILE, "must name an existing file")
+    _validate_owner_only_file(ENV_NATS_TLS_KEY_FILE, raw_key)
+
+    if urlsplit(url).scheme != "tls" and not tls_ca_file:
+        raise _refuse(
+            ENV_NATS_TLS_CERT_FILE,
+            f"needs a tls:// URL or {ENV_NATS_TLS_CA_FILE}",
+        )
+    return raw_cert, raw_key
 
 
 def _parse_publish_timeout(raw: str) -> float:
@@ -252,7 +294,15 @@ def nats_settings_from_env() -> _NatsSettings:
     _validate_url_setting(raw_url, tls_ca_file)
 
     raw_creds = (os.environ.get(ENV_NATS_CREDS_FILE) or "").strip()
-    creds_file = _validate_creds_file(raw_creds) if raw_creds else None
+    creds_file = (
+        _validate_owner_only_file(ENV_NATS_CREDS_FILE, raw_creds) if raw_creds else None
+    )
+
+    raw_cert = (os.environ.get(ENV_NATS_TLS_CERT_FILE) or "").strip()
+    raw_key = (os.environ.get(ENV_NATS_TLS_KEY_FILE) or "").strip()
+    tls_cert_file, tls_key_file = _validate_client_certificate(
+        raw_cert, raw_key, raw_url, tls_ca_file
+    )
 
     raw_timeout = os.environ.get(ENV_PUBLISH_TIMEOUT_S)
     timeout = (
@@ -271,8 +321,33 @@ def nats_settings_from_env() -> _NatsSettings:
         manage_stream=manage_stream,
         creds_file=creds_file,
         tls_ca_file=tls_ca_file,
+        tls_cert_file=tls_cert_file,
+        tls_key_file=tls_key_file,
         durable_types=_parse_durable_types(os.environ.get(ENV_DURABLE_TYPES)),
     )
+
+
+def tls_context_for(settings: _NatsSettings) -> ssl.SSLContext | None:
+    """The ``tls`` connect option for *settings*, or ``None`` for plain connect.
+
+    Every NATS connection the pipeline opens goes through here, so the publisher
+    and the health probe present the same identity. With a client certificate,
+    one context both verifies the broker and presents the client identity.
+    Nothing here turns verification off. A malformed or mismatched key raises
+    from ``load_cert_chain``, which fails the connect like an unreachable
+    broker; its message is not reported, since it may name the path.
+    """
+    cert_file = getattr(settings, "tls_cert_file", None)
+    if cert_file:
+        context = ssl.create_default_context(cafile=settings.tls_ca_file)
+        context.load_cert_chain(
+            certfile=cert_file,
+            keyfile=settings.tls_key_file,
+        )
+        return context
+    if settings.tls_ca_file:
+        return ssl.create_default_context(cafile=settings.tls_ca_file)
+    return None
 
 
 def _run_loop(loop: asyncio.AbstractEventLoop) -> None:
@@ -655,10 +730,9 @@ class NatsEventBus(EventBus):
         }
         if self._settings.creds_file:
             options["user_credentials"] = self._settings.creds_file
-        if self._settings.tls_ca_file:
-            options["tls"] = ssl.create_default_context(
-                cafile=self._settings.tls_ca_file
-            )
+        tls = tls_context_for(self._settings)
+        if tls is not None:
+            options["tls"] = tls
         return await nats.connect(**options)
 
     async def _verify_stream_async(self) -> None:

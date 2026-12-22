@@ -63,14 +63,15 @@ in the container.
 Start with one story running and the setting still off.
 
 The pipeline image contains `pgrep`, `awk` and `curl`. It does not contain
-`py-spy` or `bc`, so the commands below use only `awk` for the arithmetic and
-`py-spy` runs from the host.
+`py-spy` or `bc`, so the commands below use only `awk` for the arithmetic.
+`py-spy` runs from the host on Linux, and from a temporary install inside the
+container on Docker Desktop for macOS or Windows.
 
 Find the scheduler process and read its CPU ticks. Fields 14 and 15 of
 `/proc/<pid>/stat` are `utime` and `stime`:
 
 ```sh
-PID=$(pgrep -f scheduler_daemon | head -n 1)
+PID=$(pgrep -f '^python -m pipeline.scheduler_daemon' | head -n 1)
 CLK=$(getconf CLK_TCK)
 T0=$(awk '{print $14 + $15}' /proc/$PID/stat)
 sleep 180
@@ -78,19 +79,35 @@ T1=$(awk '{print $14 + $15}' /proc/$PID/stat)
 awk -v a="$T0" -v b="$T1" -v c="$CLK" 'BEGIN { printf "%.4f\n", (b - a) / c / 180 }'
 ```
 
+Check that `echo $PID` does not print `1`. Process 1 is the supervisor, and its
+command line also contains `scheduler_daemon`, so a looser pattern measures the
+supervisor and reports a CPU share near zero.
+
 The `awk` line prints `(T1 - T0) / CLK_TCK / 180`, the fraction of one core the
 scheduler used over the window. Record it as a decimal, for example `0.1300`.
 
-Then sample the stacks for 60 seconds. Run `py-spy` from the host, against the
-scheduler's pid as the host sees it. `docker top <pipeline-container>` lists that
-pid on the `scheduler_daemon` line:
+Then sample the stacks for 60 seconds. On a Linux host, run `py-spy` from the host
+against the scheduler's pid as the host sees it. `docker top <pipeline-container>`
+lists that pid on the line whose command is `python -m pipeline.scheduler_daemon`:
 
 ```sh
 py-spy record --pid <scheduler-host-pid> --duration 60 --format speedscope -o before.json
 ```
 
-If you install `py-spy` into the container for this measurement instead, recreate
-the container afterwards so the tool is not left in the running image.
+On Docker Desktop for macOS or Windows the process runs inside a Linux virtual
+machine and a host `py-spy` cannot attach to it. Install `py-spy` into a
+temporary directory in the container, record, copy the file out and delete the
+directory. `$PID` is the value from the step above:
+
+```sh
+docker exec <pipeline-container> /opt/venv/bin/python -m pip install -q --target /tmp/pyspy py-spy
+docker exec <pipeline-container> /tmp/pyspy/bin/py-spy record --pid <PID> --nonblocking --rate 100 --duration 60 --format speedscope -o /tmp/pyspy/before.json
+docker cp <pipeline-container>:/tmp/pyspy/before.json before.json
+docker exec <pipeline-container> rm -rf /tmp/pyspy
+```
+
+`--nonblocking` samples without pausing the scheduler. Some samples then fail to
+read and `py-spy` reports them as errors; that is expected.
 
 The share of samples in `scan_all_plans` is the fraction of samples whose stack
 contains that frame. Compute it from the file:
@@ -214,6 +231,22 @@ measurement was not taken, and say why in the notes.
 | `approve_merge` to next advance | | |
 
 Notes (completion path, any prerequisite that was not met, sample counts):
+
+### Reference run: 2026-12-22
+
+Measured on a standalone enterprise stack on Docker Desktop for macOS, core
+`e582a45d`, with over 400 plans. The local completion-callback path was in use.
+
+| Measure | Before | After |
+|---|---|---|
+| Scheduler CPU share (180 s window) | 0.2188 | 0.0234 |
+| On-CPU samples in 60 s at 100 Hz | 1348 | 161 |
+| `scan_all_plans` share of samples | 831 of 1348 (61.6%) | 23 of 161 (14.3%) |
+| Agent exit to advance request queued | not measured | 7 ms (one event) |
+
+One agent was running during the "before" window and two during the "after"
+window. The review-result, story-`done` and `approve_merge` latencies were not
+measured.
 
 After the run, add one line with the measured before and after CPU share to the
 S1.5 paragraph of

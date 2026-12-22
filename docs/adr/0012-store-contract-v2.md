@@ -224,8 +224,10 @@ residual modules still touch `PLAN_DIR`. Each follow-up below is its own story:
 - **Layout migration (stage D):** move the flat layout into `PLAN_DIR/default/`
   with a one-time, reversible migration and an upgrade and rollback test
   (decision 8).
-- **Leases and the advance queue** (ADR 0011 S2): the store leases of decision 6
-  are not yet implemented.
+- **Leases and the advance queue** (ADR 0011 S2): the lease operations exist as
+  their own seam (`pipeline/leases.py`, `PIPELINE_LEASE_STORE_PLUGIN`), served by
+  the same database as the store in a multi-instance deployment. The built-in
+  implementations are host-local. No caller uses them yet.
 - **A Postgres store as a plugin** (decision 7): the plugin surface is published
   and gated. A plugin implements `PLUGIN_STORE_METHODS` (the record methods, the
   outbox methods, `audit_log()`), declares its transaction tier, and must pass

@@ -60,7 +60,7 @@ def test_every_pipeline_module_imports_cold_in_a_fresh_interpreter(module):
 _BOUND_TO_SERVER = (
     "fn = p.check_story_status; "
     "print(fn is s.check_story_status, fn.__globals__ is s.__dict__, "
-    "p.mcp._tool_manager._tools['check_story_status'].fn is fn); "
+    "p.mcp._tool_manager._tools['check_story_status'].fn is s.check_story_status_locked); "
     "print(p._mark_story_done_impl is c._mark_story_done_impl, p._mark_story_done_impl.__globals__ is c.__dict__); "
     "print(c._record_retro_pending.__globals__ is c.__dict__, hasattr(p, '_record_retro_pending'))"
 )

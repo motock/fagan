@@ -450,10 +450,10 @@ def spawn_harness(
             }
         )
         cmd = build_docker_command(str(cwd), cmd, allowlisted_env)
-    cmd = agent_callback_launch.wrap_command(cmd, role=role, mode=mode, sandbox=sandbox, wrapped=wrapped)
     cmd = tenant_exec.wrap(
         cmd, cwd=str(cwd), kind="review" if role == "review" else "agent"
     )
+    cmd = agent_callback_launch.wrap_command(cmd, role=role, mode=mode, sandbox=sandbox)
     # Local dispatch always goes through the public spawn_local entrypoint
     # (looked up as the bare module-level global on every call, so patching
     # execution.spawn_local intercepts it). A supplied line_filter rides the

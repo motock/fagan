@@ -31,6 +31,14 @@ strings refuses the command, and the unwrapped argv is never used as a
 fallback. Because a wrapper decides what repository code may touch, the
 plugin loads only through the module allowlist (`PIPELINE_PLUGIN_MODULES`).
 
+One pipeline-owned prefix may sit outside the plugin's answer. For a dispatch
+launch with a staged completion callback, the answer is started under
+`pipeline/agent_exit_wrapper.py`, which runs it unchanged as its only child and
+reports the exit to the dashboard. None of the wrapper's arguments selects what
+runs, and the plugin still receives the bare agent argv. When the launch is
+stopped, the plugin's runner is signalled as before: one SIGTERM, and no
+SIGKILL while the wrapper is alive.
+
 Core ships no wrapper of its own. The seam is a hook for the operator's
 isolation; the pipeline does not claim that any particular wrapper is a
 sandbox.

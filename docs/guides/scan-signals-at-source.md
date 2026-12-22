@@ -145,9 +145,11 @@ no `Origin`, `X-Forwarded-For` or `Forwarded` header. Any other request is
 answered `400` before its body is read.
 
 A refused token for a real story is audited at most ten times a minute per
-story. After that, further refused tokens for the same story are answered `429`
-and are not audited until the minute passes. A correct token is never blocked by
-earlier failures. One client address is limited to 300 requests a minute.
+story. After that, further refused tokens for the same story are not audited
+until the minute passes; they are still answered `404`, the same as any refused
+token, so the answer never shows whether the story exists. A correct token is
+never blocked by earlier failures. One client address is limited to 300 requests
+a minute, and a client over that limit is answered `429`.
 
 Two limits are known. Agents launched under the same operating-system user can
 read each other's token file in the moment before the wrapper deletes it. The

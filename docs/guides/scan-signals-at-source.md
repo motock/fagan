@@ -14,7 +14,19 @@ Do the measurement on the `fagan-fresh` stack with one story running.
 
 ## 1. Prerequisites
 
-Check each value inside the pipeline container. The expected value is what
+First, check that the running image contains the feature. Run this on the host:
+
+```sh
+docker exec <pipeline-container> ls /app/pipeline/agent_callback_token.py /app/pipeline/scan_cadence.py
+```
+
+Both files must be listed. If either is missing, the image predates the
+feature. Rebuild the image from current `master` and recreate the container
+before you set any variable, because the two variables do nothing on an older
+image. (The `fagan-fresh` image built on 2026-12-21, before the feature merged,
+had neither file.)
+
+Then check each value inside the pipeline container. The expected value is what
 the activation needs; "unset" means the variable must not appear in the
 output at all.
 
@@ -41,12 +53,18 @@ URL:
 docker exec <pipeline-container> curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8000/agent-callback/v1/done
 ```
 
-While the setting is off this prints `404`. After activation it must not print
-`404`, because the route is then served and refuses an unauthenticated request.
+While the setting is off this prints `404`. After activation it prints `400`,
+because the route is then served and refuses a request that is not
+`application/json`. A `404` after activation means the setting is not in effect
+in the container.
 
 ## 2. Baseline measurement before activation
 
 Start with one story running and the setting still off.
+
+The pipeline image contains `pgrep`, `awk` and `curl`. It does not contain
+`py-spy` or `bc`, so the commands below use only `awk` for the arithmetic and
+`py-spy` runs from the host.
 
 Find the scheduler process and read its CPU ticks. Fields 14 and 15 of
 `/proc/<pid>/stat` are `utime` and `stime`:
@@ -57,17 +75,22 @@ CLK=$(getconf CLK_TCK)
 T0=$(awk '{print $14 + $15}' /proc/$PID/stat)
 sleep 180
 T1=$(awk '{print $14 + $15}' /proc/$PID/stat)
-echo "scale=4; ($T1 - $T0) / $CLK / 180" | bc -l
+awk -v a="$T0" -v b="$T1" -v c="$CLK" 'BEGIN { printf "%.4f\n", (b - a) / c / 180 }'
 ```
 
-The `bc` line prints `(T1 - T0) / CLK_TCK / 180`, the fraction of one core the
-scheduler used over the window. Record it as a decimal, for example `0.13`.
+The `awk` line prints `(T1 - T0) / CLK_TCK / 180`, the fraction of one core the
+scheduler used over the window. Record it as a decimal, for example `0.1300`.
 
-Then sample the stacks for 60 seconds:
+Then sample the stacks for 60 seconds. Run `py-spy` from the host, against the
+scheduler's pid as the host sees it. `docker top <pipeline-container>` lists that
+pid on the `scheduler_daemon` line:
 
 ```sh
-py-spy record --pid "$PID" --duration 60 --format speedscope -o before.json
+py-spy record --pid <scheduler-host-pid> --duration 60 --format speedscope -o before.json
 ```
+
+If you install `py-spy` into the container for this measurement instead, recreate
+the container afterwards so the tool is not left in the running image.
 
 The share of samples in `scan_all_plans` is the fraction of samples whose stack
 contains that frame. Compute it from the file:
@@ -109,6 +132,29 @@ After the restart, check the scheduler log:
   WARNING naming a missing prerequisite means the scan still runs every tick.
   Fix that prerequisite from section 1 and restart again.
 - There is an INFO full-scan line about once a minute. That is the backstop pass.
+
+## What the callback accepts
+
+The callback is served on the dashboard port inside the pipeline container. The
+standalone proxy answers `404` for `/agent-callback/*`, so the callback is not
+reachable through the public port. The exit wrapper posts only to a loopback
+host, and it does not follow redirects.
+
+The dashboard accepts a request only when it is `application/json` and carries
+no `Origin`, `X-Forwarded-For` or `Forwarded` header. Any other request is
+answered `400` before its body is read.
+
+A refused token for a real story is audited at most ten times a minute per
+story. After that, further refused tokens for the same story are answered `429`
+and are not audited until the minute passes. A correct token is never blocked by
+earlier failures. One client address is limited to 300 requests a minute.
+
+Two limits are known. Agents launched under the same operating-system user can
+read each other's token file in the moment before the wrapper deletes it. The
+effect is one early wake-up and a spent token, after which that story's real
+completion is found by the 60-second scan. All local agents also share one
+client address, so one agent that sends 300 requests a minute can delay the
+other agents' callbacks to the 60-second scan.
 
 ## 4. Measurement after activation
 

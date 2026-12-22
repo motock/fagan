@@ -27,6 +27,7 @@ from pipeline.actor import current_namespace
 PATH = "/agent-callback/v1/done"
 PLAN = "plan-a"
 STORY = "story-1"
+STORY_2 = "story-2"
 ATTEMPT = 1
 NOW = datetime(2026, 12, 21, 12, 0, 0, tzinfo=UTC)
 TOO_LARGE = 2049
@@ -667,3 +668,89 @@ def test_unknown_target_outcome_audits_nothing(client, stub_consume, bus, audit_
     _post(client, _body("not-the-token"))
 
     assert audit_records == []
+
+
+# ---------------------------------------------------------------------------
+# Refusals are charged to the named story, never to the shared client address
+# ---------------------------------------------------------------------------
+
+
+def _seed_two_stories(plan_dir) -> str:
+    """Write a plan with two in-progress stories; return the token for ``STORY_2``."""
+    now = datetime.now(UTC)
+    _, own_record = act.mint(ATTEMPT, now)
+    token_2, record_2 = act.mint(ATTEMPT, now)
+    stories = {
+        STORY: {"status": "in_progress", act.STORY_FIELD: own_record},
+        STORY_2: {"status": "in_progress", act.STORY_FIELD: record_2},
+    }
+    (plan_dir / f"{PLAN}.manifest.json").write_text(json.dumps({"stories": stories}))
+    return token_2
+
+
+def test_ten_wrong_tokens_then_the_correct_token_answers_202(client, plan_dir, bus, audit_records):
+    token = _seed(plan_dir)
+    _post_n_times(client, routes.FAILED_ATTEMPTS_PER_MINUTE, _body("not-the-token"))
+
+    response = _post(client, _body(token))
+
+    assert (response.status_code, len(bus.published)) == (202, 1)
+
+
+def test_ten_wrong_tokens_for_one_story_do_not_block_a_second_story(client, plan_dir, bus, audit_records):
+    token_2 = _seed_two_stories(plan_dir)
+    _post_n_times(client, routes.FAILED_ATTEMPTS_PER_MINUTE, _body("not-the-token"))
+
+    response = _post(client, _body(token_2, story_key=STORY_2))
+
+    assert (response.status_code, [event["story_key"] for event in bus.published]) == (202, [STORY_2])
+
+
+def test_eleventh_wrong_token_for_one_story_answers_429_and_audits_only_the_first_ten(
+    client, plan_dir, bus, audit_records
+):
+    _seed(plan_dir)
+    _post_n_times(client, routes.FAILED_ATTEMPTS_PER_MINUTE, _body("not-the-token"))
+
+    response = _post(client, _body("not-the-token"))
+
+    assert (response.status_code, response.json(), len(audit_records), {r["outcome"] for r in audit_records}) == (
+        429,
+        {"detail": "too many requests"},
+        routes.FAILED_ATTEMPTS_PER_MINUTE,
+        {"refused"},
+    )
+
+
+def test_eleven_posts_naming_an_unknown_plan_all_answer_404_and_audit_nothing(client, plan_dir, bus, audit_records):
+    _seed(plan_dir)
+    statuses = [
+        _post(client, _body("not-the-token", plan="no-such-plan")).status_code
+        for _ in range(routes.FAILED_ATTEMPTS_PER_MINUTE + 1)
+    ]
+
+    assert (set(statuses), audit_records) == ({404}, [])
+
+
+def test_eleven_malformed_bodies_all_answer_400_and_never_consume(client, stub_consume, bus):
+    stub = stub_consume("refused")
+    statuses = {_post_raw(client, b"{not json").status_code for _ in range(routes.FAILED_ATTEMPTS_PER_MINUTE + 1)}
+
+    assert (statuses, stub.calls) == ({400}, [])
+
+
+def test_null_and_default_namespace_refusals_share_one_story_bucket(client, plan_dir, bus, audit_records):
+    _seed(plan_dir)
+    namespaces = [None] * 5 + ["default"] * 5 + [None]
+
+    statuses = [
+        _post(client, _body("not-the-token", namespace=namespace)).status_code for namespace in namespaces
+    ]
+
+    assert statuses == [404] * 10 + [429]
+
+
+def test_story_key_for_refusal_bucket_joins_namespace_plan_and_story():
+    key = routes._target_key(routes._Callback(None, PLAN, STORY, ATTEMPT, "tok"))
+
+    assert key == f"target:default|{PLAN}|{STORY}"

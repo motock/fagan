@@ -10,8 +10,8 @@ hand-over gap between two processes of one instance and a slow renew. Every
 doubt answers False, because a wrong True would let another instance take over
 work that is still running.
 
-Nothing calls this module yet. Recovering a dead instance's work is a later
-story.
+``pipeline/process_liveness.py`` reads the judgement, so a recorded pid of a
+dead instance counts as gone. Resuming that instance's work is a separate step.
 """
 
 from __future__ import annotations
@@ -148,6 +148,10 @@ class InstanceWatch:
     The grace is ``GRACE_FACTOR * ttl_s`` seconds of this process's monotonic
     clock, counted from the first None read in an unbroken run. A lease read
     clears the mark. A failed read also clears it, so the run must be unbroken.
+
+    The first True for an instance logs one WARNING. It is not logged again
+    while the instance stays dead, and it is logged again only after the lease
+    has been read again and judged dead a second time.
     """
 
     def __init__(
@@ -161,6 +165,7 @@ class InstanceWatch:
         self._monotonic = monotonic
         self._lock = threading.Lock()
         self._absent_since: OrderedDict[str, float] = OrderedDict()
+        self._judged_dead: OrderedDict[str, None] = OrderedDict()
 
     def is_dead(self, instance: object) -> bool:
         """True only when ``instance`` is another instance whose lease has been absent for the grace."""
@@ -188,17 +193,33 @@ class InstanceWatch:
         now = self._monotonic()
         if lease is not None:
             self._absent_since.pop(instance, None)
+            self._judged_dead.pop(instance, None)
             return False
         since = self._absent_since.get(instance)
         if since is None:
             self._remember_absence(instance, now)
             return False
-        return now - since >= self._grace_s
+        if now - since < self._grace_s:
+            return False
+        self._remember_dead(instance)
+        return True
 
     def _remember_absence(self, instance: str, now: float) -> None:
         self._absent_since[instance] = now
         if len(self._absent_since) > MAX_TRACKED_ABSENCES:
             self._absent_since.popitem(last=False)
+
+    def _remember_dead(self, instance: str) -> None:
+        if instance in self._judged_dead:
+            return
+        self._judged_dead[instance] = None
+        if len(self._judged_dead) > MAX_TRACKED_ABSENCES:
+            self._judged_dead.popitem(last=False)
+        # The instance id is the only field: owners and store detail never reach a log.
+        logger.warning(
+            "instance judged dead; its recorded processes are treated as gone",
+            extra={"instance": instance},
+        )
 
 
 def _is_another_instance(instance: object) -> TypeGuard[str]:

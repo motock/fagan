@@ -62,14 +62,13 @@ _notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 _store = _ServerRef("_store")
 
 
-def _pid_is_alive(pid: int, instance: str | None = None) -> bool | None:
-    """Liveness for a dispatched agent pid recorded with ``instance``.
+def _pid_is_alive(pid: int) -> bool:
+    """Liveness for a dispatched agent pid recorded by this instance.
 
-    False only when the pid is GONE here: a zombie or a missing process. An
-    agent recorded by another instance is ELSEWHERE, which reads as alive, so
-    it never gets a dead_pid wedge reason.
+    False only when the pid is GONE here: a zombie or a missing process. The
+    caller decides the instance question first (see collect_story_wedge_signals).
     """
-    return process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE
+    return process_liveness.pid_is_running(pid)
 
 
 def _journal_key_for(plan_name: str, story_key: str, story: dict) -> str | None:
@@ -157,6 +156,17 @@ def _log_ends_with_done(worktree: Path) -> bool:
     return bool(lines) and "] DONE:" in lines[-1]
 
 
+def _story_pid_alive(pid: int, instance: str | None) -> bool:
+    """Whether a pid recorded with ``instance`` is alive, judged for the instance that wrote it.
+
+    A pid from another instance is never probed locally: it reads as alive
+    (ELSEWHERE) or gone, per the lease store's sharing.
+    """
+    if process_liveness.may_signal(instance):
+        return _pid_is_alive(pid)
+    return process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE
+
+
 def collect_story_wedge_signals(plan_name: str, story_key: str, story: dict) -> dict:
     """Measure one story's wedge signals. Read-only; never raises.
 
@@ -166,9 +176,7 @@ def collect_story_wedge_signals(plan_name: str, story_key: str, story: dict) -> 
     """
     pid = story.get("pid")
     is_int_pid = isinstance(pid, int) and not isinstance(pid, bool)
-    pid_alive = (
-        _pid_is_alive(cast(int, pid), story.get("pid_instance")) if is_int_pid else None
-    )  # is_int_pid checked pid's type
+    pid_alive = _story_pid_alive(cast(int, pid), story.get("pid_instance")) if is_int_pid else None
 
     now = time.time()
     newest_mtime: float | None = None

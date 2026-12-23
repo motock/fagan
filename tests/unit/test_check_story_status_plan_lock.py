@@ -36,7 +36,6 @@ from pipeline import (
     story_status,
     story_status_liveness,
 )
-from pipeline import persistence as ppers
 from pipeline import server as p
 
 PLAN = "lock-plan"
@@ -68,15 +67,6 @@ def host_root(tmp_path, monkeypatch):
     root = tmp_path / "host"
     monkeypatch.setattr(host_state, "_ROOT", root)
     return root
-
-
-@pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    d = tmp_path / "plans"
-    d.mkdir()
-    monkeypatch.setattr("pipeline.store.PLAN_DIR", d)
-    monkeypatch.setattr(ppers, "PLAN_DIR", d)
-    return d
 
 
 @pytest.fixture

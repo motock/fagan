@@ -19,14 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import (
-    bound_records,
-    checkpoint_drop,
-    process_liveness,
-    process_tree,
-    usage_drop,
-    worktree_files,
-)
+from . import bound_records, checkpoint_drop, process_liveness, process_tree, usage_drop, worktree_files  # isort: skip
 from .git_ops import _commit_wip
 from .store_records import InvalidRecordKeyError
 

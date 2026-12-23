@@ -56,19 +56,23 @@ def pause_reason(held: bool) -> dict[str, str]:
     return {"dispatch_pause_reason": HOLD_REASON} if held else {}
 
 
-def _pid_alive(pid: Any, instance: Any = None) -> bool:
-    """True when the pid recorded with ``instance`` names an agent running here or elsewhere."""
+def _pid_alive(pid: Any) -> bool:
+    """True when a pid recorded by this instance names a running agent here."""
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return False
-    return process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE
+    return process_liveness.pid_is_running(pid)
 
 
 def _is_running(story: dict) -> bool:
     if _has_live_test_author_phase(story):
         return True
-    return story.get("status") == "in_progress" and _pid_alive(
-        story.get("pid"), story.get("pid_instance")
-    )
+    if story.get("status") != "in_progress":
+        return False
+    pid = story.get("pid")
+    instance = story.get("pid_instance")
+    if process_liveness.may_signal(instance):
+        return _pid_alive(pid)
+    return process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE
 
 
 def running_agents(store: Any) -> dict[str, Any]:

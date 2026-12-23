@@ -307,27 +307,32 @@ def test_running_agents_lists_another_instances_pid_on_a_shared_store(
     assert _running({"a": _story(6005, OTHER)}) == ["a"]
 
 
-# --- wedge_io._pid_is_alive ----------------------------------------------------
+# --- wedge_io story probe (instance decided in the caller) ---------------------
 
 
 def test_wedge_probe_reports_a_live_pid_of_this_instance_alive(this_instance, kernel):
     kernel({7001: LIVE})
-    assert wedge_io._pid_is_alive(7001, THIS) is True
+    assert wedge_io._story_pid_alive(7001, THIS) is True
 
 
 def test_wedge_probe_reports_a_dead_pid_of_this_instance_dead(this_instance, kernel):
     kernel({})
-    assert wedge_io._pid_is_alive(7002, THIS) is False
+    assert wedge_io._story_pid_alive(7002, THIS) is False
 
 
 def test_wedge_probe_reports_a_zombie_of_this_instance_dead(this_instance, kernel):
     kernel({7003: ZOMBIE})
-    assert wedge_io._pid_is_alive(7003, THIS) is False
+    assert wedge_io._story_pid_alive(7003, THIS) is False
 
 
 def test_wedge_probe_probes_a_record_with_no_instance_locally(kernel):
     kernel({7004: LIVE})
-    assert wedge_io._pid_is_alive(7004, None) is True
+    assert wedge_io._story_pid_alive(7004, None) is True
+
+
+def test_wedge_probe_local_helper_takes_only_the_pid(kernel):
+    kernel({7006: LIVE})
+    assert wedge_io._pid_is_alive(7006) is True
 
 
 def test_wedge_probe_reports_another_instances_pid_on_a_local_store_dead(
@@ -335,7 +340,7 @@ def test_wedge_probe_reports_another_instances_pid_on_a_local_store_dead(
 ):
     kernel({os.getpid(): LIVE})
     _lease_store(monkeypatch, shared=False)
-    assert wedge_io._pid_is_alive(os.getpid(), OTHER) is False
+    assert wedge_io._story_pid_alive(os.getpid(), OTHER) is False
 
 
 def test_wedge_probe_reports_another_instances_pid_on_a_shared_store_alive(
@@ -344,7 +349,7 @@ def test_wedge_probe_reports_another_instances_pid_on_a_shared_store_alive(
     kernel({})
     _lease_store(monkeypatch, shared=True)
     # ELSEWHERE is not False, so the dead_pid wedge reason never fires for it.
-    assert wedge_io._pid_is_alive(7005, OTHER) is True
+    assert wedge_io._story_pid_alive(7005, OTHER) is True
 
 
 # --- dispatch_fence.recorded_agent_is_running ---------------------------------
@@ -481,6 +486,32 @@ def test_terminate_proceeds_for_another_instances_pid_gone_on_a_local_store(
     assert _terminate(story, 9003) == "sha1"
     assert fake.signals == [] and terminator.snapshots == []
     assert story["status"] == "interrupted"
+
+
+def _manifest_and_journal_bytes(plan_dir):
+    # The transaction's lock token is rewritten on every acquire; the record
+    # a refused interrupt must leave alone is the manifest and the journal.
+    paths = [*plan_dir.rglob("*.manifest.json"), *plan_dir.rglob("*.journal.json")]
+    return {path: path.read_bytes() for path in sorted(paths)}
+
+
+def test_interrupt_refused_for_another_instances_pid_leaves_manifest_and_journal_unchanged(
+    this_instance, kernel, plan_dir, monkeypatch
+):
+    fake = kernel({9005: LIVE})
+    _lease_store(monkeypatch, shared=True)
+    pipeline.server._store.save_manifest(
+        "plan", {"stories": {"STORY": _story(9005, OTHER, worktree="/wt", dispatched_at=None)}}
+    )
+    before = _manifest_and_journal_bytes(plan_dir)
+    assert before, "the seeded manifest must exist on disk for the comparison to mean anything"
+
+    result = pipeline.server.interrupt_story("plan", "STORY")
+
+    assert result["ok"] is False
+    assert result["reason"] == pcheckpoint.OWNED_BY_ANOTHER_INSTANCE
+    assert fake.signals == []
+    assert _manifest_and_journal_bytes(plan_dir) == before
 
 
 # --- story_status_liveness._watchdog_kill -------------------------------------

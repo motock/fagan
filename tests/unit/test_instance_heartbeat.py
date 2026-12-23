@@ -5,6 +5,7 @@ grace clock is an injected monotonic clock, so every expiry is driven by
 ``advance`` and never by sleeping.
 """
 
+import logging
 import threading
 
 import pytest
@@ -326,3 +327,102 @@ def test_should_rebuild_the_watch_after_reset_for_tests(
     first = hb.watch()
     hb.reset_for_tests()
     assert hb.watch() is not first
+
+
+# -- InstanceWatch dead-judgement log -------------------------------------------
+
+DEAD_MESSAGE = "instance judged dead; its recorded processes are treated as gone"
+
+
+def _dead_warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if r.getMessage() == DEAD_MESSAGE]
+
+
+def _judge_dead_after_grace(watch: hb.InstanceWatch, mono: FakeClock, instance: str) -> bool:
+    watch.is_dead(instance)
+    mono.advance(GRACE)
+    return watch.is_dead(instance)
+
+
+def test_should_log_one_warning_when_the_judgement_first_turns_true(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    mono = FakeClock()
+    watch = _watch(_store(), mono)
+
+    with caplog.at_level(logging.WARNING, logger="pipeline.instance_heartbeat"):
+        assert _judge_dead_after_grace(watch, mono, OTHER) is True
+
+    warnings = _dead_warnings(caplog)
+    assert len(warnings) == 1
+    assert warnings[0].levelno == logging.WARNING
+    assert warnings[0].__dict__["instance"] == OTHER
+
+
+def test_should_not_log_again_while_the_judgement_stays_true(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    mono = FakeClock()
+    watch = _watch(_store(), mono)
+
+    with caplog.at_level(logging.WARNING, logger="pipeline.instance_heartbeat"):
+        _judge_dead_after_grace(watch, mono, OTHER)
+        assert watch.is_dead(OTHER) is True
+        assert watch.is_dead(OTHER) is True
+
+    assert len(_dead_warnings(caplog)) == 1
+
+
+def test_should_log_again_only_after_the_lease_reappears_and_the_grace_passes_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store_clock = FakeClock()
+    store = _store(clock=store_clock)
+    mono = FakeClock()
+    watch = _watch(store, mono)
+
+    with caplog.at_level(logging.WARNING, logger="pipeline.instance_heartbeat"):
+        assert _judge_dead_after_grace(watch, mono, OTHER) is True
+        lease = store.acquire(hb.lease_name(OTHER), "host-c:3", 1000)
+        assert watch.is_dead(OTHER) is False
+        store.release(lease)
+        assert _judge_dead_after_grace(watch, mono, OTHER) is True
+
+    assert len(_dead_warnings(caplog)) == 2
+
+
+def test_should_keep_the_owner_string_and_store_detail_out_of_the_dead_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store_clock = FakeClock()
+    store = _store(clock=store_clock)
+    mono = FakeClock()
+    watch = _watch(store, mono)
+    lease = store.acquire(hb.lease_name(OTHER), "host-c:3", 1000)
+    watch.is_dead(OTHER)
+    store.release(lease)
+
+    with caplog.at_level(logging.WARNING, logger="pipeline.instance_heartbeat"):
+        assert _judge_dead_after_grace(watch, mono, OTHER) is True
+
+    [warning] = _dead_warnings(caplog)
+    assert "host-c" not in warning.getMessage()
+    assert "host-c" not in str(warning.__dict__)
+
+
+def test_should_log_again_for_an_instance_whose_dead_mark_was_evicted(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    mono = FakeClock()
+    watch = _watch(_store(), mono)
+    ids = [f"node-{n:05d}" for n in range(hb.MAX_TRACKED_ABSENCES + 1)]
+
+    with caplog.at_level(logging.WARNING, logger="pipeline.instance_heartbeat"):
+        for instance_id in ids:
+            assert _judge_dead_after_grace(watch, mono, instance_id) is True
+        assert _judge_dead_after_grace(watch, mono, ids[0]) is True
+        assert _judge_dead_after_grace(watch, mono, ids[-1]) is True
+
+    logged = [r.__dict__["instance"] for r in _dead_warnings(caplog)]
+    assert logged.count(ids[0]) == 2
+    assert logged.count(ids[-1]) == 1

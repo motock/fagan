@@ -267,12 +267,12 @@ def test_should_not_start_the_heartbeat_in_the_mcp_server_stdio_mode(
 # -- judgement stays off the production path -----------------------------------
 
 
-def test_should_leave_is_dead_referenced_only_by_the_heartbeat_module() -> None:
+def test_should_leave_is_dead_referenced_only_by_heartbeat_and_process_liveness() -> None:
     offenders: list[str] = []
     for directory in ("pipeline", "app"):
         for path in sorted((REPO_ROOT / directory).rglob("*.py")):
             rel = path.relative_to(REPO_ROOT).as_posix()
-            if rel == "pipeline/instance_heartbeat.py":
+            if rel in ("pipeline/instance_heartbeat.py", "pipeline/process_liveness.py"):
                 continue
             if re.search(r"\bis_dead\b", path.read_text(encoding="utf-8")):
                 offenders.append(rel)

@@ -3,11 +3,15 @@
 Every liveness check on a persisted pid goes through here. A pid is only
 meaningful on the instance that wrote it, so a record also carries that
 instance's id. A record from this instance is probed locally. A record from
-another instance is never probed: on a shared lease store that instance may
-still be alive, so the answer is ELSEWHERE, and callers must treat it as
-running and must not signal it.
+another instance is never probed. On a host-local lease store that instance
+can only be an earlier run of this deployment, so the answer is GONE. On a
+shared lease store the answer is GONE once the instance watch has judged that
+instance dead, and ELSEWHERE otherwise: callers must treat ELSEWHERE as running
+and must not signal it. Nothing here signals a process of another instance,
+GONE or not.
 
-Nothing here raises. A failed probe answers conservatively.
+Nothing here raises. A failed probe or judgement answers conservatively, and a
+doubt never frees another instance's work.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ from collections.abc import Callable
 from typing import Any, TypeGuard
 
 from pipeline import instance as instance_identity
-from pipeline import leases, process_tree
+from pipeline import instance_heartbeat, leases, process_tree
 
 # pid_t is a signed 32-bit integer on Linux and macOS.
 _MAX_PID = 2**31 - 1
@@ -54,12 +58,13 @@ def owner_state(pid: object, instance: object) -> Owner:
 
     ``instance`` None or empty, or this instance, is probed locally. Any
     other value belongs to another instance: on a host-local lease store it can
-    only be an earlier run of this deployment, so GONE; on a shared store the
-    other instance may still be alive, so ELSEWHERE.
+    only be an earlier run of this deployment, so GONE. On a shared store it is
+    GONE only when the instance watch judges that instance dead, and ELSEWHERE
+    otherwise, including when the store or the watch fails.
     """
     if may_signal(instance):
         return Owner.RUNNING if pid_is_running(pid) else Owner.GONE
-    return _other_instance_owner()
+    return _other_instance_owner(instance)
 
 
 def is_running_for(pid: object, instance: object, local_probe: Callable[[Any], bool]) -> bool:
@@ -101,9 +106,15 @@ def _table_entry(pid: int) -> process_tree._Entry | None:
         return None
 
 
-def _other_instance_owner() -> Owner:
+def _other_instance_owner(instance: object) -> Owner:
     try:
         shared = leases.lease_store().shared
     except Exception:  # noqa: BLE001 - an unbuildable store must not claim the owner is gone
         return Owner.ELSEWHERE
-    return Owner.ELSEWHERE if shared else Owner.GONE
+    if not shared:
+        return Owner.GONE
+    try:
+        dead = instance_heartbeat.watch().is_dead(instance)
+    except Exception:  # noqa: BLE001 - a doubt about the judgement must never free the work
+        return Owner.ELSEWHERE
+    return Owner.GONE if dead is True else Owner.ELSEWHERE

@@ -40,6 +40,7 @@ import os
 from datetime import UTC, datetime, timedelta
 
 from . import instance as instance_identity
+from . import process_liveness
 
 _DEFAULT_TTL_S = 1800
 # Sane upper cap on any resolved TTL: 30 days. Comfortably below
@@ -147,6 +148,17 @@ def _owner_is_alive(story: dict) -> bool:
     """
     pid = story.get("dispatch_lease_owner_pid")
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return True
+
+    # An owner another instance recorded is never probed here: its pid names
+    # nothing on this host. On a shared lease store that owner may still be
+    # alive, so it counts as alive until the lease expiry ends it. On a store
+    # that is not shared, the pid is still probed locally, as before: the
+    # pinned test_pid_instance_recorded.py rejected-claim case depends on it.
+    instance = story.get("dispatch_lease_owner_instance")
+    if not process_liveness.may_signal(instance) and (
+        process_liveness.owner_state(pid, instance) is process_liveness.Owner.ELSEWHERE
+    ):
         return True
 
     try:

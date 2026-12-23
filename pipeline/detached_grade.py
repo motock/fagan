@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, job_watch, server_bindings, tenant_exec
+from . import bound_records, job_watch, process_liveness, server_bindings, tenant_exec
 from . import instance as instance_identity
 from .build_detect import failed_node_ids
 from .host_state import build_host_state
@@ -246,7 +246,9 @@ def live_grade_count(exclude_plan: str | None = None) -> int:
                 stories.append(data)
         for story in stories:
             grade_pid = story.get(_GRADE_PID_FIELD)
-            if grade_pid is None or not _is_pid_alive(grade_pid):
+            if grade_pid is None or not process_liveness.is_running_for(
+                grade_pid, story.get("grading_instance"), _is_pid_alive
+            ):
                 continue
             count += 1
             break
@@ -361,6 +363,10 @@ def collect_detached_grade(pid: int, result_path: str) -> dict | None:
         alive = True
     if alive:
         return None
+    return _read_finished_grade(result_path)
+
+
+def _read_finished_grade(result_path: str) -> dict:
     fail_closed = {
         "returncode": 1,
         "stdout": "",
@@ -374,6 +380,21 @@ def collect_detached_grade(pid: int, result_path: str) -> dict | None:
     if not isinstance(data, dict):
         return fail_closed
     return data
+
+
+def _collect_grade(collector: Callable, pid: int, result_path: str, instance: object) -> dict | None:
+    """Collect a grade, judging its pid by the instance that wrote it.
+
+    A grade this instance wrote, or one with no instance, goes to the collector
+    unchanged. A grade from another instance is never probed here: its pid may
+    name an unrelated process on this host. It counts as running while the lease
+    store is shared (None, keep polling); otherwise it is read as finished.
+    """
+    if process_liveness.may_signal(instance):
+        return collector(pid, result_path)
+    if process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE:
+        return None
+    return _read_finished_grade(result_path)
 
 
 @dataclass(frozen=True)
@@ -559,7 +580,9 @@ def _grade_collect(inp: _GradeInputs, grading_pid):
     grade_result_path = story.get("grading_result_path")
     collected = None
     if collector is not None and grade_result_path:
-        collected = collector(grading_pid, grade_result_path)
+        collected = _collect_grade(
+            collector, grading_pid, grade_result_path, story.get("grading_instance")
+        )
     fail_closed = {
         "returncode": 1,
         "stdout": "",
@@ -641,7 +664,9 @@ def _detached_grade_lifecycle(story, story_key, pid, worktree, manifest,
         # Same probe as live_grade_count: os.kill(pid, 0) then ps -o stat=
         # (os.kill succeeds for zombies too). Factored out so the concurrency
         # cap and this poll cannot disagree on what "alive" means.
-        grading_alive = inp.probe(grading_pid)
+        grading_alive = process_liveness.is_running_for(
+            grading_pid, story.get("grading_instance"), inp.probe
+        )
 
     # Follow-up ticks must not re-grade an already-graded story: once the
     # post-grade logic has run, the grading bookkeeping is consumed and the

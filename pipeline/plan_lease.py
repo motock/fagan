@@ -21,8 +21,9 @@ HONEST LIMIT: a holder whose lease is lost keeps running the operation it is
 in. Store writes do not check the lease token. The lease prevents overlap while
 the holder can reach the store. It does not fence a holder cut off from the
 store for longer than the TTL. After a crash, a plan stays locked for up to one
-TTL. Agent liveness is still judged by local pid, so a second instance is still
-not safe to run.
+TTL. Liveness is judged by instance and pid: a record from another instance is
+assumed running while the lease store is shared, and nothing yet detects that
+such an instance has died, so a second instance is still not safe to run.
 
 Owner strings are never logged. Store exceptions are logged by type only.
 """

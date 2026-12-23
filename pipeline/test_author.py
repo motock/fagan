@@ -28,7 +28,7 @@ from typing import cast
 from app import backend, role_registry
 
 from . import instance as instance_identity
-from . import process_tree
+from . import process_liveness, process_tree
 from .branch_names import recorded_kwargs
 from .config import WORKTREE_SCOPE_RULE
 from .git_ops import _worktree_has_non_wip_commits
@@ -428,7 +428,7 @@ def _wait_for_agent_exit(
     return False
 
 
-def _agent_has_exited(pid: int) -> bool:
+def _agent_has_exited(pid: int, instance: object = None) -> bool:
     """Non-blocking liveness probe for the test-author agent at `pid`.
 
     The blocking `_wait_for_agent_exit` polls `os.waitpid` in a loop; the
@@ -447,7 +447,12 @@ def _agent_has_exited(pid: int) -> bool:
     means it exists but is not ours to signal (still running), and success
     means we read its state via `ps -p <pid> -o stat=` - an empty result or
     a 'Z' (zombie) state means it has exited.
+
+    An agent recorded by another instance is never reaped or probed here: it
+    has exited only when the lease store is not shared (see process_liveness).
     """
+    if not process_liveness.may_signal(instance):
+        return process_liveness.owner_state(pid, instance) is process_liveness.Owner.GONE
     try:
         reaped_pid, _ = os.waitpid(pid, os.WNOHANG)
     except ChildProcessError:
@@ -563,6 +568,22 @@ def start_test_author_phase(
     }
 
 
+def _stop_timed_out_agent(pid: int, instance: object, story: dict, worktree_path: Path) -> None:
+    """SIGTERM a timed-out agent and its process tree, if this instance started it.
+
+    An agent recorded by another instance is left alone: this instance cannot
+    tell whether that pid still names the agent it started.
+    """
+    if not process_liveness.may_signal(instance):
+        return
+    tree = process_tree.snapshot(pid, story.get("correlation_id"), worktree_path)
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    process_tree.stop(tree)
+
+
 def collect_test_author_phase(
     phase: dict,
     *,
@@ -584,7 +605,7 @@ def collect_test_author_phase(
     False. `now` is injectable for tests. Never raises.
     """
     pid = phase["pid"]
-    if not _agent_has_exited(pid):
+    if not _agent_has_exited(pid, phase.get("instance")):
         started_at = datetime.fromisoformat(phase["started_at"])
         current = now if now is not None else datetime.now(UTC)
         elapsed = (current - started_at).total_seconds()
@@ -593,12 +614,7 @@ def collect_test_author_phase(
         )
         if elapsed < timeout:
             return None
-        tree = process_tree.snapshot(pid, story.get("correlation_id"), worktree_path)
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        process_tree.stop(tree)
+        _stop_timed_out_agent(pid, phase.get("instance"), story, worktree_path)
         logging.getLogger("pipeline").warning(
             f"test-author dispatch timed out for {story_key}; "
             "falling back to monolithic dispatch"

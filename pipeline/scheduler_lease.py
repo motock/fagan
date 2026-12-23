@@ -5,8 +5,10 @@ plan advancement, notifications) while it holds the ``scheduler`` lease in the
 shared lease store. A process that cannot prove it holds the lease stands by.
 
 This does NOT make a second instance safe for writes. Operator commands on
-another instance still take the host-local plan flock, and agent liveness is
-still judged by local pid. Both are later stories.
+another instance still take the host-local plan flock. Liveness is judged by
+instance and pid: a record from another instance is assumed running while the
+lease store is shared, and nothing yet detects that such an instance has died,
+so a second instance is still not safe to run. Both are later stories.
 """
 
 from __future__ import annotations

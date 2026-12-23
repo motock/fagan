@@ -39,7 +39,7 @@ from typing import Any
 
 import pipeline
 from pipeline import instance as instance_identity
-from pipeline import job_watch
+from pipeline import job_watch, process_liveness
 from pipeline.actor import (
     SYSTEM_SCHEDULER,
     bind_correlation_id,
@@ -271,17 +271,20 @@ def collect_review_job(job: dict, timeout_s: float) -> dict | None:
     again) instead of looking freshly started.
     """
     pid = job.get("pid")
-    if isinstance(pid, int) and _pid_alive(pid):
+    instance = job.get("instance")
+    if isinstance(pid, int) and process_liveness.is_running_for(pid, instance, _pid_alive):
         started = _parse_started_at(job)
         age = (_now() - started).total_seconds() if started else None
         # A backwards clock (negative age) and an age exactly at the budget do
         # not time out: only a job strictly older than timeout_s does.
         if age is None or age <= timeout_s:
             return None
-        try:
-            os.killpg(pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+        # A job another instance recorded is dropped, never signalled.
+        if process_liveness.may_signal(instance):
+            try:
+                os.killpg(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
         return _timed_out(timeout_s)
 
     result_path = job.get("result_path")
@@ -304,6 +307,10 @@ def cancel_review_job(job: dict) -> None:
     """
     pid = job.get("pid") if isinstance(job, dict) else None
     if not isinstance(pid, int):
+        return
+    instance = job.get("instance")
+    # Another instance's process group is never signalled, so there is nothing to stop here.
+    if not process_liveness.may_signal(instance):
         return
     try:
         alive = _pid_alive(pid)

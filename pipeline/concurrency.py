@@ -199,6 +199,7 @@ def _reap_zombie_in_progress_stories() -> int:
                     # penalize it with 'failed'.
                     story["status"] = "todo"
                     story.pop("pid", None)
+                    story.pop("pid_instance", None)
                     changed = True
                     reaped += 1
                 except PermissionError:

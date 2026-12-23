@@ -27,6 +27,7 @@ from typing import cast
 
 from app import backend, role_registry
 
+from . import instance as instance_identity
 from . import process_tree
 from .branch_names import recorded_kwargs
 from .config import WORKTREE_SCOPE_RULE
@@ -555,6 +556,7 @@ def start_test_author_phase(
         return None
     return {
         "pid": handle.pid,
+        "instance": instance_identity.instance_id(),
         "started_at": datetime.now(UTC).isoformat(),
         "backend": test_author_backend,
         "model": test_author_model,

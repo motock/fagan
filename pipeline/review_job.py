@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 import pipeline
+from pipeline import instance as instance_identity
 from pipeline import job_watch
 from pipeline.actor import (
     SYSTEM_SCHEDULER,
@@ -127,7 +128,7 @@ def _checked_story_key(story_key: str) -> None:
 def start_review_job(plan_name: str, story_key: str, state_root: Path) -> dict:
     """Spawn the detached job and return its handle.
 
-    Returns ``{"pid", "result_path", "log_path", "started_at"}``; ``started_at``
+    Returns ``{"pid", "instance", "result_path", "log_path", "started_at"}``; ``started_at``
     is an aware ISO-8601 UTC timestamp the caller feeds back to
     :func:`collect_review_job` for the timeout budget.
 
@@ -179,6 +180,7 @@ def start_review_job(plan_name: str, story_key: str, state_root: Path) -> dict:
     job_watch.register(plan_name, story_key, str(result_path))
     return {
         "pid": proc.pid,
+        "instance": instance_identity.instance_id(),
         "result_path": str(result_path),
         "log_path": str(log_path),
         "started_at": _now().isoformat(),

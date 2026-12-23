@@ -42,6 +42,7 @@ from pipeline import dispatch_lease as dl
 TTL_ENV = "PIPELINE_DISPATCH_LEASE_TTL_SECONDS"
 EXPIRES_KEY = "dispatch_lease_expires_at"
 OWNER_PID_KEY = "dispatch_lease_owner_pid"
+OWNER_INSTANCE_KEY = "dispatch_lease_owner_instance"
 
 NOW = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
@@ -257,8 +258,8 @@ def test_claim_leaves_unrelated_keys_untouched():
 
     for key, value in unrelated.items():
         assert story[key] == value, f"claim mutated unrelated key {key!r}"
-    # Exactly the two lease keys were added — nothing else.
-    assert set(story) - set(unrelated) == {EXPIRES_KEY, OWNER_PID_KEY}
+    # Exactly the three lease keys were added — nothing else.
+    assert set(story) - set(unrelated) == {EXPIRES_KEY, OWNER_PID_KEY, OWNER_INSTANCE_KEY}
 
 
 def test_malformed_lease_never_withholds_work_forever():

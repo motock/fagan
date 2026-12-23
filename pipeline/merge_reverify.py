@@ -53,6 +53,7 @@ from pipeline.namespace_guard import audit_refusal, read_plan_namespace
 from pipeline.parsers import _validate_key
 
 from . import bound_records
+from . import instance as instance_identity
 
 logger = logging.getLogger("pipeline")
 
@@ -105,7 +106,7 @@ def start_merge_reverify(
 ) -> dict:
     """Spawn the detached job and return its handle.
 
-    Returns ``{"pid", "result_path", "log_path", "started_at"}``; ``started_at``
+    Returns ``{"pid", "instance", "result_path", "log_path", "started_at"}``; ``started_at``
     is an aware ISO-8601 UTC timestamp the caller feeds back to
     :func:`collect_merge_reverify` for the timeout budget.
 
@@ -195,6 +196,7 @@ def start_merge_reverify(
     job_watch.register(plan_name, story_key, str(result_path))
     return {
         "pid": proc.pid,
+        "instance": instance_identity.instance_id(),
         "result_path": str(result_path),
         "log_path": str(log_path),
         "started_at": _now().isoformat(),

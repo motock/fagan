@@ -39,6 +39,8 @@ production callers pass neither. No logging: manifests carry user work.
 import os
 from datetime import UTC, datetime, timedelta
 
+from . import instance as instance_identity
+
 _DEFAULT_TTL_S = 1800
 # Sane upper cap on any resolved TTL: 30 days. Comfortably below
 # ``timedelta`` overflow (``timedelta.max`` is ~2.5e11 seconds), so no
@@ -79,7 +81,8 @@ def claim_dispatch_lease(
     Returns True iff the claim succeeded. If a live lease is already
     held, returns False WITHOUT mutating the story — somebody else owns
     the dispatch. Otherwise writes ``dispatch_lease_expires_at`` (ISO-8601
-    UTC, ``now + ttl``) and ``dispatch_lease_owner_pid`` (``os.getpid()``).
+    UTC, ``now + ttl``), ``dispatch_lease_owner_pid`` (``os.getpid()``) and
+    ``dispatch_lease_owner_instance`` (this instance's id).
 
     ``ttl_s`` defaults from ``PIPELINE_DISPATCH_LEASE_TTL_SECONDS``
     (default 1800); the env var is read at call time, never cached at
@@ -110,17 +113,21 @@ def claim_dispatch_lease(
             resolved = _DEFAULT_TTL_S
         ttl = _validated_ttl_s(resolved, from_env=True)
 
-    # Guard first, mutate last: a rejected claim must leave both lease
+    # Guard first, mutate last: a rejected claim must leave all three lease
     # fields byte-identical (no refresh, no owner change, no partial
     # write), otherwise a losing poller could push the expiry forward
-    # forever and the story would never be re-dispatched.
+    # forever and the story would never be re-dispatched. The instance id
+    # is resolved before the first write too: a malformed
+    # PIPELINE_INSTANCE_ID raises here and leaves the story unclaimed.
     if lease_is_live(story, now=now):
         return False
 
+    owner_instance = instance_identity.instance_id()
     story["dispatch_lease_expires_at"] = (
         now + timedelta(seconds=ttl)
     ).isoformat()
     story["dispatch_lease_owner_pid"] = os.getpid()
+    story["dispatch_lease_owner_instance"] = owner_instance
     return True
 
 

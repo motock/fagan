@@ -275,6 +275,7 @@ def _record_dispatch_failure(
     st = m["stories"][key]
     st.pop("dispatch_lease_expires_at", None)
     st.pop("dispatch_lease_owner_pid", None)
+    st.pop("dispatch_lease_owner_instance", None)
     attempts = st.get("dispatch_attempts", 0) + 1
     st["dispatch_attempts"] = attempts
     # W4L-04: stamp the story's dispatch-failure notifications with
@@ -318,4 +319,5 @@ def _clear_dispatch_lease(plan_name: str, key: str) -> None:
     st = m["stories"][key]
     st.pop("dispatch_lease_expires_at", None)
     st.pop("dispatch_lease_owner_pid", None)
+    st.pop("dispatch_lease_owner_instance", None)
     bound_records.put_manifest(_advance()._store, plan_name, m)

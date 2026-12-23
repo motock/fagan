@@ -46,6 +46,9 @@ _TTL_RE = re.compile(r"[0-9]{1,3}")
 
 _cache_lock = threading.Lock()
 _cached: tuple[InstanceHeartbeat | None, InstanceWatch] | None = None
+_start_lock = threading.Lock()
+_start_attempted = False
+_started_stop: threading.Event | None = None
 
 
 def lease_name(instance: str) -> str:
@@ -114,6 +117,10 @@ class InstanceHeartbeat:
                 _log_failure("acquire", exc)
                 return False
             return self._lease is not None
+
+    @property
+    def ttl_s(self) -> int:
+        return self._ttl_s
 
     def start(self, stop_event: threading.Event) -> threading.Thread:
         """Beat now, then every ``ttl_s / 3`` on a daemon thread until ``stop_event`` is set.
@@ -224,6 +231,35 @@ def watch() -> InstanceWatch:
     return _built()[1]
 
 
+def start_for_process() -> threading.Event | None:
+    """Start this process's heartbeat once, and return the event that stops it.
+
+    None means nothing runs: the store is not shared, or the heartbeat could
+    not be built. A later call returns the same answer and starts nothing new,
+    so a failure logs one WARNING. The process starts either way.
+    """
+    global _start_attempted, _started_stop
+    with _start_lock:
+        if _start_attempted:
+            return _started_stop
+        _start_attempted = True
+        try:
+            beat = heartbeat()
+            if beat is None:
+                return None
+            stop = threading.Event()
+            beat.start(stop)
+        except Exception as exc:  # noqa: BLE001 - a process must still start when the heartbeat cannot
+            logger.warning(
+                "instance heartbeat not started; this instance may be judged dead by a peer",
+                extra={"exception_type": type(exc).__name__},
+            )
+            return None
+        _started_stop = stop
+        logger.info("instance heartbeat started", extra={"ttl_s": beat.ttl_s})
+        return stop
+
+
 def _built() -> tuple[InstanceHeartbeat | None, InstanceWatch]:
     global _cached
     with _cache_lock:
@@ -242,6 +278,9 @@ def _build() -> tuple[InstanceHeartbeat | None, InstanceWatch]:
 
 
 def reset_for_tests() -> None:
-    global _cached
+    global _cached, _start_attempted, _started_stop
     with _cache_lock:
         _cached = None
+    with _start_lock:
+        _start_attempted = False
+        _started_stop = None

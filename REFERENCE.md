@@ -5015,7 +5015,7 @@ install, and `requirements.txt` gains nothing.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `PIPELINE_INSTANCE_ID` | unset (computed) | Identity of this pipeline instance, recorded beside every persisted agent pid. Unset, it is derived from the hostname, the kernel boot id and the start time of pid 1, so it changes on a container or host restart and stays the same when a pipeline process restarts inside a running container. When set, it replaces the computed id and must be 8 to 64 lowercase letters, digits or hyphens, starting with a letter or digit; any other value raises an error that names the variable and not the value. Give each instance on a shared lease store its own value when the hostname or boot id cannot tell them apart. |
-| `PIPELINE_INSTANCE_HEARTBEAT_TTL_S` | `30` | Lifetime, in seconds, of the instance heartbeat lease when the lease store is shared. Each process of an instance renews it every third of a TTL. An integer from 10 to 300; any other value raises an error that names the variable and not the value. A dead instance is judged after three times this value. Ignored with a host-local lease store. |
+| `PIPELINE_INSTANCE_HEARTBEAT_TTL_S` | `30` | Lifetime, in seconds, of the instance heartbeat lease when the lease store is shared. Each process of an instance renews it every third of a TTL. An integer from 10 to 300; any other value raises an error that names the variable and not the value. A dead instance is judged after three times this value. The dashboard, the MCP server in HTTP mode and the scheduler daemon each beat it, and it runs only with a shared lease store; with a host-local lease store it is ignored. |
 
 ### Scheduler daemon
 

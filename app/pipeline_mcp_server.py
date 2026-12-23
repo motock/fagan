@@ -66,6 +66,11 @@ if __name__ == "__main__":
     if os.environ.get("PIPELINE_MCP_TRANSPORT", "stdio").strip() in ("", "stdio"):
         mcp.run()
     else:
+        # Only the long-lived HTTP mode beats: stdio runs per client and is short-lived.
+        from pipeline import instance_heartbeat
         from pipeline.remote_transport import serve
 
+        heartbeat_stop = instance_heartbeat.start_for_process()
         serve(mcp)
+        if heartbeat_stop is not None:
+            heartbeat_stop.set()

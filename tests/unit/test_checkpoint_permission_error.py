@@ -234,11 +234,19 @@ def test_except_clause_covers_permission_error_at_terminate_site():
     )
 
 
-def test_sibling_os_kill_sites_still_handle_permission_error():
-    """The fix is scoped to checkpoint.py: concurrency.py and advance.py already
-    handle PermissionError at their own os.kill sites and must be left intact."""
+def test_sibling_os_kill_sites_still_handle_permission_error(monkeypatch):
+    """The agent-pid probe now lives in process_liveness, which must keep the
+    PermissionError rule the sibling sites used to carry inline: an os.kill
+    that is refused means the pid exists, so it counts as running, never GONE.
+    concurrency.py and advance.py must route their probes through that helper."""
     import pipeline.advance as padvance
     import pipeline.concurrency as pconcurrency
+    import pipeline.process_liveness as pliveness
 
-    assert "except PermissionError" in Path(pconcurrency.__file__).read_text()
-    assert "except PermissionError" in Path(padvance.__file__).read_text()
+    def refused(pid, sig):
+        raise PermissionError(13, "Operation not permitted")
+
+    monkeypatch.setattr(pliveness.os, "kill", refused)
+    assert pliveness.owner_state(111, None) is pliveness.Owner.RUNNING
+    assert "process_liveness" in Path(pconcurrency.__file__).read_text()
+    assert "process_liveness" in Path(padvance.__file__).read_text()

@@ -36,7 +36,6 @@ from pipeline import (
     wedge_io,
 )
 from pipeline import instance as instance_identity
-from pipeline import store as pstore
 from pipeline.dispatch_hold import running_agents
 
 THIS = "ilc03-this-instance"
@@ -152,14 +151,10 @@ def test_status_check_counts_another_instances_pid_as_running_on_a_shared_store(
 
 
 @pytest.fixture
-def store(tmp_path, monkeypatch):
-    plans = tmp_path / "plans"
-    plans.mkdir()
-    monkeypatch.setattr(pipeline.server, "PLAN_DIR", plans)
-    fs = pstore.build_store({"PIPELINE_STORE": "file"})
-    monkeypatch.setattr(pipeline.server, "_store", fs)
-    monkeypatch.setattr(pcon, "_store", fs)
-    return fs
+def store(plan_dir):
+    # The server's default store is the file store, which reads the shared
+    # plan_dir binding; concurrency reaches the same store through _store.
+    return pipeline.server._store
 
 
 def _write(store, stories):

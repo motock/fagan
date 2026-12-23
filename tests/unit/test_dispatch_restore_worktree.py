@@ -19,6 +19,7 @@ from pipeline import dispatch_fresh_worktree as dfw
 from pipeline import dispatch_worktree
 from pipeline.dispatch_restore_worktree import (
     FAILED,
+    NO_BRANCH,
     NOT_APPLICABLE,
     RESTORED,
     restore_worktree,
@@ -159,13 +160,13 @@ def test_leaves_a_non_empty_plain_directory_untouched(repos, tmp_path):
     assert (wt / "notes.txt").read_text() == "keep\n"
 
 
-def test_not_applicable_when_no_branch_exists_anywhere(repos, tmp_path):
+def test_reports_no_branch_when_no_branch_exists_anywhere(repos, tmp_path):
     work, _ = repos
     wt = tmp_path / "wt"
 
     result = restore_worktree(work, "agent/none", wt)
 
-    assert result.outcome == NOT_APPLICABLE
+    assert result.outcome == NO_BRANCH
     assert not wt.exists()
 
 
@@ -314,3 +315,192 @@ def test_fresh_dispatch_with_existing_local_branch_refuses_and_creates_nothing(
 
     assert result["ok"] is False
     assert not wt.exists()
+
+
+# ---------- resumed dispatch with no branch anywhere: restart from the default branch ----------
+
+
+@pytest.fixture
+def fresh_setup(repos, dispatch_env, monkeypatch):
+    """Let the fresh-worktree creator run against the test repository.
+
+    ``dispatch_env`` already routes ``pdisp._scoped_repo_root``; the creator
+    reads its own module globals, so the same repository is wired there too.
+    Provisioning, the exclusion of logs and the audit write are not under test.
+    """
+    work, _ = repos
+    monkeypatch.setattr(
+        dispatch_worktree, "_scoped_repo_root",
+        lambda _plan: contextlib.nullcontext(work),
+    )
+    monkeypatch.setattr(dispatch_worktree, "_default_branch", lambda: "main")
+    monkeypatch.setattr(
+        dispatch_worktree, "_provision_worktree_venv", lambda _path: None
+    )
+    monkeypatch.setattr(
+        dispatch_worktree, "_exclude_worktree_logs_from_tracking",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(dispatch_worktree, "record_audit", lambda *a, **k: None)
+    monkeypatch.setattr(dfw, "_check_resumed_staleness", lambda *args: None)
+    return work
+
+
+def _restart_notices(notices):
+    return [(m, kw) for m, kw in notices if kw.get("event") == "story_restarted_from_scratch"]
+
+
+def test_resumed_dispatch_restarts_from_default_branch_when_path_absent(
+    repos, tmp_path, fresh_setup, dispatch_env
+):
+    work = fresh_setup
+    notices, _ = dispatch_env
+    wt = tmp_path / "wt"
+    story = {"status": "interrupted", "dispatch_block_reason": "stale reason"}
+
+    early = dfw.prepare_worktree(
+        "plan", "KEY-1", story, {}, "agent/none", wt, resuming=True
+    )
+
+    assert early is None
+    assert _git(wt, "rev-parse", "--abbrev-ref", "HEAD") == "agent/none"
+    assert _git(wt, "rev-parse", "HEAD") == _git(work, "rev-parse", "main")
+    assert f"worktree {wt.resolve()}" in _git(work, "worktree", "list", "--porcelain")
+    assert "dispatch_block_reason" not in story
+    assert len(notices) == 1
+    message, kwargs = notices[0]
+    assert "KEY-1" in message
+    assert kwargs["event"] == "story_restarted_from_scratch"
+    assert kwargs["severity"] == "warning"
+    assert kwargs["story_key"] == "KEY-1"
+    assert kwargs["dedup_key"] == "story_restarted_from_scratch:KEY-1"
+
+
+def test_resumed_dispatch_restarts_from_default_branch_when_path_is_empty(
+    repos, tmp_path, fresh_setup, dispatch_env
+):
+    work = fresh_setup
+    notices, _ = dispatch_env
+    wt = tmp_path / "wt"
+    wt.mkdir()
+
+    early = dfw.prepare_worktree(
+        "plan", "KEY-1", {"status": "interrupted"}, {}, "agent/none", wt, resuming=True
+    )
+
+    assert early is None
+    assert _git(wt, "rev-parse", "--abbrev-ref", "HEAD") == "agent/none"
+    assert _git(wt, "rev-parse", "HEAD") == _git(work, "rev-parse", "main")
+    assert len(_restart_notices(notices)) == 1
+
+
+def test_restart_refusal_from_fresh_creation_is_returned_and_not_notified(
+    repos, tmp_path, dispatch_env, monkeypatch
+):
+    refusal = {"ok": False, "error": "git setup failed", "story_key": "KEY-1",
+               "branch": "agent/none"}
+    monkeypatch.setattr(pdisp, "_create_fresh_worktree", lambda *a, **k: refusal)
+    notices, _ = dispatch_env
+    wt = tmp_path / "wt"
+    story = {"status": "interrupted"}
+
+    early = dfw.prepare_worktree(
+        "plan", "KEY-1", story, {}, "agent/none", wt, resuming=True
+    )
+
+    assert early == refusal
+    assert _restart_notices(notices) == []
+    assert story["status"] == "interrupted"
+
+
+def test_unreachable_origin_refuses_without_creating_a_fresh_worktree(
+    repos, tmp_path, dispatch_env, monkeypatch
+):
+    work, _ = repos
+    _git(work, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
+    created = []
+    monkeypatch.setattr(
+        pdisp, "_create_fresh_worktree", lambda *a, **k: created.append(a) or None
+    )
+    notices, _ = dispatch_env
+    wt = tmp_path / "wt"
+
+    early = dfw.prepare_worktree(
+        "plan", "KEY-1", {"status": "interrupted"}, {}, "agent/none", wt, resuming=True
+    )
+
+    assert early["outcome"] == "worktree_restore_failed"
+    assert created == []
+    assert not wt.exists()
+    assert _restart_notices(notices) == []
+
+
+def test_non_empty_plain_directory_is_left_untouched_and_not_restarted(
+    repos, tmp_path, dispatch_env, monkeypatch
+):
+    created = []
+    monkeypatch.setattr(
+        pdisp, "_create_fresh_worktree", lambda *a, **k: created.append(a) or None
+    )
+    monkeypatch.setattr(dfw, "_check_resumed_staleness", lambda *args: None)
+    notices, _ = dispatch_env
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    (wt / "notes.txt").write_text("keep\n")
+
+    early = dfw.prepare_worktree(
+        "plan", "KEY-1", {"status": "interrupted"}, {}, "agent/none", wt, resuming=True
+    )
+
+    assert early is None
+    assert created == []
+    assert (wt / "notes.txt").read_text() == "keep\n"
+    assert _restart_notices(notices) == []
+
+
+def test_branch_only_on_origin_is_restored_not_restarted(
+    repos, tmp_path, fresh_setup, dispatch_env, monkeypatch
+):
+    work = fresh_setup
+    notices, _ = dispatch_env
+    sha = _origin_only_branch(work, "agent/y")
+    created = []
+    monkeypatch.setattr(
+        pdisp, "_create_fresh_worktree", lambda *a, **k: created.append(a) or None
+    )
+    wt = tmp_path / "wt"
+
+    early = dfw.prepare_worktree(
+        "plan", "KEY-1", {"status": "interrupted"}, {}, "agent/y", wt, resuming=True
+    )
+
+    assert early is None
+    assert created == []
+    assert _git(wt, "rev-parse", "HEAD") == sha
+    assert _restart_notices(notices) == []
+
+
+def test_restart_notice_and_log_carry_no_filesystem_path(
+    repos, tmp_path, fresh_setup, dispatch_env, caplog
+):
+    notices, _ = dispatch_env
+    wt = tmp_path / "wt"
+
+    with caplog.at_level(logging.INFO, logger="pipeline"):
+        dfw.prepare_worktree(
+            "plan", "KEY-1", {"status": "interrupted"}, {}, "agent/none", wt,
+            resuming=True,
+        )
+
+    restarts = _restart_notices(notices)
+    assert len(restarts) == 1
+    message = restarts[0][0]
+    assert "KEY-1" in message
+    assert str(tmp_path) not in message
+    assert str(wt) not in message
+    records = [r for r in caplog.records if r.getMessage() == "story restarted from the default branch"]
+    assert len(records) == 1
+    record = records[0]
+    assert record.levelno == logging.INFO
+    assert (record.plan, record.story_key, record.branch) == ("plan", "KEY-1", "agent/none")
+    assert str(tmp_path) not in record.getMessage()

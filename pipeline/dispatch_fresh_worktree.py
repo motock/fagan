@@ -14,7 +14,13 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from .dispatch_restore_worktree import FAILED, RESTORED, log_restore, restore_worktree
+from .dispatch_restore_worktree import (
+    FAILED,
+    NO_BRANCH,
+    RESTORED,
+    log_restore,
+    restore_worktree,
+)
 
 
 def prepare_worktree(
@@ -76,7 +82,11 @@ def _restore_for_resume(
     branch: str,
     worktree_path: Path,
 ) -> dict[str, Any] | None:
-    """Restore a removed worktree from its branch; return the refusal if that failed."""
+    """Restore a removed worktree from its branch; return the refusal if that failed.
+
+    When the branch exists nowhere (the work was lost with its host) the story
+    starts again from the default branch instead.
+    """
     from . import dispatch as _home
 
     with _home._scoped_repo_root(plan_name) as repo_root:
@@ -86,8 +96,48 @@ def _restore_for_resume(
         return _refuse_failed_restore(
             plan_name, story_key, story, manifest, branch, result.reason
         )
+    if result.outcome == NO_BRANCH:
+        return _restart_from_default_branch(
+            plan_name, story_key, story, branch, worktree_path
+        )
     if result.outcome == RESTORED:
         story.pop("dispatch_block_reason", None)
+    return None
+
+
+def _restart_from_default_branch(
+    plan_name: str,
+    story_key: str,
+    story: dict[str, Any],
+    branch: str,
+    worktree_path: Path,
+) -> dict[str, Any] | None:
+    """Create the story's worktree afresh; the earlier work is gone, so say so.
+
+    A refusal from the fresh-worktree creator is returned unchanged. Otherwise
+    the dispatch proceeds and the operator is told the story started again.
+    """
+    from . import dispatch as _home
+
+    refusal = _home._create_fresh_worktree(
+        plan_name, branch, worktree_path, story_key=story_key
+    )
+    if refusal is not None:
+        return refusal
+    story.pop("dispatch_block_reason", None)
+    logging.getLogger("pipeline").info(
+        "story restarted from the default branch",
+        extra={"plan": plan_name, "story_key": story_key, "branch": branch},
+    )
+    _home._notify_user(
+        plan_name,
+        f"story {story_key} restarted from the default branch: its earlier work "
+        "was not found on this host or on the remote, so it starts again",
+        story_key=story_key,
+        severity="warning",
+        event="story_restarted_from_scratch",
+        dedup_key=f"story_restarted_from_scratch:{story_key}",
+    )
     return None
 
 

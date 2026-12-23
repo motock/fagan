@@ -23,6 +23,7 @@ import pytest
 from pipeline import (
     concurrency,
     detached_grade,
+    dispatch_lease,
     leases,
     merge_reverify,
     review_job,
@@ -389,3 +390,69 @@ def test_test_author_phase_of_another_instance_does_not_count_when_not_shared(
     _store_is_shared(monkeypatch, shared=False)
     assert concurrency._has_live_test_author_phase(_story_with_phase(os.getpid(), OTHER)) is False
     assert sent_signals == []
+
+
+# -- dispatch lease owner: lease_is_live ------------
+
+
+def _lease_story(*, pid: int, instance: str | None, expires_in_hours: float) -> dict:
+    story: dict = {
+        "dispatch_lease_owner_pid": pid,
+        "dispatch_lease_expires_at": (
+            datetime.now(UTC) + timedelta(hours=expires_in_hours)
+        ).isoformat(),
+    }
+    if instance is not None:
+        story["dispatch_lease_owner_instance"] = instance
+    return story
+
+
+def test_lease_of_another_instance_is_re_claimable_at_once_when_not_shared(
+    monkeypatch: pytest.MonkeyPatch, sent_signals: list
+) -> None:
+    _store_is_shared(monkeypatch, False)
+    story = _lease_story(pid=os.getpid(), instance=OTHER, expires_in_hours=1)
+
+    assert dispatch_lease.lease_is_live(story) is False
+    assert sent_signals == []
+
+
+def test_lease_of_another_instance_stays_live_until_expiry_when_shared(
+    monkeypatch: pytest.MonkeyPatch, sent_signals: list
+) -> None:
+    _store_is_shared(monkeypatch, True)
+    with _reaped_pid() as pid:
+        story = _lease_story(pid=pid, instance=OTHER, expires_in_hours=1)
+
+        assert dispatch_lease.lease_is_live(story) is True
+    assert sent_signals == []
+
+
+def test_lease_of_another_instance_expires_on_its_own_clock_when_shared(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _store_is_shared(monkeypatch, True)
+    story = _lease_story(pid=os.getpid(), instance=OTHER, expires_in_hours=-1)
+
+    assert dispatch_lease.lease_is_live(story) is False
+
+
+@pytest.mark.parametrize("shared", [True, False], ids=["shared", "not-shared"])
+def test_lease_of_this_instance_with_reaped_owner_is_re_claimable(
+    monkeypatch: pytest.MonkeyPatch, shared: bool
+) -> None:
+    _store_is_shared(monkeypatch, shared)
+    with _reaped_pid() as pid:
+        story = _lease_story(pid=pid, instance=THIS, expires_in_hours=1)
+
+        assert dispatch_lease.lease_is_live(story) is False
+
+
+def test_lease_with_no_owner_instance_is_probed_locally(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _store_is_shared(monkeypatch, False)
+    with _reaped_pid() as pid:
+        story = _lease_story(pid=pid, instance=None, expires_in_hours=1)
+
+        assert dispatch_lease.lease_is_live(story) is False

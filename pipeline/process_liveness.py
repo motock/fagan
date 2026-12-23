@@ -14,8 +14,7 @@ from __future__ import annotations
 
 import enum
 import os
-from collections.abc import Callable
-from typing import Any, TypeGuard
+from typing import TypeGuard
 
 from pipeline import instance as instance_identity
 from pipeline import leases, process_tree
@@ -60,19 +59,6 @@ def owner_state(pid: object, instance: object) -> Owner:
     if may_signal(instance):
         return Owner.RUNNING if pid_is_running(pid) else Owner.GONE
     return _other_instance_owner()
-
-
-def is_running_for(pid: object, instance: object, local_probe: Callable[[Any], bool]) -> bool:
-    """Whether a pid recorded with ``instance`` counts as running for the caller.
-
-    A record this instance wrote, or one with no instance, is answered by the
-    caller's own ``local_probe``, so the answer is what it was before. A record
-    from another instance is never probed locally: ELSEWHERE and RUNNING both
-    count as running, GONE does not. Nothing here signals.
-    """
-    if may_signal(instance):
-        return local_probe(pid)
-    return owner_state(pid, instance) is not Owner.GONE
 
 
 def may_signal(instance: object) -> bool:

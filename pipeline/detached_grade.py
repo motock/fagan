@@ -179,6 +179,18 @@ def _with_xdist_workers(cmd, workers):
     return [*cmd, "-n", str(workers)]
 
 
+def _grade_pid_running(pid: int, instance: object, probe) -> bool:
+    """Whether a detached grade pid counts as running for this caller.
+
+    A pid this instance recorded, or one with no instance, goes to ``probe``.
+    A pid another instance recorded is never probed: it counts as running
+    while the lease store is shared, and as gone otherwise.
+    """
+    if process_liveness.may_signal(instance):
+        return probe(pid)
+    return process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE
+
+
 def _is_pid_alive(pid: int) -> bool:
     """Is *pid* a live, non-zombie process?
 
@@ -246,7 +258,7 @@ def live_grade_count(exclude_plan: str | None = None) -> int:
                 stories.append(data)
         for story in stories:
             grade_pid = story.get(_GRADE_PID_FIELD)
-            if grade_pid is None or not process_liveness.is_running_for(
+            if grade_pid is None or not _grade_pid_running(
                 grade_pid, story.get("grading_instance"), _is_pid_alive
             ):
                 continue
@@ -643,7 +655,7 @@ def _detached_grade_lifecycle(story, story_key, pid, worktree, manifest,
         # Same probe as live_grade_count: os.kill(pid, 0) then ps -o stat=
         # (os.kill succeeds for zombies too). Factored out so the concurrency
         # cap and this poll cannot disagree on what "alive" means.
-        grading_alive = process_liveness.is_running_for(
+        grading_alive = _grade_pid_running(
             grading_pid, story.get("grading_instance"), inp.probe
         )
 

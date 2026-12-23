@@ -40,6 +40,7 @@ import os
 from datetime import UTC, datetime, timedelta
 
 from . import instance as instance_identity
+from . import process_liveness
 
 _DEFAULT_TTL_S = 1800
 # Sane upper cap on any resolved TTL: 30 days. Comfortably below
@@ -148,6 +149,13 @@ def _owner_is_alive(story: dict) -> bool:
     pid = story.get("dispatch_lease_owner_pid")
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
         return True
+
+    # An owner another instance recorded is never probed here: its pid names
+    # nothing on this host. It is alive while the lease store is shared (the
+    # lease expiry still ends it), and gone otherwise.
+    instance = story.get("dispatch_lease_owner_instance")
+    if not process_liveness.may_signal(instance):
+        return process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE
 
     try:
         os.kill(pid, 0)

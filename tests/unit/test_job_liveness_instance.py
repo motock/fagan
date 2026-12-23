@@ -8,6 +8,7 @@ when it is not. Every site below gets the same matrix.
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -457,3 +458,97 @@ def test_lease_with_no_owner_instance_is_probed_locally(
         story = _lease_story(pid=pid, instance=None, expires_in_hours=1)
 
         assert dispatch_lease.lease_is_live(story) is False
+
+
+# -- detached grade: collect ------------------------------------------------
+
+GRADE_RESULT = {"returncode": 0, "stdout": "passed", "stderr": ""}
+
+
+def _write_grade_result(tmp_path: Path) -> str:
+    path = tmp_path / "grade.json"
+    path.write_text(json.dumps(GRADE_RESULT), encoding="utf-8")
+    return str(path)
+
+
+@pytest.mark.parametrize(
+    ("instance", "shared", "pid_alive_here", "expected"),
+    [
+        (THIS, None, True, None),
+        (THIS, None, False, GRADE_RESULT),
+        (None, None, False, GRADE_RESULT),
+        (OTHER, True, True, None),
+        (OTHER, False, True, GRADE_RESULT),
+        (OTHER, False, False, GRADE_RESULT),
+    ],
+    ids=[
+        "this-instance-alive",
+        "this-instance-gone",
+        "no-instance-gone",
+        "other-shared-alive-here",
+        "other-not-shared-alive-here",
+        "other-not-shared-gone-here",
+    ],
+)
+def test_collect_grade_judges_a_grade_by_instance(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sent_signals: list,
+    instance: str | None, shared: bool | None, pid_alive_here: bool, expected: dict | None,
+) -> None:
+    if shared is not None:
+        _store_is_shared(monkeypatch, shared)
+    result_path = _write_grade_result(tmp_path)
+    with _reaped_pid() as gone_pid:
+        pid = os.getpid() if pid_alive_here else gone_pid
+        got = detached_grade._collect_grade(
+            detached_grade.collect_detached_grade, pid, result_path, instance,
+        )
+    assert got == expected
+    assert sent_signals == []
+
+
+def test_collect_grade_never_hands_another_instance_pid_to_the_local_collector(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _store_is_shared(monkeypatch, shared=False)
+
+    def local_collector(pid: int, result_path: str) -> dict | None:
+        raise AssertionError("a grade from another instance must not be probed locally")
+
+    got = detached_grade._collect_grade(
+        local_collector, os.getpid(), _write_grade_result(tmp_path), OTHER,
+    )
+    assert got == GRADE_RESULT
+
+
+def test_collect_grade_of_another_instance_stays_pending_when_shared(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _store_is_shared(monkeypatch, shared=True)
+    with _reaped_pid() as gone_pid:
+        got = detached_grade._collect_grade(
+            detached_grade.collect_detached_grade, gone_pid, _write_grade_result(tmp_path), OTHER,
+        )
+    assert got is None
+
+
+def test_grade_collect_reads_a_foreign_grade_result_without_local_probe(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _store_is_shared(monkeypatch, shared=False)
+    monkeypatch.setattr(detached_grade, "_grade_persist", lambda _inp: None)
+    story = {
+        "status": "in_progress",
+        "grading_result_path": _write_grade_result(tmp_path),
+        "grading_instance": OTHER,
+        "grading_started_at": _started_ago(0.0),
+    }
+    inp = SimpleNamespace(
+        story=story,
+        exports={"collect_detached_grade": detached_grade.collect_detached_grade},
+        pid=None,
+        test_cmd=["pytest"],
+    )
+    early, test_result = detached_grade._grade_collect(inp, os.getpid())
+    assert early is None
+    assert test_result.returncode == 0
+    assert test_result.stdout == "passed"

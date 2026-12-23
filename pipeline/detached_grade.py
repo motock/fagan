@@ -363,6 +363,10 @@ def collect_detached_grade(pid: int, result_path: str) -> dict | None:
         alive = True
     if alive:
         return None
+    return _read_finished_grade(result_path)
+
+
+def _read_finished_grade(result_path: str) -> dict:
     fail_closed = {
         "returncode": 1,
         "stdout": "",
@@ -376,6 +380,21 @@ def collect_detached_grade(pid: int, result_path: str) -> dict | None:
     if not isinstance(data, dict):
         return fail_closed
     return data
+
+
+def _collect_grade(collector: Callable, pid: int, result_path: str, instance: object) -> dict | None:
+    """Collect a grade, judging its pid by the instance that wrote it.
+
+    A grade this instance wrote, or one with no instance, goes to the collector
+    unchanged. A grade from another instance is never probed here: its pid may
+    name an unrelated process on this host. It counts as running while the lease
+    store is shared (None, keep polling); otherwise it is read as finished.
+    """
+    if process_liveness.may_signal(instance):
+        return collector(pid, result_path)
+    if process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE:
+        return None
+    return _read_finished_grade(result_path)
 
 
 @dataclass(frozen=True)
@@ -561,7 +580,9 @@ def _grade_collect(inp: _GradeInputs, grading_pid):
     grade_result_path = story.get("grading_result_path")
     collected = None
     if collector is not None and grade_result_path:
-        collected = collector(grading_pid, grade_result_path)
+        collected = _collect_grade(
+            collector, grading_pid, grade_result_path, story.get("grading_instance")
+        )
     fail_closed = {
         "returncode": 1,
         "stdout": "",

@@ -544,7 +544,7 @@ def run_daemon(
     ``pipeline.server.advance_all_plans``; tests pass their own instead of
     patching the server module.
     """
-    from pipeline import leases, scheduler_lease
+    from pipeline import instance_heartbeat, leases, scheduler_lease
 
     from .authorization import activate_authorizer
     from .log_format import configure_logging_from_env
@@ -612,6 +612,8 @@ def run_daemon(
     except leases.LeaseError as exc:
         print(f"scheduler_daemon: lease store unavailable: {exc}", file=sys.stderr)
         return 1
+    # Before standing by, so a standby instance beats too.
+    heartbeat_stop = instance_heartbeat.start_for_process()
     if store.shared:
         try:
             ttl_s = scheduler_lease.ttl_from_env()
@@ -623,6 +625,7 @@ def run_daemon(
         signal(_signal_module.SIGTERM, lambda _signum, _frame: stop_event.set())
         signal(_signal_module.SIGINT, lambda _signum, _frame: stop_event.set())
         if not scheduler_lease.stand_by(lease, host_state, stop_event, stop_event.wait):
+            _set_if_started(heartbeat_stop)
             return 0
         lease.start_renewing(renewer_stop)
 
@@ -668,9 +671,16 @@ def run_daemon(
     if lease is not None:
         renewer_stop.set()
         lease.release()
+    _set_if_started(heartbeat_stop)
     stop_runtime()
     stop_consumers()
     return 0
+
+
+def _set_if_started(stop: threading.Event | None) -> None:
+    # The lease is left to expire, not released: a sibling process may still run.
+    if stop is not None:
+        stop.set()
 
 
 if __name__ == "__main__":

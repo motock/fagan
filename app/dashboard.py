@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -103,6 +105,7 @@ from app.story_replay import build_replay_events  # noqa: F401
 from pipeline import (
     config_provenance,
     guard_liveness,
+    instance_heartbeat,
     preflight,
     repo_read_access,
     story_metrics,
@@ -153,6 +156,16 @@ USAGE_STATE_PATH = LiveRef("USAGE_STATE_PATH")
 WORKTREE_ROOT = LiveRef("WORKTREE_ROOT")
 STATIC_DIR = Path(__file__).parent.parent / "static"
 
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # The heartbeat runs for the life of the server; the stop event is the clean-shutdown path.
+    heartbeat_stop = instance_heartbeat.start_for_process()
+    yield
+    if heartbeat_stop is not None:
+        heartbeat_stop.set()
+
+
 # The API key gate is enforced by middleware scoped to the "/api/" prefix,
 # not an app-level FastAPI dependency covering every route. The index route
 # ("/") is what injects the key into the page for the browser to use on
@@ -167,7 +180,7 @@ STATIC_DIR = Path(__file__).parent.parent / "static"
 # server or a loopback alias, so DNS rebinding cannot read the injected key.
 # A reverse proxy must forward the bound address as the upstream Host (nginx:
 # `proxy_set_header Host 127.0.0.1:8000;`); the default `$host` form gets 403.
-app = FastAPI(title="Agent Pipeline Dashboard", version=api_contract.API_VERSION, **api_contract.docs_kwargs())
+app = FastAPI(title="Agent Pipeline Dashboard", version=api_contract.API_VERSION, lifespan=_lifespan, **api_contract.docs_kwargs())
 _service = PipelineService()
 
 # ADR 0009 identity seam: the one provider the dashboard resolves credentials

@@ -17,12 +17,14 @@ from pathlib import Path
 from typing import Any
 
 from . import agent_callback_launch, agent_callback_token, process_tree
+from . import instance as instance_identity
 from .manifest_revision import StaleManifestError
 
 # The story fields a launch records once the agent is running.
 _LAUNCH_FIELDS = (
     "status",
     "pid",
+    "pid_instance",
     "dispatched_at",
     "worktree",
     "log",
@@ -166,6 +168,8 @@ def spawn_agent(
     story["status"] = "in_progress"
     story.pop("conflict_handoff", None)
     story["pid"] = handle.pid
+    # The instance that wrote the pid: a pid names a process only on that instance.
+    story["pid_instance"] = instance_identity.instance_id()
     story["dispatched_at"] = _home.datetime.now(_home.UTC).isoformat()
     story["worktree"] = str(worktree_path)
     story["log"] = str(log_path)

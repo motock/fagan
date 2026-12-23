@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from . import bound_records, job_watch, server_bindings, tenant_exec
+from . import instance as instance_identity
 from .build_detect import failed_node_ids
 from .host_state import build_host_state
 from .settings_resolve import SAFE_DEFAULT_SOURCE
@@ -503,6 +504,7 @@ def _grade_start(inp: _GradeInputs):
         # exactly what this path did before the detached hand-off.
         return None, None
     inp.story["grading_pid"] = grade_pid
+    inp.story["grading_instance"] = instance_identity.instance_id()
     inp.story["grading_started_at"] = datetime.now(UTC).isoformat()
     inp.story["grading_result_path"] = str(result_path)
     job_watch.register(inp.plan_name, inp.story_key, str(result_path))
@@ -580,6 +582,7 @@ def _grade_collect(inp: _GradeInputs, grading_pid):
     # instead of re-collecting a stale result file. collected_at records
     # when the verdict was merged so later ticks key on the cleared state.
     story.pop("grading_pid", None)
+    story.pop("grading_instance", None)
     story.pop("grading_started_at", None)
     story.pop("grading_result_path", None)
     story["collected_at"] = datetime.now(UTC).isoformat()

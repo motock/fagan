@@ -201,7 +201,7 @@ def _escalate_to_claude(manifest: dict, plan_name: str, story_key: str) -> None:
         story["model"] = model
     story["escalated"] = True
     story["status"] = "todo"
-    for key in ("pid", "worktree", "log", "dispatch_attempts", "dispatch_error",
+    for key in ("pid", "pid_instance", "worktree", "log", "dispatch_attempts", "dispatch_error",
                 "step_cap_streak", "step_cap_streak_model",
                 "infra_failure_streak", "infra_failure_streak_model"):
         story.pop(key, None)
@@ -269,7 +269,7 @@ def _escalate_to_local_fallback_model(
     story["model"] = fallback_model
     story["tried_fallback_model"] = True
     story["status"] = "todo"
-    for key in ("pid", "worktree", "log", "dispatch_attempts", "dispatch_error",
+    for key in ("pid", "pid_instance", "worktree", "log", "dispatch_attempts", "dispatch_error",
                 "dispatched_model"):
         story.pop(key, None)
     bound_records.put_manifest(_store, plan_name, manifest)

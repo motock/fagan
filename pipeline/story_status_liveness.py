@@ -5,6 +5,7 @@ Extracted verbatim from pipeline/story_status.py (behavior-preserving move).
 Each phase returns a finished result dictionary, or None meaning "continue".
 """
 
+import logging
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,6 +19,8 @@ from . import (
     worktree_files,
 )
 from .config import STEP_CAP_FALLBACK_THRESHOLD
+
+logger = logging.getLogger("pipeline")
 
 
 def check_process_liveness(
@@ -193,6 +196,53 @@ def _watchdog_model_fallback(
             "pid": pid,
         }
     return None
+
+
+def check_worktree_lost(
+    plan_name: str,
+    story_key: str,
+    story: dict[str, Any],
+    manifest: dict[str, Any],
+    pid: int,
+    worktree: Any,
+) -> dict[str, Any] | None:
+    """Hand a story whose worktree is not on this host to resume; None otherwise.
+
+    Called once the agent is judged not running. The story keeps its place:
+    dispatch_attempts, pid and pid_instance are untouched, and the next dispatch
+    resumes from the story's branch or starts again from the default branch. A
+    probe error is doubt, so the story is not treated as lost.
+    """
+    try:
+        if _worktree_present(worktree):
+            return None
+    except OSError:
+        return None
+    story["status"] = "interrupted"
+    persistence._notify_user(
+        plan_name,
+        f"{story_key} working copy is not on this host; the story will resume "
+        f"from its branch, or start again from the default branch.",
+        story_key=story_key,
+        severity="warning",
+        event="story_worktree_lost",
+        dedup_key=f"story_worktree_lost:{story_key}",
+    )
+    logger.warning(
+        "story worktree missing; story handed to resume",
+        extra={"plan": plan_name, "story_key": story_key},
+    )
+    return {"status": "interrupted", "pid": pid, "reason": "worktree_lost"}
+
+
+def _worktree_present(worktree: Any) -> bool:
+    """True only for a real directory; a symlink to one does not count."""
+    if not isinstance(worktree, str) or not worktree:
+        return False
+    path = Path(worktree)
+    if path.is_symlink():
+        return False
+    return path.is_dir()
 
 
 def check_empty_launch_log(

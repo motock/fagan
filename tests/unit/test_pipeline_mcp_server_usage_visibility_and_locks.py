@@ -876,6 +876,7 @@ def test_check_story_status_passing_tests_is_not_done(plan_dir, monkeypatch):
     ready for review — conflating the two lets it both skip review (never
     retried, since advance_pipeline only re-checks "in_progress" stories)
     and falsely satisfy other stories' dependency gate before it merges."""
+    (plan_dir / "wt").mkdir()
     _write_manifest(plan_dir, "cs", {
         "S1": {"summary": "thing", "status": "in_progress",
                "pid": 4242, "worktree": str(plan_dir / "wt")},

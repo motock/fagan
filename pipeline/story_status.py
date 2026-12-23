@@ -31,6 +31,7 @@ from .config import (
 from .detached_grade import (
     GRADE_WRAPPER,  # noqa: F401
     _baseline_exempted_failures,  # noqa: F401
+    _grade_forget_bookkeeping,
     collect_detached_grade,  # noqa: F401
     start_detached_grade,  # noqa: F401
 )
@@ -48,7 +49,11 @@ from .parsers import (
 from .rebrief import append_cleanup_guidance  # noqa: F401
 from .story_fields import merge_into_fresh_manifest
 from .story_status_failures import check_infra_failure, check_step_cap
-from .story_status_liveness import check_empty_launch_log, check_process_liveness
+from .story_status_liveness import (
+    check_empty_launch_log,
+    check_process_liveness,
+    check_worktree_lost,
+)
 from .story_status_records import (
     _clear_failure_streaks,
     _record_test_check,  # noqa: F401
@@ -112,6 +117,22 @@ def _set_failed_grade_reason(story: dict[str, Any], check_sha: str | None) -> No
             story["failure_reason"] = unused_code_reason(dead)
 
 
+def _check_agent_and_worktree(plan_name, story_key, story, manifest, pid, story_keys, story_at_entry):
+    """Agent liveness, then the lost-worktree hand-off for a gone agent.
+
+    The lost-worktree result is saved on a fresh copy of the plan, the same way
+    the other post-liveness results are, so only its own fields are written.
+    """
+    result = check_process_liveness(plan_name, story_key, story, manifest, pid)
+    if result is not None:
+        return result
+    result = check_worktree_lost(plan_name, story_key, story, manifest, pid, story.get("worktree"))
+    if result is not None:
+        _grade_forget_bookkeeping(story)
+        _save_story_on_fresh_copy(plan_name, story_key, story, manifest, story_keys, story_at_entry)
+    return result
+
+
 def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
     """
     Check whether a dispatched agent has finished. If complete, runs tests
@@ -137,7 +158,7 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
         return {"status": story["status"], "pid": story["pid"]}
 
     pid = story["pid"]
-    result = check_process_liveness(plan_name, story_key, story, manifest, pid)
+    result = _check_agent_and_worktree(plan_name, story_key, story, manifest, pid, _story_keys, _story_at_entry)
     if result is not None:
         return result
 

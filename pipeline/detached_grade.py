@@ -564,6 +564,14 @@ def _grade_apply_watchdog(story: dict, collected: dict, fail_closed: dict) -> di
     return collected
 
 
+def _grade_forget_bookkeeping(story: dict) -> None:
+    """Drop the grade bookkeeping from a story whose grade will never be collected."""
+    story.pop("grading_pid", None)
+    story.pop("grading_instance", None)
+    story.pop("grading_started_at", None)
+    story.pop("grading_result_path", None)
+
+
 def _grade_collect(inp: _GradeInputs, grading_pid):
     """The detached grade exited: collect its result for the post-grade logic.
 

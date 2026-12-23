@@ -844,7 +844,7 @@ but no second notification is ever emitted. The same summary is also written to 
 
 **Story links.** A story-level notification (`story_parked`, `dispatch_failed`,
 `tests_failed`, `agent_gave_up`, `story_stalled`, `merge_conflict_rework`,
-`story_comment_guidance`, `story_worktree_lost`) carries a direct link, and the Slack and e-mail channels append it as a final
+`story_comment_guidance`) carries a direct link, and the Slack and e-mail channels append it as a final
 `Open: <link>` line. The link is `{origin}{path}?plan=<plan>&story=<story key>`
 (both URL-quoted), built in `pipeline/notification_links.py`. The origin is
 `PIPELINE_DASHBOARD_PUBLIC_URL` (a bare `https` origin, as for the approval

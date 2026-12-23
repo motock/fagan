@@ -41,7 +41,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from . import bound_records
+from . import bound_records, process_liveness
 from .dispatch_lease import lease_is_live
 from .process_tree import _has_proc, _inside, _proc_entry
 
@@ -190,10 +190,16 @@ def recorded_agent_is_running(story) -> bool:
     working directory cannot be read, so the answer is False. Never raises.
     """
     try:
-        if not isinstance(story, dict) or not _has_proc():
+        if not isinstance(story, dict):
             return False
         pid = _recorded_pid(story)
-        if pid is None or pid == os.getpid():
+        if pid is None:
+            return False
+        instance = story.get("pid_instance")
+        if not process_liveness.may_signal(instance):
+            # Recorded by another instance: its pid names nothing we can read here.
+            return process_liveness.owner_state(pid, instance) is process_liveness.Owner.ELSEWHERE
+        if pid == os.getpid() or not _has_proc():
             return False
         worktree = story.get("worktree")
         if not isinstance(worktree, str) or not worktree:
@@ -280,7 +286,9 @@ def executor_fence(plan_name: str, story_key: str, store) -> dict | None:
     if not owner:
         return None
     try:
-        owned_elsewhere = int(owner) != os.getpid()
+        owned_elsewhere = int(owner) != os.getpid() or not process_liveness.may_signal(
+            story.get("dispatch_lease_owner_instance")
+        )
     except (TypeError, ValueError):
         return None
     if not owned_elsewhere:

@@ -5,37 +5,32 @@ Extracted verbatim from pipeline/story_status.py (behavior-preserving move).
 Each phase returns a finished result dictionary, or None meaning "continue".
 """
 
-import os
-import subprocess
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, persistence, server_bindings, worktree_files
+from . import (
+    bound_records,
+    persistence,
+    process_liveness,
+    server_bindings,
+    worktree_files,
+)
 from .config import STEP_CAP_FALLBACK_THRESHOLD
 
 
 def check_process_liveness(
     plan_name: str, story_key: str, story: dict[str, Any], manifest: dict[str, Any], pid: int
 ) -> dict[str, Any] | None:
-    """Return the running/watchdog result while the agent process is alive, else None."""
-    try:
-        os.kill(pid, 0)
-        # os.kill succeeds for zombie (defunct) processes too — check ps stat
-        ps = subprocess.run(
-            ["ps", "-p", str(pid), "-o", "stat="],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        stat = ps.stdout.strip()
-        if stat and not stat.startswith("Z"):
-            return _alive_result(plan_name, story_key, story, manifest, pid)
-        # process is zombie or gone — fall through to test detection
-    except ProcessLookupError:
-        pass
-    return None
+    """Return the running/watchdog result while the agent process is alive, else None.
+
+    An agent recorded by another instance counts as running here: it is never
+    probed locally, and a zombie or missing local pid is not evidence of it.
+    """
+    if process_liveness.owner_state(pid, story.get("pid_instance")) is process_liveness.Owner.GONE:
+        return None
+    return _alive_result(plan_name, story_key, story, manifest, pid)
 
 
 def _alive_result(
@@ -93,6 +88,10 @@ def _watchdog_kill(
     watchdog_summary: str,
     dispatch_error: str | None,
 ) -> dict[str, Any]:
+    # An agent recorded by another instance is not ours to terminate, and its
+    # idle time is read from this host's files, so it is never watchdog-killed.
+    if process_liveness.owner_state(pid, story.get("pid_instance")) is process_liveness.Owner.ELSEWHERE:
+        return {"status": "running", "pid": pid}
     # OA2-03: every termination path must increment a counter
     # that participates in a streak/cap, or a story that keeps
     # hanging resumes the same struggling model forever.

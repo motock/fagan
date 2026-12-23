@@ -11,12 +11,11 @@ rather than in wedge.py.
 ``collect_story_wedge_signals`` measures one dispatched story's wedge
 signals:
 
-- ``pid_alive``: three-valued liveness. True (process alive), False (dead OR
-  zombie -- pipeline/story_status.py establishes that os.kill(pid, 0)
-  succeeds for defunct processes and only a ``ps -o stat=`` value starting
-  with Z distinguishes them, so both collapse into False), or None (story
-  has no int pid / liveness unknown). A string pid like "12345" is not
-  trusted; liveness is never consulted for it.
+- ``pid_alive``: three-valued liveness, judged by ``process_liveness`` on the
+  instance recorded beside the pid. True (running here, or recorded by another
+  instance), False (dead OR zombie on this instance -- both collapse into
+  False), or None (story has no int pid / liveness unknown). A string pid like
+  "12345" is not trusted; liveness is never consulted for it.
 - ``activity_age_seconds``: time.time() minus the NEWEST (max) activity time
   across the story's journal and its worktree's agent.log -- the most recent
   activity wins, so a fresh agent.log outranks an old journal -- or None
@@ -27,7 +26,7 @@ signals:
   this module no longer knows where a journal lives; the agent.log half
   stays because that is a worktree artifact, not a store record.
 
-Bounded cost per story: one ``ps -p`` subprocess (only for int pids) and at
+Bounded cost per story: one process-table probe (only for int pids) and at
 most two activity reads (one store read of the journal, one agent.log stat).
 Stories with no pid and no readable activity files short-circuit cheaply to
 ``{"pid_alive": None, "activity_age_seconds": None}``.
@@ -43,12 +42,11 @@ from __future__ import annotations
 
 import logging
 import os
-import subprocess
 import time
 from pathlib import Path
 from typing import cast
 
-from . import bound_records, config, worktree_files
+from . import bound_records, config, process_liveness, worktree_files
 
 # Server-owned names are resolved at CALL time through the live
 # pipeline.server binding (the _ServerRef pattern from pipeline/concurrency.py
@@ -64,32 +62,14 @@ _notify_user = _ModuleRef("pipeline.persistence", "_notify_user")
 _store = _ServerRef("_store")
 
 
-def _pid_is_alive(pid: int) -> bool | None:
-    """Three-valued liveness for a dispatched agent pid.
+def _pid_is_alive(pid: int, instance: str | None = None) -> bool | None:
+    """Liveness for a dispatched agent pid recorded with ``instance``.
 
-    Pattern copied from pipeline/story_status.py (liveness: os.kill(pid, 0),
-    which succeeds for zombie/defunct processes too, then ``ps -p <pid> -o
-    stat=`` where a stat starting with Z means zombie) and
-    pipeline/concurrency.py (PermissionError means the process exists but
-    belongs to another user, so treat it as alive rather than dead).
+    False only when the pid is GONE here: a zombie or a missing process. An
+    agent recorded by another instance is ELSEWHERE, which reads as alive, so
+    it never gets a dead_pid wedge reason.
     """
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        # Process exists but we can't signal it (owned by another user).
-        # Trust that it's alive, exactly like concurrency.py's slot accounting.
-        return True
-    # os.kill succeeds for zombie (defunct) processes too -- check ps stat.
-    ps = subprocess.run(
-        ["ps", "-p", str(pid), "-o", "stat="],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    stat = ps.stdout.strip()
-    return bool(stat) and not stat.startswith("Z")
+    return process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE
 
 
 def _journal_key_for(plan_name: str, story_key: str, story: dict) -> str | None:
@@ -186,7 +166,9 @@ def collect_story_wedge_signals(plan_name: str, story_key: str, story: dict) -> 
     """
     pid = story.get("pid")
     is_int_pid = isinstance(pid, int) and not isinstance(pid, bool)
-    pid_alive = _pid_is_alive(cast(int, pid)) if is_int_pid else None  # is_int_pid checked pid's type
+    pid_alive = (
+        _pid_is_alive(cast(int, pid), story.get("pid_instance")) if is_int_pid else None
+    )  # is_int_pid checked pid's type
 
     now = time.time()
     newest_mtime: float | None = None

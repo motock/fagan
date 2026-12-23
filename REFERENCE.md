@@ -250,6 +250,21 @@ logged, and the remote branch is never touched.
 
 ---
 
+## Restarting a resumed story whose branch is gone
+
+A resumed dispatch restores a removed worktree from `agent/<key>` when that
+branch exists locally or on origin; if it cannot, it is refused with
+`worktree_restore_failed` and the agent never starts in an empty directory.
+
+When the worktree is gone **and** `agent/<key>` exists neither locally nor on
+origin, the story's earlier work is not on this host or the remote, so dispatch
+starts it again from the default branch: it creates a fresh worktree on a new
+`agent/<key>` branch and sends one `story_restarted_from_scratch` warning
+notification. An origin that cannot be reached is not treated as "no branch",
+so that case is still refused with `worktree_restore_failed`.
+
+---
+
 ## Plan pausing and story diff tools
 
 These tools were added after the reference above was written. Each one also

@@ -25,6 +25,7 @@ from pipeline import (
     bound_records,
     concurrency,
     dispatch,
+    dispatch_lease,
     dispatch_spawn,
     escalation,
     instance,
@@ -294,6 +295,50 @@ def test_record_dispatch_failure_removes_the_owner_instance_with_the_owner_pid(s
     story = server_store.get_manifest(PLAN)["stories"][STORY]
     for field in LEASE_FIELDS:
         assert field not in story
+
+
+def test_claim_dispatch_lease_records_this_instance_beside_the_owner_pid():
+    story = {}
+
+    assert dispatch_lease.claim_dispatch_lease(story, now=NOW) is True
+
+    assert story["dispatch_lease_owner_pid"] == os.getpid()
+    assert story["dispatch_lease_owner_instance"] == INSTANCE
+
+
+def test_rejected_claim_on_a_live_lease_leaves_the_owner_instance_unchanged():
+    story = {
+        "dispatch_lease_expires_at": LIVE_EXPIRY,
+        "dispatch_lease_owner_pid": os.getpid(),
+        "dispatch_lease_owner_instance": "other-instance",
+    }
+
+    assert dispatch_lease.claim_dispatch_lease(story, now=NOW) is False
+
+    assert story["dispatch_lease_owner_instance"] == "other-instance"
+
+
+def test_claim_with_a_malformed_instance_id_raises_and_leaves_the_lease_unwritten(monkeypatch):
+    monkeypatch.setenv(instance.ENV_VAR, "BAD ID!")
+    instance.reset_for_tests()
+    story = {}
+
+    with pytest.raises(ValueError):
+        dispatch_lease.claim_dispatch_lease(story, now=NOW)
+
+    assert story == {}
+
+
+def test_dispatch_claim_persists_the_owner_instance_in_the_manifest(server_store):
+    server_store.save_manifest(PLAN, {"stories": {STORY: {"status": "todo"}}})
+
+    claimed = advance_ready_dispatch._claim_for_dispatch(PLAN, STORY)
+    assert claimed is not None
+    bound_records.put_manifest(server_store, PLAN, claimed)
+
+    story = server_store.get_manifest(PLAN)["stories"][STORY]
+    assert story["dispatch_lease_owner_pid"] == os.getpid()
+    assert story["dispatch_lease_owner_instance"] == INSTANCE
 
 
 # ---------------------------------------------------------------------------

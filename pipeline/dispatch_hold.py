@@ -14,9 +14,9 @@ holds a value that is not a bool, is held, with one WARNING.
 from __future__ import annotations
 
 import logging
-import os
 from typing import Any
 
+from pipeline import process_liveness
 from pipeline.concurrency import _has_live_test_author_phase
 from pipeline.settings_store import deployment_wide_namespaces, read_deployment_setting
 
@@ -57,21 +57,22 @@ def pause_reason(held: bool) -> dict[str, str]:
 
 
 def _pid_alive(pid: Any) -> bool:
+    """True when a pid recorded by this instance names a running agent here."""
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    return process_liveness.pid_is_running(pid)
 
 
 def _is_running(story: dict) -> bool:
     if _has_live_test_author_phase(story):
         return True
-    return story.get("status") == "in_progress" and _pid_alive(story.get("pid"))
+    if story.get("status") != "in_progress":
+        return False
+    pid = story.get("pid")
+    instance = story.get("pid_instance")
+    if process_liveness.may_signal(instance):
+        return _pid_alive(pid)
+    return process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE
 
 
 def running_agents(store: Any) -> dict[str, Any]:

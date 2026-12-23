@@ -14,11 +14,10 @@ pipeline/dispatch.py and pipeline/merge.py.
 """
 
 import logging
-import os
 import re
 from typing import Any
 
-from . import access_hooks, bound_records, cross_plan, plan_approval, review_job  # noqa: F401  (access_hooks re-exported)
+from . import access_hooks, bound_records, cross_plan, plan_approval, process_liveness, review_job  # noqa: F401  # isort: skip  (access_hooks re-exported)
 from . import merge as _merge_mod  # noqa: F401  (read by advance_merge via _ModuleRef)
 from .advance_failed_stories import poll_running_stories
 from .advance_merge import (
@@ -380,12 +379,8 @@ def _count_on_device_in_progress_agents() -> int:
                 continue
             if story.get("status") != "in_progress" or "pid" not in story:
                 continue
-            try:
-                os.kill(story["pid"], 0)
-            except ProcessLookupError:
+            if process_liveness.owner_state(story["pid"], story.get("pid_instance")) is process_liveness.Owner.GONE:
                 continue
-            except PermissionError:
-                pass
             if _story_dispatch_is_on_device(story):
                 count += 1
     return count

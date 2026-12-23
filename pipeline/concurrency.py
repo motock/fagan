@@ -25,7 +25,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import bound_records, leases, plan_lease
+from . import bound_records, leases, plan_lease, process_liveness
 from .host_state import build_host_state
 
 # Same convention as the rest of the package (pipeline/advance_pool.py,
@@ -135,14 +135,16 @@ def _count_in_progress_agents() -> int:
                 continue
             if story.get("status") != "in_progress" or "pid" not in story:
                 continue
-            try:
-                os.kill(story["pid"], 0)
-            except ProcessLookupError:
+            if _agent_is_gone(story):
                 continue
-            except PermissionError:
-                pass
             count += 1
     return count
+
+
+def _agent_is_gone(story: dict) -> bool:
+    """True when the story's recorded agent pid is not running on the instance that owns it."""
+    state = process_liveness.owner_state(story["pid"], story.get("pid_instance"))
+    return state is process_liveness.Owner.GONE
 
 
 def _reap_zombie_in_progress_stories() -> int:
@@ -185,27 +187,20 @@ def _reap_zombie_in_progress_stories() -> int:
             for story in manifest.get("stories", {}).values():
                 if story.get("status") != "in_progress" or "pid" not in story:
                     continue
-                try:
-                    os.kill(story["pid"], 0)
-                    # pid is alive — leave the story alone.
+                # Running, or recorded by another instance: leave the story alone.
+                if not _agent_is_gone(story):
                     continue
-                except ProcessLookupError:
-                    # Zombie: agent exited but no one updated the manifest.
-                    # Reap so the slot frees up and the story becomes
-                    # dispatchable on the next tick. Setting status back to
-                    # todo is the correct recovery — the work is unfinished
-                    # and needs another agent pass; we don't have signal that
-                    # it's the model's fault vs a harness crash, so don't
-                    # penalize it with 'failed'.
-                    story["status"] = "todo"
-                    story.pop("pid", None)
-                    story.pop("pid_instance", None)
-                    changed = True
-                    reaped += 1
-                except PermissionError:
-                    # Process exists but we can't signal it (owned by another
-                    # user). Trust that it's alive and don't reap.
-                    continue
+                # Agent exited but no one updated the manifest: reap so the
+                # slot frees up and the story becomes dispatchable on the next
+                # tick. Setting status back to todo is the correct recovery —
+                # the work is unfinished and needs another agent pass; we
+                # don't have signal that it's the model's fault vs a harness
+                # crash, so don't penalize it with 'failed'.
+                story["status"] = "todo"
+                story.pop("pid", None)
+                story.pop("pid_instance", None)
+                changed = True
+                reaped += 1
             if changed:
                 bound_records.put_manifest(_store, plan_name, manifest)
     return reaped

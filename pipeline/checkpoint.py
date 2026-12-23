@@ -19,11 +19,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, checkpoint_drop, process_tree, usage_drop, worktree_files
+from . import bound_records, checkpoint_drop, process_liveness, process_tree, usage_drop, worktree_files  # isort: skip
 from .git_ops import _commit_wip
 from .store_records import InvalidRecordKeyError
 
 logger = logging.getLogger(__name__)
+
+#: Returned by _terminate_and_checkpoint, in place of a commit sha, when the
+#: agent's pid was recorded by another instance that may still run it: nothing
+#: is signalled, snapshotted or recorded, and the story keeps its status.
+OWNED_BY_ANOTHER_INSTANCE = "owned_by_another_instance"
 
 
 def _append_journal(plan_name: str, story_key: str, record: dict) -> None:
@@ -193,19 +198,31 @@ def _terminate_and_checkpoint(
     """SIGTERM the dispatched process, checkpoint its worktree, journal the
     event, and mark the story interrupted (dispatch-eligible for resume).
     Shared by interrupt_story (manual) and check_story_status's dispatch
-    watchdog (automatic, on a hung process past DISPATCH_WATCHDOG_SECONDS)."""
-    pid_reused = _pid_started_after_dispatch(pid, story.get("dispatched_at"))
-    # Snapshot before the agent dies: its children are reparented once it is
-    # gone. A reused pid belongs to someone else, so only detached processes
-    # matched by the story id and worktree are taken in that case.
-    tree = process_tree.snapshot(
-        None if pid_reused else pid, story.get("correlation_id"), story.get("worktree"),
-    )
-    if not pid_reused:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError):
-            pass
+    watchdog (automatic, on a hung process past DISPATCH_WATCHDOG_SECONDS).
+
+    A pid recorded by another instance is never signalled or snapshotted here.
+    When that instance may still run it, returns OWNED_BY_ANOTHER_INSTANCE;
+    when it is gone here, terminates as for a pid that already exited."""
+    instance = story.get("pid_instance")
+    if process_liveness.may_signal(instance):
+        pid_reused = _pid_started_after_dispatch(pid, story.get("dispatched_at"))
+        # Snapshot before the agent dies: its children are reparented once it is
+        # gone. A reused pid belongs to someone else, so only detached processes
+        # matched by the story id and worktree are taken in that case.
+        tree = process_tree.snapshot(
+            None if pid_reused else pid, story.get("correlation_id"), story.get("worktree"),
+        )
+        if not pid_reused:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+    else:
+        if process_liveness.owner_state(pid, instance) is process_liveness.Owner.ELSEWHERE:
+            return OWNED_BY_ANOTHER_INSTANCE
+        # Gone here: the pid names no process of ours, so there is nothing to snapshot or signal.
+        pid_reused = True
+        tree = []
     # Stopped here, before the WIP commit, so nothing writes to the worktree
     # while it is committed.
     process_tree.stop(tree)

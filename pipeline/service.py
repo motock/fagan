@@ -663,6 +663,7 @@ class PipelineService(PlanApprovalMixin, plan_export.PlanExportMixin):
         if refusal is not None:
             return refusal
 
+        from .checkpoint import OWNED_BY_ANOTHER_INSTANCE
         from .concurrency import command_lock_wait_seconds
 
         wait_seconds = command_lock_wait_seconds()
@@ -690,6 +691,12 @@ class PipelineService(PlanApprovalMixin, plan_export.PlanExportMixin):
                 step="interrupted",
                 summary="Agent process terminated; checkpointed for resume.",
             )
+            if sha == OWNED_BY_ANOTHER_INSTANCE:
+                return {
+                    "ok": False,
+                    "error": "Agent is running on another instance; not interrupted",
+                    "reason": OWNED_BY_ANOTHER_INSTANCE,
+                }
         _record_interrupt_resolution(plan_name, story_key, was_parked)
         return {"ok": True, "status": "interrupted", "commit": sha}
 

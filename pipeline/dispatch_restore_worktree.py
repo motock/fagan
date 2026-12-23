@@ -4,6 +4,10 @@ An operator clean-up can remove a story's worktree directory while the story is
 unfinished and its branch still exists. Dispatch then needs the worktree back on
 that branch: an empty directory is not a repository, and ``git worktree add -b``
 refuses a branch that already exists.
+
+When the branch exists neither locally nor on origin, the work was lost with
+its host. That case is reported as ``NO_BRANCH`` so the caller can start the
+story again from the default branch; it is never guessed from an unknown answer.
 """
 
 import logging
@@ -16,6 +20,7 @@ from .branch_guard import BranchGuardError, remote_branch_exists
 
 RESTORED = "restored"
 NOT_APPLICABLE = "not_applicable"
+NO_BRANCH = "no_branch"
 FAILED = "failed"
 
 #: Bound on the local read-only git probes, as in dispatch_worktree.py.
@@ -104,8 +109,10 @@ def restore_worktree(repo_root: Path, branch: str, worktree_path: Path) -> Resto
     """Put ``branch`` back in ``worktree_path`` when its directory is absent or empty.
 
     Restores when the path is absent or an empty directory AND the branch exists
-    locally or only on origin. Anything else is ``NOT_APPLICABLE`` and nothing
-    is touched.
+    locally or only on origin. When the path is free and the branch exists in
+    neither place (confirmed, not unknown) the result is ``NO_BRANCH``. An
+    unreachable origin is ``FAILED`` rather than ``NO_BRANCH``, and any other
+    case is ``NOT_APPLICABLE``; none of these touch the path.
     """
     repo_root = Path(repo_root)
     if not _path_is_free(worktree_path):
@@ -115,7 +122,7 @@ def restore_worktree(repo_root: Path, branch: str, worktree_path: Path) -> Resto
         if local is None:
             return RestoreResult(NOT_APPLICABLE)
         if not local and not _origin_has_branch(repo_root, branch):
-            return RestoreResult(NOT_APPLICABLE)
+            return RestoreResult(NO_BRANCH)
         # The removed directory leaves a registration that makes `add` refuse.
         _run_git(repo_root, ["worktree", "prune"], "prune_failed",
                  timeout=_PROBE_TIMEOUT_S)

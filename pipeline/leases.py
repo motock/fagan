@@ -1,9 +1,9 @@
 """Named leases behind a seam, with host-local built-in stores.
 
 Every grant carries an integer token above every token ever granted for that
-name, so a holder whose lease was taken over can be told apart. Nothing calls
-this module yet. A multi-instance deployment supplies a shared store through
-``PIPELINE_LEASE_STORE_PLUGIN``. Owners are never logged.
+name, so a holder whose lease was taken over can be told apart. The scheduler
+and plan leases use it. A multi-instance deployment supplies a shared
+store through ``PIPELINE_LEASE_STORE_PLUGIN``. Owners are never logged.
 """
 
 from __future__ import annotations

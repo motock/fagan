@@ -94,11 +94,17 @@ def _has_live_test_author_phase(story: dict) -> bool:
     alive. Such a story still has a local model loaded, so it occupies a
     concurrency slot although its status is not ``in_progress``. Malformed
     phase values (non-dict, missing/non-int/bool/non-positive pid) are ignored.
+    A phase another instance recorded counts while the lease store is shared.
     """
     phase = story.get("test_author_phase")
     pid = phase.get("pid") if isinstance(phase, dict) else None
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return False
+    instance = phase.get("instance") if isinstance(phase, dict) else None
+    return process_liveness.is_running_for(pid, instance, _pid_exists)
+
+
+def _pid_exists(pid: int) -> bool:
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

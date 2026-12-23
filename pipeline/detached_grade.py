@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import bound_records, job_watch, server_bindings, tenant_exec
+from . import bound_records, job_watch, process_liveness, server_bindings, tenant_exec
 from . import instance as instance_identity
 from .build_detect import failed_node_ids
 from .host_state import build_host_state
@@ -246,7 +246,9 @@ def live_grade_count(exclude_plan: str | None = None) -> int:
                 stories.append(data)
         for story in stories:
             grade_pid = story.get(_GRADE_PID_FIELD)
-            if grade_pid is None or not _is_pid_alive(grade_pid):
+            if grade_pid is None or not process_liveness.is_running_for(
+                grade_pid, story.get("grading_instance"), _is_pid_alive
+            ):
                 continue
             count += 1
             break
@@ -641,7 +643,9 @@ def _detached_grade_lifecycle(story, story_key, pid, worktree, manifest,
         # Same probe as live_grade_count: os.kill(pid, 0) then ps -o stat=
         # (os.kill succeeds for zombies too). Factored out so the concurrency
         # cap and this poll cannot disagree on what "alive" means.
-        grading_alive = inp.probe(grading_pid)
+        grading_alive = process_liveness.is_running_for(
+            grading_pid, story.get("grading_instance"), inp.probe
+        )
 
     # Follow-up ticks must not re-grade an already-graded story: once the
     # post-grade logic has run, the grading bookkeeping is consumed and the

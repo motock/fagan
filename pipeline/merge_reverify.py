@@ -208,18 +208,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _job_pid_running(pid: int, instance: object) -> bool:
-    """Whether a job pid counts as running for this caller.
-
-    A pid this instance recorded, or one with no instance, is probed locally.
-    A pid another instance recorded is never probed: it counts as running
-    while the lease store is shared, and as gone otherwise.
-    """
-    if process_liveness.may_signal(instance):
-        return _pid_alive(pid)
-    return process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE
-
-
 def _pid_alive(pid: int) -> bool:
     """True while *pid* is a live, non-zombie process.
 
@@ -300,7 +288,7 @@ def collect_merge_reverify(job: dict, timeout_s: float) -> dict | None:
     """
     pid = job.get("pid")
     instance = job.get("instance")
-    if isinstance(pid, int) and _job_pid_running(pid, instance):
+    if isinstance(pid, int) and process_liveness.is_running_for(pid, instance, _pid_alive):
         started = _parse_started_at(job)
         age = (_now() - started).total_seconds() if started else None
         # A backwards clock (negative age) and an age exactly at the budget do

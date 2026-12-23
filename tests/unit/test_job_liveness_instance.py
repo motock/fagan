@@ -411,9 +411,10 @@ def test_lease_of_another_instance_is_re_claimable_at_once_when_not_shared(
     monkeypatch: pytest.MonkeyPatch, sent_signals: list
 ) -> None:
     _store_is_shared(monkeypatch, False)
-    story = _lease_story(pid=os.getpid(), instance=OTHER, expires_in_hours=1)
+    with _reaped_pid() as pid:
+        story = _lease_story(pid=pid, instance=OTHER, expires_in_hours=1)
 
-    assert dispatch_lease.lease_is_live(story) is False
+        assert dispatch_lease.lease_is_live(story) is False
     assert sent_signals == []
 
 

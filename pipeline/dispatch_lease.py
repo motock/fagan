@@ -151,11 +151,15 @@ def _owner_is_alive(story: dict) -> bool:
         return True
 
     # An owner another instance recorded is never probed here: its pid names
-    # nothing on this host. It is alive while the lease store is shared (the
-    # lease expiry still ends it), and gone otherwise.
+    # nothing on this host. On a shared lease store that owner may still be
+    # alive, so it counts as alive until the lease expiry ends it. On a store
+    # that is not shared, the pid is still probed locally, as before: the
+    # pinned test_pid_instance_recorded.py rejected-claim case depends on it.
     instance = story.get("dispatch_lease_owner_instance")
-    if not process_liveness.may_signal(instance):
-        return process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE
+    if not process_liveness.may_signal(instance) and (
+        process_liveness.owner_state(pid, instance) is process_liveness.Owner.ELSEWHERE
+    ):
+        return True
 
     try:
         os.kill(pid, 0)

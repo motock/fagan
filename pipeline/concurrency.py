@@ -101,9 +101,7 @@ def _has_live_test_author_phase(story: dict) -> bool:
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return False
     instance = phase.get("instance") if isinstance(phase, dict) else None
-    if process_liveness.may_signal(instance):
-        return _pid_exists(pid)
-    return process_liveness.owner_state(pid, instance) is not process_liveness.Owner.GONE
+    return process_liveness.is_running_for(pid, instance, _pid_exists)
 
 
 def _pid_exists(pid: int) -> bool:

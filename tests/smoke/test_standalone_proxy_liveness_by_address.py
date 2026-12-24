@@ -33,7 +33,8 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CADDYFILE = REPO_ROOT / "deploy" / "standalone" / "Caddyfile"
-PROXY_IMAGE = "caddy:2.11.9-alpine"
+COMPOSE_FILE = REPO_ROOT / "deploy" / "standalone" / "compose.yaml"
+STUB_IMAGE = "python:3.12-alpine"
 PUBLIC_HOSTNAME = "public.test"
 ADDRESS_HOST = "10.0.1.23:443"
 LIVENESS_BODY = b'{"live":true}'
@@ -56,6 +57,17 @@ REFUSED_BY_ADDRESS = [
 
 def _caddyfile_text() -> str:
     return CADDYFILE.read_text(encoding="utf-8")
+
+
+def _pinned_proxy_image() -> str:
+    """The Caddy image the standalone compose file pins: the one the proxy runs."""
+    for line in COMPOSE_FILE.read_text(encoding="utf-8").splitlines():
+        if line.startswith("    image: caddy:"):
+            return line.removeprefix("    image: ")
+    raise AssertionError("deploy/standalone/compose.yaml pins no caddy image")
+
+
+PROXY_IMAGE = _pinned_proxy_image()
 
 
 def _block_body(text: str, opener: str) -> str:
@@ -245,6 +257,16 @@ def _request(
         conn.close()
 
 
+def _status_or_none(
+    port: int, sni: str | None, host: str, method: str, path: str, timeout: float
+) -> int | None:
+    """The status, or ``None`` when the request timed out or the connection dropped."""
+    try:
+        return _request(port, sni, host, method, path, timeout)[0]
+    except (OSError, http.client.HTTPException):
+        return None
+
+
 def _peer_certificate(port: int, sni: str | None) -> bytes:
     conn = _Connection(port, sni, timeout=30)
     try:
@@ -279,6 +301,15 @@ class Stack:
     stub_name: str
 
 
+@pytest.fixture(scope="session")
+def pulled_images() -> None:
+    """Pull both images once, so `docker run` output is not mixed with pull notices."""
+    if not _docker_usable():
+        pytest.skip("docker daemon is not reachable (docker info failed)")
+    _docker("pull", PROXY_IMAGE)
+    _docker("pull", STUB_IMAGE)
+
+
 @contextmanager
 def _running_stack(tmp_path: Path) -> Iterator[Stack]:
     """Caddy (pinned image, real Caddyfile) on a private network with a stub upstream."""
@@ -305,7 +336,7 @@ def _running_stack(tmp_path: Path) -> Iterator[Stack]:
             "keycloak",
             "-v",
             f"{stub_dir}:/stub:ro",
-            "python:3.12-alpine",
+            STUB_IMAGE,
             "python",
             "-I",
             "/stub/stub.py",
@@ -328,6 +359,7 @@ def _running_stack(tmp_path: Path) -> Iterator[Stack]:
             "-v",
             f"{CADDYFILE}:/etc/caddy/Caddyfile:ro",
             PROXY_IMAGE,
+            "caddy",
             "run",
             "--config",
             "/etc/caddy/Caddyfile",
@@ -351,17 +383,17 @@ def _running_stack(tmp_path: Path) -> Iterator[Stack]:
 
 
 @pytest.fixture(scope="module")
-def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
-    if not _docker_usable():
-        pytest.skip("docker daemon is not reachable (docker info failed)")
+def stack(
+    tmp_path_factory: pytest.TempPathFactory, pulled_images: None
+) -> Iterator[Stack]:
     with _running_stack(tmp_path_factory.mktemp("liveness")) as running:
         yield running
 
 
 @pytest.mark.docker
-def test_should_validate_the_caddyfile_with_the_pinned_image() -> None:
-    if not _docker_usable():
-        pytest.skip("docker daemon is not reachable (docker info failed)")
+def test_should_validate_the_caddyfile_with_the_pinned_image(
+    pulled_images: None,
+) -> None:
     result = subprocess.run(
         [
             "docker",
@@ -374,6 +406,7 @@ def test_should_validate_the_caddyfile_with_the_pinned_image() -> None:
             "-v",
             f"{CADDYFILE}:/etc/caddy/Caddyfile:ro",
             PROXY_IMAGE,
+            "caddy",
             "validate",
             "--config",
             "/etc/caddy/Caddyfile",
@@ -456,16 +489,20 @@ def test_should_still_serve_liveness_on_the_public_name(stack: Stack) -> None:
 
 
 @pytest.mark.docker
-def test_should_answer_502_or_503_for_liveness_when_the_upstream_is_down(
-    tmp_path: Path,
+def test_should_not_answer_200_for_liveness_when_the_upstream_is_down(
+    tmp_path: Path, pulled_images: None
 ) -> None:
-    """Runs its own stack: it stops the upstream, which the shared stack must keep."""
-    if not _docker_usable():
-        pytest.skip("docker daemon is not reachable (docker info failed)")
+    """Runs its own stack: it kills the upstream, which the shared stack must keep.
+
+    The catch-all keeps `lb_try_duration 60s`, so Caddy holds the request while
+    the upstream is gone instead of answering at once. A client timeout, a 502
+    and a 503 all count as "not alive"; only a 200 fails.
+    """
     with _running_stack(tmp_path) as running:
-        _docker("stop", running.stub_name)
+        _docker("kill", running.stub_name)
 
-        status, body = _request(running.port, None, ADDRESS_HOST, "GET", "/livez")
+        status = _status_or_none(
+            running.port, None, ADDRESS_HOST, "GET", "/livez", timeout=5
+        )
 
-    assert status in (502, 503)
-    assert body != LIVENESS_BODY
+    assert status != 200

@@ -161,6 +161,7 @@ sys.modules.pop("scripts.local_agent_oracle_chat", None)
 # so a second fresh exec of this file must evict the cached recovery module
 # too or the wrapper's lazy import would serve stale env-derived constants.
 sys.modules.pop("scripts.local_agent_oracle_recovery", None)
+from pipeline.acceptance_command import nested_acceptance_command
 from scripts.local_agent_oracle_config import (  # noqa: F401 (re-exported: the moved chat/transport impls read these via origin, and tests monkeypatch them on this module)
     _THINK_LEVELS,
     ACCEPTANCE_PATHS,
@@ -272,21 +273,7 @@ def oracle_result() -> tuple[bool, str]:
     missing = missing_acceptance_fixtures()
     if missing:
         return False, f"acceptance fixture missing from the working copy: {', '.join(missing)}"
-    test_dir, test_cmd = p.detect_test_command(CWD)
-    if test_cmd and test_cmd[0] == "pytest":
-        argv = [*test_cmd, *ACCEPTANCE_PATHS, "-q", "--no-header", "-p", "no:cacheprovider"]
-    else:
-        # FM-A: scope non-pytest runners to the acceptance fixtures too, so a
-        # correct implementation isn't rejected because the implementer's OWN
-        # test file has wrong assertions (observed: interval_merge_js wrote a
-        # correct src/merge.js but a buggy merge.test.js; unscoped `npm test`
-        # ran both and reported failure). _scope_test_cmd_to_acceptance scopes
-        # cargo (--test <stem>) and npm/yarn node --test; runners it can't
-        # safely scope fall back to the full suite (argv = test_cmd).
-        scoped = p._scope_test_cmd_to_acceptance(
-            test_cmd, ACCEPTANCE_PATHS, test_dir
-        )
-        argv = scoped if scoped is not None else test_cmd
+    test_dir, argv = _acceptance_argv()
     # Heavy-build lock: cargo/npm/gradle etc. share the same serialization
     # contract with check_story_status and the agent's own bash tool.
     needs_heavy = bool(argv) and p._is_heavy(argv)
@@ -296,6 +283,25 @@ def oracle_result() -> tuple[bool, str]:
     else:
         r = subprocess.run(argv, check=False, cwd=test_dir, capture_output=True, text=True)
     return r.returncode == 0, (r.stdout + r.stderr)[-800:]
+
+
+def _acceptance_argv():
+    """The directory and command that grade ACCEPTANCE_PATHS."""
+    test_dir, test_cmd = nested_acceptance_command(CWD, ACCEPTANCE_PATHS) or p.detect_test_command(CWD)
+    if test_cmd and test_cmd[0] == "pytest" and test_dir == CWD:
+        argv = [*test_cmd, *ACCEPTANCE_PATHS, "-q", "--no-header", "-p", "no:cacheprovider"]
+    else:
+        # FM-A: scope non-pytest runners to the acceptance fixtures too, so a
+        # correct implementation isn't rejected because the implementer's OWN
+        # test file has wrong assertions (observed: interval_merge_js wrote a
+        # correct src/merge.js but a buggy merge.test.js; unscoped `npm test`
+        # ran both and reported failure). _scope_test_cmd_to_acceptance scopes
+        # cargo (--test <stem>) and npm/yarn node --test; runners it can't
+        # safely scope fall back to the full suite (argv = test_cmd).
+        paths = ACCEPTANCE_PATHS if test_dir == CWD else [str(CWD / rel) for rel in ACCEPTANCE_PATHS]
+        scoped = p._scope_test_cmd_to_acceptance(test_cmd, paths, test_dir)
+        argv = scoped if scoped is not None else test_cmd
+    return test_dir, argv
 
 
 def _full_suite_result() -> tuple[bool, str, str | None]:

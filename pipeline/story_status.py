@@ -66,6 +66,7 @@ from .story_status_review_reuse import (
 from .story_status_tests import (
     apply_static_gates,
     check_acceptance_tampered,
+    grading_test_command,
     record_test_result,
     resolve_test_result,
     scope_test_command,
@@ -182,7 +183,7 @@ def check_story_status(plan_name: str, story_key: str) -> dict[str, Any]:
     if result is not None:
         return result
 
-    test_dir, test_cmd = detected = server_bindings.server().detect_test_command(worktree)
+    test_dir, test_cmd = detected = grading_test_command(story, worktree)
     test_cmd = scope_test_command(story, story_key, worktree, test_dir, test_cmd, detected[1])
     test_env = story_test_env(worktree)
     # Dead-pid recovery (2026-09-02 live incident): a dispatch whose process

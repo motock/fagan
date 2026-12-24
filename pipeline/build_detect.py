@@ -585,6 +585,11 @@ def _scope_test_cmd_to_acceptance(
             return None
         if test_script.startswith("node --test"):
             return ["node", "--test", *acceptance_paths]
+        # Arguments after `--` land on the script's last command, so any setup
+        # step before `vitest run` still runs.
+        if re.fullmatch(r"(?:[^;|]*&&\s*)?vitest run(?:\s[^;|&]*)?", test_script):
+            separator = ["--"] if test_cmd[0] == "npm" else []
+            return [*test_cmd, *separator, *acceptance_paths]
         return None
     return None
 

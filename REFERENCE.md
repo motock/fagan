@@ -3125,6 +3125,39 @@ namespace's requests to a second instance whose instance scope names only that
 namespace. A route file sits in front of every built-in route, so treat it as
 security-sensitive configuration.
 
+**Upstream options (standalone).** The same front door imports
+`/etc/caddy/upstream-options/mcp-*.caddy` into its MCP upstream block
+(`pipeline:8080`) and `/etc/caddy/upstream-options/dashboard-*.caddy` into both
+dashboard upstream blocks (`pipeline:8000`: the console and API route, and the
+liveness route for a client that connects by address). The directory is mounted
+read-only from `STANDALONE_UPSTREAM_OPTIONS_DIR` (default
+`deploy/standalone/upstream-options`, which holds only a `.gitkeep`). Each file
+holds Caddy `reverse_proxy` subdirectives (`to`, `lb_policy`, `health_uri`,
+`health_interval`, `health_port`, `health_headers`), not a whole site or route.
+With no file the import matches nothing and the blocks are unchanged. The proxy
+reads the directory only at start, so restart it after adding, changing or
+removing a file: `docker compose -f deploy/standalone/compose.yaml restart proxy`.
+
+A file here can send pipeline traffic to another address, so make the directory
+writable only by the operator. Example, `dashboard-second.caddy`, adds a second
+dashboard instance and checks its health on `/readyz`:
+
+```caddy
+to pipeline-b:8000
+lb_policy first
+health_uri /readyz
+health_interval 10s
+health_headers {
+	Host pipeline.example.com
+}
+```
+
+The `Host` in `health_headers` must be a name in `PIPELINE_DASHBOARD_ALLOWED_HOSTS`.
+Without it the pipeline answers the check with 403 and the upstream is never
+used. The check logs one info line per interval, and while the second container
+does not exist that is every 10 seconds. Core itself never starts a second
+pipeline container; an instance behind `pipeline-b` is one the operator runs.
+
 ### Plan advancement modes
 
 The scheduler reaches the plan-advance code in one of two modes, chosen by three variables:

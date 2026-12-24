@@ -436,3 +436,87 @@ def test_env_example_documents_extra_routes_dir_as_optional() -> None:
 
     assert re.search(r"^#?\s*STANDALONE_EXTRA_ROUTES_DIR=", env, re.MULTILINE)
     assert re.search(r"optional", env, re.IGNORECASE)
+
+
+UPSTREAM_OPTIONS_DIR = STANDALONE / "upstream-options"
+MCP_OPTIONS_IMPORT = "import /etc/caddy/upstream-options/mcp-*.caddy"
+DASHBOARD_OPTIONS_IMPORT = "import /etc/caddy/upstream-options/dashboard-*.caddy"
+
+
+def _settings_blocks(caddy: str, upstream: str) -> list[str]:
+    """Body of each ``reverse_proxy <upstream> { ... }`` settings block, in file order."""
+    return re.findall(
+        rf"reverse_proxy {re.escape(upstream)} \{{\n(.*?)^\s*\}}$",
+        caddy,
+        re.MULTILINE | re.DOTALL,
+    )
+
+
+def _global_options(caddy: str) -> str:
+    """Lines of the global options block: the first line that is exactly ``{``."""
+    lines = caddy.splitlines()
+    body: list[str] = []
+    for line in lines[lines.index("{") + 1 :]:
+        if line == "}":
+            return "\n".join(body)
+        body.append(line)
+    raise AssertionError("global options block is never closed")
+
+
+def test_mcp_upstream_block_imports_the_mcp_option_files() -> None:
+    (block,) = _settings_blocks(_text(CADDYFILE), "pipeline:8080")
+
+    assert MCP_OPTIONS_IMPORT in block
+
+
+def test_mcp_option_import_appears_exactly_once_in_the_caddyfile() -> None:
+    assert _text(CADDYFILE).count(MCP_OPTIONS_IMPORT) == 1
+
+
+def test_dashboard_option_import_appears_exactly_twice_in_the_caddyfile() -> None:
+    assert _text(CADDYFILE).count(DASHBOARD_OPTIONS_IMPORT) == 2
+
+
+def test_both_dashboard_upstream_blocks_import_the_dashboard_option_files() -> None:
+    blocks = _settings_blocks(_text(CADDYFILE), "pipeline:8000")
+
+    assert [DASHBOARD_OPTIONS_IMPORT in block for block in blocks] == [True, True]
+
+
+def test_keycloak_upstream_block_imports_no_option_files() -> None:
+    blocks = _settings_blocks(_text(CADDYFILE), "keycloak:8080")
+
+    assert ["upstream-options" in block for block in blocks] == [False]
+
+
+def test_caddyfile_still_names_the_mcp_upstream_once() -> None:
+    assert _text(CADDYFILE).count("reverse_proxy pipeline:8080") == 1
+
+
+def test_caddyfile_still_names_the_dashboard_upstream_twice() -> None:
+    assert _text(CADDYFILE).count("reverse_proxy pipeline:8000") == 2
+
+
+def test_global_options_block_keeps_admin_off() -> None:
+    assert "admin off" in _global_options(_text(CADDYFILE))
+
+
+def test_proxy_mounts_the_upstream_options_dir_read_only() -> None:
+    block = _service(_text(COMPOSE), "proxy")
+
+    assert (
+        "${STANDALONE_UPSTREAM_OPTIONS_DIR:-./upstream-options}"
+        ":/etc/caddy/upstream-options:ro"
+    ) in block
+
+
+def test_default_upstream_options_dir_exists_with_no_caddy_file() -> None:
+    assert (UPSTREAM_OPTIONS_DIR / ".gitkeep").is_file()
+    assert list(UPSTREAM_OPTIONS_DIR.glob("*.caddy")) == []
+
+
+def test_env_example_documents_upstream_options_dir_as_optional() -> None:
+    env = _text(ENV_EXAMPLE)
+
+    assert re.search(r"^#?\s*STANDALONE_UPSTREAM_OPTIONS_DIR=", env, re.MULTILINE)
+    assert re.search(r"optional", env, re.IGNORECASE)

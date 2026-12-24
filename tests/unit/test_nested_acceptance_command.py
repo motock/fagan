@@ -1,12 +1,18 @@
 """The nested project that owns a story's acceptance fixtures supplies its grading command."""
 import json
+import subprocess
+import types
 
 import pytest
 
-from pipeline import build_detect, story_status_tests
+from pipeline import build_detect, dispatch_baseline, oracle_gate, story_status_tests
 from pipeline.acceptance_command import nested_acceptance_command
 from pipeline.ecosystem_detect import detect_test_command
 from pipeline.server_bindings import server
+from tests.unit._local_agent_oracle_test_helpers import (  # noqa: F401
+    _isolate_environ,
+    lao,
+)
 
 FIXTURE = "clients/web/tests/x.test.ts"
 
@@ -129,3 +135,89 @@ def test_first_attempt_grades_with_the_nested_command(root):
         ["npm", "test"],
     )
     assert detect_test_command(root) != (root / "clients/web", ["npm", "test"])
+
+
+CALL_SITE_FIXTURE = "clients/web/tests/versions.test.ts"
+
+
+@pytest.fixture
+def web_repo(tmp_path):
+    """A Cargo workspace at the root with a nested Vitest package in clients/web."""
+    fixture = tmp_path / CALL_SITE_FIXTURE
+    fixture.parent.mkdir(parents=True)
+    fixture.write_text("// fixture\n")
+    (tmp_path / "Cargo.toml").write_text("[workspace]\n")
+    _write_package(tmp_path / "clients/web", "npm run prepare-wasm && vitest run")
+    return tmp_path
+
+
+@pytest.fixture
+def recorded_runs(monkeypatch):
+    seen = []
+
+    def fake_run(argv, **kwargs):
+        seen.append((list(argv), str(kwargs.get("cwd"))))
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    return seen
+
+
+def _nested_run(repo):
+    """The recorded (argv, cwd) that grades the nested fixture in clients/web."""
+    return (
+        ["npm", "test", "--", str(repo / CALL_SITE_FIXTURE)],
+        str(repo / "clients/web"),
+    )
+
+
+def test_agent_oracle_grades_the_nested_fixture_in_its_project(web_repo, recorded_runs, monkeypatch):
+    monkeypatch.setattr(lao, "CWD", web_repo)
+    monkeypatch.setattr(lao, "ACCEPTANCE_PATHS", [CALL_SITE_FIXTURE])
+
+    lao.oracle_result()
+
+    assert recorded_runs == [_nested_run(web_repo)]
+
+
+def test_fixture_validation_grades_the_nested_fixture_in_its_project(web_repo, recorded_runs):
+    oracle_gate.validate_acceptance_fixtures(
+        {"acceptance": [{"path": CALL_SITE_FIXTURE}]}, web_repo
+    )
+
+    assert recorded_runs == [_nested_run(web_repo)]
+
+
+def test_scoped_baseline_grades_the_nested_fixture_in_its_project(web_repo, recorded_runs):
+    story = {
+        "acceptance": [{"path": CALL_SITE_FIXTURE, "source": ""}],
+        "test_scope_resolution": {"test_scope": "scoped"},
+    }
+
+    dispatch_baseline.baseline_snapshot_for(story, None)(web_repo)
+
+    assert recorded_runs == [_nested_run(web_repo)]
+
+
+def test_status_check_grades_the_nested_fixture_in_its_project(web_repo):
+    story = {"acceptance": [{"path": CALL_SITE_FIXTURE, "source": ""}]}
+
+    test_dir, command = story_status_tests.grading_test_command(story, web_repo)
+    scoped = story_status_tests.scope_test_command(
+        story, "NTC-1", web_repo, test_dir, command, command
+    )
+
+    assert (scoped, str(test_dir)) == (
+        ["npm", "test", "--", str(web_repo / CALL_SITE_FIXTURE)],
+        str(web_repo / "clients/web"),
+    )
+
+
+def test_declared_test_cmd_still_runs_at_the_root(web_repo, recorded_runs, monkeypatch):
+    (web_repo / ".fagan.json").write_text(json.dumps({"test_cmd": ["./run-tests"]}))
+    monkeypatch.setattr(lao, "CWD", web_repo)
+    monkeypatch.setattr(lao, "ACCEPTANCE_PATHS", [CALL_SITE_FIXTURE])
+
+    lao.oracle_result()
+
+    assert recorded_runs == [(["./run-tests"], str(web_repo))]

@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **Acceptance tests that already pass no longer end an agent run by themselves:** when they pass before the agent has changed anything, the harness waits for the agent's own `done` instead of finishing after the first command.
+
 - **Acceptance tests in a nested project run with that project's own test command:** a story whose fixtures live in, for example, a Vitest package beside a Cargo workspace is graded by that package's runner instead of the root's, and a `vitest run` test script is limited to the fixtures. A `test_cmd` declared in `.fagan.json` still wins. See REFERENCE.md, "Test, lint and build commands".
 
 - **A watchdog stop is written to the audit stream:** each time the dispatch watchdog stops an agent and the stop is saved, one `story.watchdog_stop` record names the plan, the story and the acting principal: the scheduler for its own tick, or the caller of the `check_story_status` tool. A failure to write the record is logged and the stop stands.

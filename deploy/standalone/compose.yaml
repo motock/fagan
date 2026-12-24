@@ -244,6 +244,7 @@ services:
       # example a second pipeline instance for one namespace. Read-only; each
       # file must end in .caddy. The default directory holds only a .gitkeep.
       - ${STANDALONE_EXTRA_ROUTES_DIR:-./extra-routes}:/etc/caddy/extra-routes:ro
+      - ${STANDALONE_UPSTREAM_OPTIONS_DIR:-./upstream-options}:/etc/caddy/upstream-options:ro
       - caddy-data:/data
       - ca-public:/ca-public
     healthcheck:

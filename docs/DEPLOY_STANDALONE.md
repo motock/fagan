@@ -35,6 +35,8 @@ upstream is retried for 60 seconds when the proxy cannot connect, so a request m
 during a restart waits instead of getting a 502. A request in flight when the
 container stopped is not replayed; a longer outage still gives 502.
 
+Caddy option files in `deploy/standalone/upstream-options/` (mounted read-only at `/etc/caddy/upstream-options`, set by `STANDALONE_UPSTREAM_OPTIONS_DIR`) are imported into the pipeline upstream blocks: `mcp-*.caddy` into the MCP block and `dashboard-*.caddy` into both dashboard blocks. The directory is empty by default and then changes nothing; the proxy reads it at start, so restart it after a change. **Warning:** a file there can send pipeline traffic to another address, so only the operator may write to that directory. REFERENCE.md has the details and an example.
+
 Volumes you must back up are `pipeline-state` and `keycloak-data`; see §7.
 
 ### Prerequisites

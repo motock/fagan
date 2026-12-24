@@ -14,6 +14,10 @@
 	default_sni {$PUBLIC_HOSTNAME}
 }
 
+# An operator may mount option files that are imported inside the pipeline upstream
+# blocks (mcp-*.caddy and dashboard-*.caddy), for example to add a second upstream
+# with `to`, a selection policy and a health check. With no file the import matches
+# nothing and the block is unchanged.
 (routes) {
 	# Operator route files (one per second pipeline instance, for example) claim
 	# requests before the built-in handles below. No file matching *.caddy is
@@ -32,6 +36,7 @@
 		reverse_proxy pipeline:8080 {
 			lb_try_duration 60s
 			lb_try_interval 250ms
+			import /etc/caddy/upstream-options/mcp-*.caddy
 		}
 	}
 
@@ -56,6 +61,7 @@
 		reverse_proxy pipeline:8000 {
 			lb_try_duration 60s
 			lb_try_interval 250ms
+			import /etc/caddy/upstream-options/dashboard-*.caddy
 		}
 	}
 }
@@ -87,6 +93,7 @@ proxy:8443 {
 		reverse_proxy pipeline:8000 {
 			lb_try_duration 60s
 			lb_try_interval 250ms
+			import /etc/caddy/upstream-options/dashboard-*.caddy
 		}
 	}
 

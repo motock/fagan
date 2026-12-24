@@ -5,11 +5,12 @@ pipeline.service, so tests patching pipeline.server still land.
 """
 
 import logging
+import time
 from typing import Any, cast
 
 from pipeline import worktree_diff
 from pipeline.actor import actor_id
-from pipeline.concurrency import command_lock_wait_seconds
+from pipeline.concurrency import _plan_lock, command_lock_wait_seconds
 from pipeline.plan_approval import approval_enabled, reset_if_changed
 from pipeline.triage_outcomes import record_resolution_if_ruled
 
@@ -88,6 +89,62 @@ def _record_interrupt_resolution(plan_name: str, story_key: str, was_parked: boo
             new_status="interrupted",
             principal=actor_id(),
         )
+
+
+def _interrupt_story_impl(plan_name: str, story_key: str) -> dict[str, Any]:
+    """Stop the story's agent and checkpoint it, under the plan lock.
+
+    The plan lock is what the scheduler tick, the completion callback and the
+    status check hold while they read, act and save. A store's transaction is
+    that same lock only on the file store, so the lock is taken here by name:
+    without it an interrupt on another store commits in the middle of one of
+    those writers, whose own save is then refused as busy or stale after it
+    has already acted.
+
+    The lock and the transaction share one wait budget, so the command never
+    waits longer than ``command_lock_wait_seconds()`` in total.
+    """
+    from .checkpoint import OWNED_BY_ANOTHER_INSTANCE
+
+    wait_seconds = command_lock_wait_seconds()
+    deadline = time.monotonic() + wait_seconds
+    locked = {
+        "ok": True,
+        "skipped": "locked",
+        "retry_after_seconds": wait_seconds,
+        "reason": "another dispatch/interrupt is in progress for this plan",
+    }
+    with _plan_lock(plan_name, wait_seconds=wait_seconds) as lock_acquired:
+        if not lock_acquired:
+            return locked
+        remaining = max(0.0, deadline - time.monotonic())
+        with _store.transaction(plan_name, remaining) as acquired:
+            if not acquired:
+                return locked
+            manifest = _store.get_manifest(plan_name)
+            story = manifest["stories"].get(story_key)
+            if not story:
+                return {"ok": False, "error": f"No such story {story_key}"}
+            if "pid" not in story:
+                return {"ok": False, "error": "Story not dispatched"}
+            was_parked = story.get("status") == "parked"
+            sha = _terminate_and_checkpoint(
+                manifest,
+                plan_name,
+                story_key,
+                story,
+                pid=story["pid"],
+                step="interrupted",
+                summary="Agent process terminated; checkpointed for resume.",
+            )
+            if sha == OWNED_BY_ANOTHER_INSTANCE:
+                return {
+                    "ok": False,
+                    "error": "Agent is running on another instance; not interrupted",
+                    "reason": OWNED_BY_ANOTHER_INSTANCE,
+                }
+    _record_interrupt_resolution(plan_name, story_key, was_parked)
+    return {"ok": True, "status": "interrupted", "commit": sha}
 
 
 def _set_story_status_impl(self, plan_name: str, story_key: str, status: str) -> dict[str, Any]:
@@ -277,6 +334,7 @@ from .service import _ServerRef
 _VALID_STORY_STATUSES = _ServerRef("_VALID_STORY_STATUSES")
 _store = _ServerRef("_store")
 _validate_key = _ServerRef("_validate_key")
+_terminate_and_checkpoint = _ServerRef("_terminate_and_checkpoint")
 WORKTREE_ROOT = _ServerRef("WORKTREE_ROOT")
 _PATCHABLE_STORY_FIELDS = _ServerRef("_PATCHABLE_STORY_FIELDS")
 _VALID_STORY_BACKENDS = _ServerRef("_VALID_STORY_BACKENDS")

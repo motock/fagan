@@ -17,6 +17,7 @@ from .config import (
     STEP_CAP_FALLBACK_THRESHOLD,
     STEP_CAP_MARKERS,
 )
+from .failure_reasons import missing_test_tool_reason
 from .git_ops import _commit_wip
 from .rebrief import append_cleanup_guidance
 
@@ -36,7 +37,7 @@ def check_infra_failure(
     # or counted against rework_attempts - see INFRA_FAILURE_LOG_SUBSTRING's
     # docstring for the live incident this fixes.
     if INFRA_FAILURE_LOG_SUBSTRING not in last_log_line:
-        return None
+        return _check_missing_test_tool(plan_name, story, manifest, pid, last_log_line)
     _checkpoint_interrupted(
         plan_name,
         story_key,
@@ -136,6 +137,26 @@ def _infra_model_fallback(
             "pid": pid,
         }
     return None
+
+
+def _check_missing_test_tool(
+    plan_name: str,
+    story: dict[str, Any],
+    manifest: dict[str, Any],
+    pid: int,
+    last_log_line: str,
+) -> dict[str, Any] | None:
+    """Fail a story whose agent stopped because its test tool is not installed.
+
+    Runs before grading: a host that skips tests would otherwise pass it.
+    """
+    reason = missing_test_tool_reason(last_log_line)
+    if reason is None:
+        return None
+    story["status"] = "failed"
+    story["failure_reason"] = reason
+    bound_records.put_manifest(server_bindings.server()._store, plan_name, manifest)
+    return {"status": "failed", "pid": pid, "reason": "env_tool_missing", "failure_reason": reason}
 
 
 def check_step_cap(

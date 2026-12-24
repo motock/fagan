@@ -413,7 +413,7 @@ def test_every_manifest_write_in_the_module_goes_through_the_store():
         "story_status must persist through the store, not the atomic JSON writer"
     )
     puts = re.findall(r'bound_records\.put_manifest\(', text)
-    assert len(puts) == 13, f"expected 13 put_manifest writes, found {len(puts)}"
+    assert len(puts) == 14, f"expected 14 put_manifest writes, found {len(puts)}"
     assert re.search(r'bound_records\.get_manifest\(', text)
 
 

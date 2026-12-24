@@ -113,6 +113,7 @@ def preflight_impl(origin: dict, st: LoopState) -> int | None:
               "no-oracle behavior — done is honored on clean worktree + model `done`.", flush=True)
     else:
         origin["_capture_oracle_snapshot"]()
+        origin["require_acceptance_tool"]()
 
     origin["exclude_runtime_artifacts"]()
     if acceptance_paths and not origin["REVIEW_FEEDBACK_REWORK"]:

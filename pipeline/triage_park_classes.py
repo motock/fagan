@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # with_lint_evidence is re-exported so pipeline.triage reads it from this module.
+from .failure_reasons import MISSING_TEST_TOOL_REASON_PREFIX
 from .triage_lint_evidence import lint_paths, with_lint_evidence  # noqa: F401
 
 # Actions the triage vocabulary added with the park classes. Each has only a
@@ -178,7 +179,7 @@ def _classify(view: dict) -> ParkClass:
     brief = _brief_conflict_facts(reason)
     if brief is not None:
         return ParkClass("brief_conflicts_existing_test", brief)
-    missing = _missing_tool_facts(test_output)
+    missing = _missing_tool_facts(test_output) or _missing_test_tool_facts(_text(view, "failure_reason"))
     if missing is not None:
         return ParkClass("env_tool_missing", missing)
     if reason.startswith(_CI_NOT_STARTED_PREFIX):
@@ -304,6 +305,13 @@ def _missing_tool_facts(test_output: str) -> dict | None:
     """A test run that died because a bare tool binary is not on PATH."""
     match = _MISSING_TOOL_RE.search(test_output)
     return {"tool": match.group(1)} if match else None
+
+
+def _missing_test_tool_facts(failure_reason: str) -> dict | None:
+    """An agent that stopped because its test tool is not installed."""
+    if not failure_reason.startswith(MISSING_TEST_TOOL_REASON_PREFIX):
+        return None
+    return {"tool": failure_reason[len(MISSING_TEST_TOOL_REASON_PREFIX):].split("'")[1]}
 
 
 def _review_inconclusive_park(reason: str) -> ParkClass:

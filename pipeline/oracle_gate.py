@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from . import tenant_exec
+from .acceptance_command import nested_acceptance_command
 from .build_detect import _scope_test_cmd_to_acceptance, detect_test_command
 
 _ORACLE_ERROR_MARKERS = (
@@ -115,7 +116,7 @@ def validate_acceptance_fixtures(story: dict[str, Any], checkout: Path) -> dict:
         }
 
     try:
-        test_dir, test_cmd = detect_test_command(Path(checkout))
+        test_dir, test_cmd = nested_acceptance_command(Path(checkout), paths) or detect_test_command(Path(checkout))
         abs_paths = [str(Path(checkout) / p) for p in paths]
         scoped = _scope_test_cmd_to_acceptance(test_cmd, abs_paths, test_dir)
         cmd = scoped if scoped is not None else test_cmd

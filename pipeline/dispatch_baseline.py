@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from . import tenant_exec
+from .acceptance_command import nested_acceptance_command
 from .build_detect import (
     _acceptance_rel_paths,
     _scope_test_cmd_to_acceptance,
@@ -317,7 +318,7 @@ def baseline_snapshot_for(story: dict, full_snapshot):
         acceptance_paths = _acceptance_rel_paths(story)
         if not acceptance_paths:
             return None
-        test_dir, test_cmd = detect_test_command(worktree_path)
+        test_dir, test_cmd = nested_acceptance_command(worktree_path, acceptance_paths) or detect_test_command(worktree_path)
         scoped_cmd = _scope_test_cmd_to_acceptance(
             test_cmd,
             [str(worktree_path / path) for path in acceptance_paths],

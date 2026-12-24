@@ -2676,7 +2676,11 @@ check` when a `gradlew` wrapper is present, else `gradle check`), then
 that declares a `test:` target, then `pyproject.toml` / `setup.py`, then
 `Cargo.toml`, then `go.mod` (`go test ./...`), then any `*.sln` or `*.csproj`
 (`dotnet test`). The repo root (`cwd`) is checked first; if no marker is found
-there, the first immediate subdirectory that has a marker is used. A repo
+there, the first immediate subdirectory that has a marker is used. A story whose
+acceptance fixtures all live in one project below the root (the nearest directory
+with a marker, at any depth) is graded with that project's command, run there; a
+declared `test_cmd` still wins. An npm or yarn test script whose last command is
+`vitest run` is limited to the fixtures (`npm test -- <paths>`). A repo
 with no marker anywhere gets a portable no-op command that exits 0, so the
 test gate never blocks a repo that has nothing to test. `verify` and `check`
 are used rather than `test` because they also run the integration tests

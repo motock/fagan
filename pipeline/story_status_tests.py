@@ -13,12 +13,26 @@ from typing import Any
 
 from . import bound_records, persistence, server_bindings, tenant_exec
 from . import ci as _ci
+from .acceptance_command import nested_acceptance_command
 from .build_detect import _acceptance_rel_paths, _is_pytest_cmd
 from .clean_env import test_run_env
 from .detached_grade import _baseline_exempted_failures
 from .pytest_temproot import with_temproot
 from .story_status_records import _record_test_check
 from .test_scope_run import grade_test_cmd
+
+
+def grading_test_command(story: dict[str, Any], worktree: Path) -> tuple[Path, list[str]]:
+    """The command that grades ``story``: its fixtures' own project when it has any."""
+    paths = [] if _held_to_full_suite(story) else _acceptance_rel_paths(story)
+    return nested_acceptance_command(worktree, paths) or server_bindings.server().detect_test_command(worktree)
+
+
+def _held_to_full_suite(story: dict[str, Any]) -> bool:
+    return (
+        story.get("backend", "local") in server_bindings.server()._LOCAL_BACKEND_NAMES
+        and bool(story.get("ci_rework") or story.get("review_feedback"))
+    )
 
 
 def scope_test_command(
@@ -51,10 +65,7 @@ def scope_test_command(
     # the oracle parked at the suite-reject cap with the branch tip unchanged
     # and the repo-wide suite red, and the tick still promoted the story off the
     # scoped fixture run).
-    rework_full_suite = (
-        story.get("backend", "local") in server_bindings.server()._LOCAL_BACKEND_NAMES
-        and bool(story.get("ci_rework") or story.get("review_feedback"))
-    )
+    rework_full_suite = _held_to_full_suite(story)
     if acceptance and not rework_full_suite:
         acceptance_paths = [str(worktree / p) for p in _acceptance_rel_paths(story)]
         scoped = server_bindings.server()._scope_test_cmd_to_acceptance(test_cmd, acceptance_paths, test_dir)

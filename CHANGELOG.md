@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **Acceptance tests in a nested project run with that project's own test command:** a story whose fixtures live in, for example, a Vitest package beside a Cargo workspace is graded by that package's runner instead of the root's, and a `vitest run` test script is limited to the fixtures. A `test_cmd` declared in `.fagan.json` still wins. See REFERENCE.md, "Test, lint and build commands".
+
 - **A watchdog stop is written to the audit stream:** each time the dispatch watchdog stops an agent and the stop is saved, one `story.watchdog_stop` record names the plan, the story and the acting principal: the scheduler for its own tick, or the caller of the `check_story_status` tool. A failure to write the record is logged and the stop stands.
 
 - **A watchdog stop is recorded even when the plan changed meanwhile:** a command that holds only the store's transaction (`patch_story`, for one) could commit while the dispatch watchdog was stopping a hung agent. The save of the copy read before the stop was then refused, leaving a dead agent on a story still marked `in_progress` with its watchdog streak lost, and the next tick graded the half-finished work. The stop is now saved onto the plan as it is at that moment, inside one store transaction, and only while the story is still the dispatch that was stopped: a story an operator finished, parked or reset meanwhile keeps what that operator stored. The refusal is still passed on, so the tick abandons its out-of-date copy as before; in this case the re-brief and the model switch are skipped and the streak is kept.

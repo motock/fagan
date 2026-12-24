@@ -33,6 +33,10 @@ owns or is a delegate of, or a team approver of the plan's namespace, per
   is one fixed result, identical for a plan that does not exist and a plan the
   caller may not see, so the reply is no existence oracle; the refused call is
   recorded in the host chain as ``tool:call`` with outcome ``hidden``;
+* ``check_story_status`` stays a read for a caller who may not act. Its handler
+  stops a hung agent, grades and saves only for a caller the authorizer allows
+  both ``plan:dispatch`` and ``story:interrupt``; anyone else who may see the
+  plan is given the stored status (``pipeline.story_status_authz``);
 * ``list_plans`` still runs, and its stems are filtered afterwards to visible
   plans. A stem names a plan by the text before its first ``.``, so
   ``beta.manifest`` reports plan ``beta`` and is kept with it. A result shape

@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **The `check_story_status` tool acts only for a caller who may:** the tool can stop a hung agent and grade and save a story, but it asked the authorizer nothing, so anyone who could see the plan (a team approver, for example) could make it act. It now does so only for a caller allowed both `plan:dispatch` and `story:interrupt`. Any other caller who can see the plan gets `{status, acted: false, reason}` and nothing is stopped, graded or saved. The scheduler's own check is unchanged.
+
 - **`interrupt_story` holds the plan lock on every store:** the command took only the store's transaction, which is the plan lock on the file store alone. On a sqlite or plugin store an interrupt could commit in the middle of a scheduler tick, a completion callback or a status check, whose own save was then refused as busy or stale after it had already acted. The command now takes the per-plan lock first and returns `skipped: "locked"` with `retry_after_seconds` when the lock is held; the lock and the transaction share one wait budget.
 
 - **The `check_story_status` tool holds the plan lock:** a direct tool call takes the same per-plan lock as the scheduler before it reads, so a completion callback or a scheduler tick can no longer commit between its read and its save and leave a watchdog-stopped story `in_progress`. When the lock is held the tool returns `skipped: "locked"` with `retry_after_seconds`. The scheduler's own call is unchanged.

@@ -315,8 +315,13 @@ def check_story_status_locked(plan_name: str, story_key: str) -> dict[str, Any]:
     agent and save the story. When another command holds the lock the reply is
     {"ok": True, "skipped": "locked", "retry_after_seconds": ...} and nothing
     is read, stopped or saved.
+
+    A caller who may not both dispatch and interrupt on the plan gets
+    {"status": ..., "acted": False, "reason": ...}: the stored status, with
+    nothing stopped, graded or saved.
     """
     from .concurrency import _plan_lock, command_lock_wait_seconds
+    from .story_status_authz import read_only_reply
 
     server_bindings.server()._validate_key(plan_name)
     server_bindings.server()._validate_key(story_key)
@@ -329,4 +334,7 @@ def check_story_status_locked(plan_name: str, story_key: str) -> dict[str, Any]:
                 "retry_after_seconds": wait_seconds,
                 "reason": "another dispatch/interrupt is in progress for this plan",
             }
+        read_only = read_only_reply(plan_name, story_key)
+        if read_only is not None:
+            return read_only
         return check_story_status(plan_name, story_key)

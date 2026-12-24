@@ -5,6 +5,7 @@ Extracted verbatim from pipeline/story_status.py (behavior-preserving move).
 Each phase returns a finished result dictionary, or None meaning "continue".
 """
 
+import copy
 import logging
 import time
 from datetime import UTC, datetime
@@ -19,6 +20,8 @@ from . import (
     worktree_files,
 )
 from .config import STEP_CAP_FALLBACK_THRESHOLD
+from .manifest_revision import StaleManifestError
+from .story_fields import merge_into_fresh_manifest
 
 logger = logging.getLogger("pipeline")
 
@@ -101,16 +104,30 @@ def _watchdog_kill(
     # Increment BEFORE the checkpoint so the persisted state
     # carries the new value - incrementing after would lag by
     # one kill and the threshold escalation would never fire.
+    story_at_entry = copy.deepcopy(story)
     story["watchdog_streak"] = story.get("watchdog_streak", 0) + 1
-    server_bindings.server()._terminate_and_checkpoint(
-        manifest,
-        plan_name,
-        story_key,
-        story,
-        pid=pid,
-        step="dispatch_watchdog_timeout",
-        summary=watchdog_summary,
-    )
+    stale: StaleManifestError | None = None
+    try:
+        server_bindings.server()._terminate_and_checkpoint(
+            manifest,
+            plan_name,
+            story_key,
+            story,
+            pid=pid,
+            step="dispatch_watchdog_timeout",
+            summary=watchdog_summary,
+        )
+    except StaleManifestError as exc:
+        # The agent is stopped but the save of the copy read before the stop
+        # was refused: another writer changed the plan meanwhile. Record the
+        # stop on the plan as it is now, then pass the refusal on (below) so
+        # the caller drops its out-of-date copy.
+        if story.get("status") != "interrupted":
+            raise
+        story["dispatch_error"] = dispatch_error
+        if not _record_stop_on_changed_plan(plan_name, story_key, story, story_at_entry):
+            raise
+        stale = exc
     persistence._notify_user(
         plan_name,
         f"{story_key} killed by the dispatch watchdog; the "
@@ -120,6 +137,8 @@ def _watchdog_kill(
         event="dispatch_watchdog_timeout",
         **({"correlation_id": story["correlation_id"]} if story.get("correlation_id") else {}),
     )
+    if stale is not None:
+        raise stale
     server_bindings.server()._rebrief_step_cap_struggle(
         story, str(Path(story["worktree"])),
         plan_role_config=manifest.get("role_config"),
@@ -135,6 +154,62 @@ def _watchdog_kill(
         "pid": pid,
         "watchdog_killed": True,
     }
+
+
+#: The stop is recorded on a changed plan only while these still name the
+#: dispatch that was stopped. A story an operator finished, parked or reset
+#: meanwhile, or one that was re-ingested, keeps what that writer stored.
+_SAME_DISPATCH_FIELDS = ("status", "pid", "pid_instance", "dispatched_at")
+
+
+def _record_stop_on_changed_plan(
+    plan_name: str, story_key: str, story: dict[str, Any], story_at_entry: dict[str, Any]
+) -> bool:
+    """Save what the stop changed on the story onto the plan as it is now.
+
+    Read, compared and saved inside one store transaction, so the other writer
+    cannot change the plan again in between. Only the fields the stop changed
+    are written. The re-brief and the model switch are left out: both rewrite
+    fields (the brief, the model) the other writer may just have changed; the
+    streak is saved, so a story that hangs again still escalates. Returns
+    whether the stop was recorded; a reason it was not is logged.
+    """
+    from .concurrency import command_lock_wait_seconds
+
+    store = server_bindings.server()._store
+    fields = {"plan": plan_name, "story": story_key}
+    with store.transaction(plan_name, command_lock_wait_seconds()) as acquired:
+        if not acquired:
+            logger.error("watchdog stop not recorded: the plan stayed busy", extra=fields)
+            return False
+        try:
+            fresh = store.get_manifest(plan_name)
+        except FileNotFoundError:
+            fresh = None
+        current = ((fresh or {}).get("stories") or {}).get(story_key)
+        if not isinstance(current, dict) or any(
+            current.get(name) != story_at_entry.get(name) for name in _SAME_DISPATCH_FIELDS
+        ):
+            logger.warning(
+                "watchdog stop not recorded: the story changed while its agent was stopped",
+                extra=fields,
+            )
+            return False
+        merged = merge_into_fresh_manifest(
+            store, plan_name, story_key, story, story_at_entry=story_at_entry
+        )
+        if merged is None:
+            logger.warning(
+                "watchdog stop not recorded: the story changed while its agent was stopped",
+                extra=fields,
+            )
+            return False
+        bound_records.put_manifest(server_bindings.server()._store, plan_name, merged)
+    logger.warning(
+        "watchdog stop recorded on a plan that changed meanwhile; re-brief and model switch skipped",
+        extra={**fields, "watchdog_streak": story.get("watchdog_streak")},
+    )
+    return True
 
 
 def _watchdog_model_fallback(

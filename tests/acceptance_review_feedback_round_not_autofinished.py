@@ -17,8 +17,8 @@ touched.
 The first two tests reproduce that round end to end through `main()`: a
 scripted model that only ever runs bash steps (it never calls `done`), with
 the oracle stubbed green. With LOCAL_AGENT_REVIEW_FEEDBACK_REWORK=1 the loop
-must keep working and must NOT exit 0; with it unset the old oracle-green bar
-still ends the run at the first step.
+must keep working and must NOT exit 0. A cold start whose oracle was green
+before the first turn behaves the same.
 
 The rest pin the done-bar contract directly, including the two cases that must
 NOT regress: a cold start (unchanged) and a CI-fail rework (REWORK_FULL_SUITE
@@ -121,16 +121,16 @@ def test_a_review_feedback_round_does_not_end_at_the_first_green_step(
     assert len(nudges) == 1, f"nudge appended {len(nudges)} times"
 
 
-def test_a_cold_start_still_ends_at_the_first_green_step(
+def test_a_cold_start_that_is_already_green_does_not_end_by_itself(
     tmp_path, monkeypatch, capsys,
 ):
-    """The negative control: without the signal, oracle-green still ends the
-    run immediately - this is the behavior the change must not widen."""
+    """An oracle that was green before the first turn is no evidence on a cold
+    start either, so only the model's own `done` may end the run."""
     rc, marker, calls, out = _drive_round(tmp_path, monkeypatch, capsys, {})
-    assert rc == 0, f"expected the old oracle-green bar, got rc={rc}\n{out}"
-    assert marker["exit_code"] == 0, marker
-    assert "acceptance tests pass" in out, out
-    assert len(calls) == 1, len(calls)
+    assert rc != 0, f"round ended as done: rc={rc}\n{out}"
+    assert marker["exit_code"] != 0, marker
+    assert "acceptance tests pass" not in out, out
+    assert len(calls) >= 2, len(calls)
 
 
 def test_feedback_round_is_not_done_and_is_not_committed(monkeypatch):

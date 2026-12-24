@@ -115,7 +115,8 @@ def preflight_impl(origin: dict, st: LoopState) -> int | None:
         origin["_capture_oracle_snapshot"]()
 
     origin["exclude_runtime_artifacts"]()
-    st.start_state = _work_state(origin)
+    if acceptance_paths and not origin["REVIEW_FEEDBACK_REWORK"]:
+        _record_start(origin, st)
 
     # Mirror local_agent.py: cap full-suite done-rejections on a rework round so
     # a model that cannot green the suite parks rather than burning the whole
@@ -414,19 +415,26 @@ def _work_state(origin: dict) -> tuple[str, ...]:
     )
 
 
+def _record_start(origin: dict, st: LoopState) -> None:
+    """Grade the oracle before the model's first turn.
+
+    Later is too late: once the first edit lands, a green oracle no longer
+    shows whether it was already green without that edit.
+    """
+    st.green_at_start, _ = origin["oracle_result"]()
+    if st.green_at_start:
+        st.messages.append({"role": "user", "content": (
+            "The acceptance tests already pass before any change, so they "
+            "do not show the task is finished. Do the work the task "
+            "describes, then call done.")})
+    st.start_state = _work_state(origin)
+
+
 def _green_is_not_evidence(origin: dict, st: LoopState) -> bool:
     """Whether an automatic finish must wait for the model's own ``done``."""
     if st.start_state is None:
         return False
-    unchanged = _work_state(origin) == st.start_state
-    if unchanged and st.green_at_start is None:
-        st.green_at_start, _ = origin["oracle_result"]()
-        if st.green_at_start:
-            st.messages.append({"role": "user", "content": (
-                "The acceptance tests already pass before any change, so they "
-                "do not show the task is finished. Do the work the task "
-                "describes, then call done.")})
-    return unchanged or bool(st.green_at_start)
+    return bool(st.green_at_start) or _work_state(origin) == st.start_state
 
 
 def _finish_if_green(origin: dict, step: int, st: LoopState) -> int | None:

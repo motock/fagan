@@ -65,6 +65,22 @@ def test_later_edit_does_not_end_run_when_green_at_start(run):
     assert (rc, len(calls)) == (0, 3)
 
 
+def test_edit_as_first_step_does_not_end_run_when_green_at_start(run):
+    rc, calls = run(["true"], [
+        ("create_file", {"path": "x.txt", "content": "hi"}),
+        ("done", {"summary": "ok"}),
+    ])
+    assert (rc, len(calls)) == (0, 2)
+
+
+def test_edit_as_first_step_ends_run_when_it_turns_red_tests_green(run):
+    rc, calls = run(["test", "-f", "x.txt"], [
+        ("create_file", {"path": "x.txt", "content": "hi"}),
+        ("done", {"summary": "not reached"}),
+    ])
+    assert (rc, len(calls)) == (0, 1)
+
+
 def test_notice_is_sent_once_across_several_green_steps(run):
     _, calls = run(["true"], [
         ("bash", {"command": "git status"}),
@@ -86,7 +102,7 @@ def test_red_at_start_ends_run_on_the_change_that_turns_tests_green(run):
     assert (rc, len(calls)) == (0, 2)
 
 
-def test_unchanged_branch_runs_oracle_at_most_once_across_read_only_steps(run, monkeypatch):
+def test_read_only_steps_do_not_rerun_the_oracle(run, monkeypatch):
     runs = []
     real_oracle = lao.oracle_result
 
@@ -101,7 +117,8 @@ def test_unchanged_branch_runs_oracle_at_most_once_across_read_only_steps(run, m
         ("bash", {"command": "git status"}),
         ("done", {"summary": "ok"}),
     ])
-    assert len(runs) <= 2
+    # Once before the first turn, once when `done` is called.
+    assert len(runs) == 2
 
 
 def test_reviewer_feedback_rework_round_keeps_its_own_done_rule(run, monkeypatch):

@@ -58,24 +58,34 @@ def _caddyfile_text() -> str:
     return CADDYFILE.read_text(encoding="utf-8")
 
 
+def _block_body(text: str, opener: str) -> str:
+    """Lines after the line equal to ``opener``, up to the first line that is exactly ``}``.
+
+    Line-based on purpose: a regex that scans for the closing brace across
+    repeated comment or line groups backtracks badly (CodeQL ``py/redos``).
+    """
+    lines = text.splitlines()
+    assert opener in lines, f"no block opened by {opener!r}"
+    body: list[str] = []
+    for line in lines[lines.index(opener) + 1 :]:
+        if line == "}":
+            return "\n".join(body) + "\n"
+        body.append(line)
+    raise AssertionError(f"block opened by {opener!r} is never closed")
+
+
 def _catch_all_block(text: str) -> str:
-    match = re.search(r"^:8443 \{\n(.*?)^\}$", text, re.MULTILINE | re.DOTALL)
-    assert match, "no catch-all ':8443' site block"
-    return match.group(1)
+    return _block_body(text, ":8443 {")
 
 
 def _named_block(text: str, address: str) -> str:
-    match = re.search(
-        rf"^{re.escape(address)} \{{\n(.*?)^\}}$", text, re.MULTILINE | re.DOTALL
-    )
-    assert match, f"no site block for {address!r}"
-    return match.group(1)
+    return _block_body(text, f"{address} {{")
 
 
 def _global_block(text: str) -> str:
-    match = re.match(r"(?:#.*\n)*\{\n(.*?)^\}$", text, re.MULTILINE | re.DOTALL)
-    assert match, "no global options block"
-    return match.group(1)
+    # The global options block is the first line that is exactly `{`; the
+    # comment header above it is skipped.
+    return _block_body(text, "{")
 
 
 # ---------------------------------------------------------------------------

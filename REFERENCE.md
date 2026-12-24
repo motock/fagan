@@ -1567,6 +1567,20 @@ not as a warning from `pipeline.review_audit`.
 `force=True` writes two different actions, the pre-existing `story:force_review` entry
 and this `story.review_start` record.
 
+#### `story.watchdog_stop`
+
+`pipeline/story_status_authz.py` records each stop the dispatch watchdog makes, once the
+stop is saved. One record:
+
+- `action` `story.watchdog_stop`, `outcome` `stopped`.
+- `target` `{"plan": <plan>, "story": <story key>}`.
+- `actor`: the principal that was acting: the scheduler for its own tick, or the caller
+  of the `check_story_status` tool.
+
+A watchdog check that stops nothing writes no record, and neither does a stop that could
+not be saved because the story changed while its agent was being stopped. A failure to
+write the record is logged at **WARNING** by exception type alone and the stop stands.
+
 The `verify_audit()` MCP tool runs both over the whole plan directory and returns
 `{"ok": True, "plans": {<plan>: None | <bad seq>}, "host": None | <bad seq>}`. Every
 plan with an audit file appears, keyed by its bare name; a plan with no audit file

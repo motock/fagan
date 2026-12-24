@@ -22,6 +22,7 @@ from . import (
 from .config import STEP_CAP_FALLBACK_THRESHOLD
 from .manifest_revision import StaleManifestError
 from .story_fields import merge_into_fresh_manifest
+from .story_status_authz import record_watchdog_stop
 
 logger = logging.getLogger("pipeline")
 
@@ -128,6 +129,7 @@ def _watchdog_kill(
         if not _record_stop_on_changed_plan(plan_name, story_key, story, story_at_entry):
             raise
         stale = exc
+    record_watchdog_stop(plan_name, story_key)
     persistence._notify_user(
         plan_name,
         f"{story_key} killed by the dispatch watchdog; the "

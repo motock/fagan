@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **A watchdog stop is written to the audit stream:** each time the dispatch watchdog stops an agent and the stop is saved, one `story.watchdog_stop` record names the plan, the story and the acting principal: the scheduler for its own tick, or the caller of the `check_story_status` tool. A failure to write the record is logged and the stop stands.
+
 - **A watchdog stop is recorded even when the plan changed meanwhile:** a command that holds only the store's transaction (`patch_story`, for one) could commit while the dispatch watchdog was stopping a hung agent. The save of the copy read before the stop was then refused, leaving a dead agent on a story still marked `in_progress` with its watchdog streak lost, and the next tick graded the half-finished work. The stop is now saved onto the plan as it is at that moment, inside one store transaction, and only while the story is still the dispatch that was stopped: a story an operator finished, parked or reset meanwhile keeps what that operator stored. The refusal is still passed on, so the tick abandons its out-of-date copy as before; in this case the re-brief and the model switch are skipped and the streak is kept.
 
 - **The `check_story_status` tool acts only for a caller who may:** the tool can stop a hung agent and grade and save a story, but it asked the authorizer nothing, so anyone who could see the plan (a team approver, for example) could make it act. It now does so only for a caller allowed both `plan:dispatch` and `story:interrupt`. Any other caller who can see the plan gets `{status, acted: false, reason}` and nothing is stopped, graded or saved. The scheduler's own check is unchanged.

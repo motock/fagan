@@ -9,6 +9,9 @@
 # proxy:8443, so that name gets its own site with the same routes.
 {
 	admin off
+	# A client that sends no server name (an address-based health check, or a
+	# load balancer that re-encrypts without SNI) gets the public name's certificate.
+	default_sni {$PUBLIC_HOSTNAME}
 }
 
 (routes) {
@@ -65,4 +68,29 @@
 proxy:8443 {
 	tls internal
 	import routes
+}
+
+# Any other Host: a client that connects by address (a health check that sends the
+# target address as Host, for example). It gets the liveness route and nothing else.
+# This site must not import `routes`: the console, API, MCP, identity and callback
+# paths are reachable only through a site that names the hostname the identity
+# provider and the cookies are bound to. The path match ignores the query string,
+# and a trailing slash is a different path, so `/livez/` is refused.
+:8443 {
+	tls internal
+
+	@livez {
+		method GET
+		path /livez
+	}
+	handle @livez {
+		reverse_proxy pipeline:8000 {
+			lb_try_duration 60s
+			lb_try_interval 250ms
+		}
+	}
+
+	handle {
+		respond 404
+	}
 }

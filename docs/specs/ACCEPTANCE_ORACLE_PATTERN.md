@@ -170,7 +170,8 @@ states demand opposite actions — the harness MUST classify before reacting:
   broken — the most expensive failure mode to discover late, because it
   consumes an executor's entire budget while producing nothing. A fixture file
   absent from the working copy is also `errors`: the oracle never grades a
-  missing file as a pass, whatever the runner's exit code.
+  missing file as a pass, whatever the runner's exit code. A fixture that already
+  passes before the agent changes anything never ends the run by itself.
 - **`fails_correctly`** — the fixture ran cleanly and correctly reports that
   the deliverable is missing: the CORRECT pre-dispatch state and the only
   state that should proceed to implementation. A not-yet-written module may

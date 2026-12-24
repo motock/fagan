@@ -75,6 +75,11 @@ class LoopState:
     # Same-path edit-churn guard state (see _churn_step).
     churn_state: dict = field(
         default_factory=lambda: {"path": "", "count": 0, "nudged": False})
+    # Oracle variant: the branch state when the run started, and whether the
+    # oracle was already green in it. Green before any change says nothing
+    # about the task.
+    start_state: tuple[str, ...] | None = None
+    green_at_start: bool | None = None
 
 
 def startup_impl(origin: dict) -> LoopState:

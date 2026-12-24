@@ -35,6 +35,9 @@ An acceptance fixture file missing from the working copy fails the oracle
 (oracle_result returns False, naming the path) without running the test command.
 At startup, a missing fixture ends the run before any model call.
 
+An oracle that already passes before the run has changed anything never ends the
+run by itself: the model's own `done` decides it.
+
 Exit codes:
   0 = oracle green, auto-committed, done
   1 = LLM call failed, or a startup-missing acceptance fixture (no commit)

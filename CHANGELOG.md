@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **`interrupt_story` holds the plan lock on every store:** the command took only the store's transaction, which is the plan lock on the file store alone. On a sqlite or plugin store an interrupt could commit in the middle of a scheduler tick, a completion callback or a status check, whose own save was then refused as busy or stale after it had already acted. The command now takes the per-plan lock first and returns `skipped: "locked"` with `retry_after_seconds` when the lock is held; the lock and the transaction share one wait budget.
+
 - **The `check_story_status` tool holds the plan lock:** a direct tool call takes the same per-plan lock as the scheduler before it reads, so a completion callback or a scheduler tick can no longer commit between its read and its save and leave a watchdog-stopped story `in_progress`. When the lock is held the tool returns `skipped: "locked"` with `retry_after_seconds`. The scheduler's own call is unchanged.
 
 - **In-flight sign-ins go through the session-store seam:** `/auth/login` saves its pending attempt and `/auth/callback` takes it through `PIPELINE_SESSION_STORE_PLUGIN` (`save_pending` and `take_pending`, new methods a plugin must provide), so a shared store holds them too. A store failure on sign-in answers 503 and on callback refuses the sign-in as an unknown state; nothing changes while the variable is unset. See REFERENCE.md, `PIPELINE_SESSION_STORE_PLUGIN`.

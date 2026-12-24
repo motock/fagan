@@ -130,7 +130,6 @@ _invoke_overlord = _ServerRef("_invoke_overlord")
 _plan_role_config = _ServerRef("_plan_role_config")
 LogicalState = _ServerRef("LogicalState")
 _checkpoint_impl = _ServerRef("_checkpoint_impl")
-_terminate_and_checkpoint = _ServerRef("_terminate_and_checkpoint")
 _completed_dep_ids = _ServerRef("_completed_dep_ids")
 _atomic_write_json = _ServerRef("_atomic_write_json")
 advance_pipeline = _ServerRef("advance_pipeline")
@@ -182,10 +181,10 @@ from .service_role_config import (
 )
 from .service_story_ops import (
     _get_story_diff_impl,
+    _interrupt_story_impl,
     _patch_story_impl,
     _prior_dispatch_status,
     _record_dispatch_resolution,
-    _record_interrupt_resolution,
     _set_story_status_impl,
 )
 
@@ -662,43 +661,7 @@ class PipelineService(PlanApprovalMixin, plan_export.PlanExportMixin):
         refusal = authorize("story:interrupt", plan_name=plan_name, story_key=story_key)
         if refusal is not None:
             return refusal
-
-        from .checkpoint import OWNED_BY_ANOTHER_INSTANCE
-        from .concurrency import command_lock_wait_seconds
-
-        wait_seconds = command_lock_wait_seconds()
-        with _store.transaction(plan_name, wait_seconds) as acquired:
-            if not acquired:
-                return {
-                    "ok": True,
-                    "skipped": "locked",
-                    "retry_after_seconds": wait_seconds,
-                    "reason": "another dispatch/interrupt is in progress for this plan",
-                }
-            manifest = _store.get_manifest(plan_name)
-            story = manifest["stories"].get(story_key)
-            if not story:
-                return {"ok": False, "error": f"No such story {story_key}"}
-            if "pid" not in story:
-                return {"ok": False, "error": "Story not dispatched"}
-            was_parked = story.get("status") == "parked"
-            sha = _terminate_and_checkpoint(
-                manifest,
-                plan_name,
-                story_key,
-                story,
-                pid=story["pid"],
-                step="interrupted",
-                summary="Agent process terminated; checkpointed for resume.",
-            )
-            if sha == OWNED_BY_ANOTHER_INSTANCE:
-                return {
-                    "ok": False,
-                    "error": "Agent is running on another instance; not interrupted",
-                    "reason": OWNED_BY_ANOTHER_INSTANCE,
-                }
-        _record_interrupt_resolution(plan_name, story_key, was_parked)
-        return {"ok": True, "status": "interrupted", "commit": sha}
+        return _interrupt_story_impl(plan_name, story_key)
 
     def list_ready_stories(self, plan_name: str) -> list[dict]:
         _validate_key(plan_name)

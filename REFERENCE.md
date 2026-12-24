@@ -296,6 +296,10 @@ has a dashboard HTTP route.
   agent and save the story. When the lock is held it returns
   `{ok: true, skipped: "locked"}` with `retry_after_seconds` and reads, stops
   and saves nothing. The scheduler's own call already holds the lock.
+- `check_story_status` acts only for a caller who may both dispatch and
+  interrupt on the plan (`plan:dispatch` and `story:interrupt`). Any other
+  caller who can see the plan gets `{status, acted: false, reason}`: the
+  stored status, with no agent stopped, nothing graded and nothing saved.
 
 ### Story diagnosis tools
 

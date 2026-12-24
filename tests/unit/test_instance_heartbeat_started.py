@@ -59,11 +59,11 @@ def test_should_start_nothing_and_return_none_when_store_is_not_shared(
 ) -> None:
     store = InMemoryLeaseStore()
     _use_store(monkeypatch, store)
-    before = len(_heartbeat_threads())
+    before = set(_heartbeat_threads())
 
     assert hb.start_for_process() is None
 
-    assert len(_heartbeat_threads()) == before
+    assert set(_heartbeat_threads()) <= before
     assert store.read(hb.lease_name(THIS)) is None
 
 
@@ -87,13 +87,13 @@ def test_should_return_the_same_event_and_start_no_second_thread_on_a_second_cal
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _use_store(monkeypatch, SharedStore())
-    before = len(_heartbeat_threads())
+    before = set(_heartbeat_threads())
 
     first = hb.start_for_process()
     try:
         second = hb.start_for_process()
         assert second is first
-        assert len(_heartbeat_threads()) == before + 1
+        assert len(set(_heartbeat_threads()) - before) == 1
     finally:
         assert first is not None
         first.set()

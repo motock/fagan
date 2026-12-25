@@ -11,7 +11,7 @@ command wrap writes when its job runner did not complete a test run
 import os
 import re
 
-from .tenant_exec import incomplete_run_reason
+from .tenant_exec import incomplete_run_reason, runner_line_reason
 
 TEST_NOT_FOUND_RETURNCODE = 127
 AUTH_FAILURE_MARKERS = (
@@ -47,6 +47,17 @@ def missing_test_tool_reason(last_log_line: str) -> str | None:
     return (
         f"{MISSING_TEST_TOOL_REASON_PREFIX}'{match.group(1)}' is not installed "
         "where the agent runs"
+    )
+
+
+def agent_run_incomplete_reason(last_log_line: str) -> str | None:
+    """The reason for an agent run the job runner did not bring back, else None."""
+    runner_reason = runner_line_reason(last_log_line)
+    if runner_reason is None:
+        return None
+    return (
+        "the agent's work was not brought back: the job runner did not "
+        f"complete the run ({runner_reason})"
     )
 
 

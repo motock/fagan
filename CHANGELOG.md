@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **A run the job runner did not bring back is failed with that reason:** when a configured command wrap ends an agent run with `job runner: <reason>`, the story is failed before grading with a reason that names it, instead of being graded on an untouched worktree as "agent likely parked without writing code". Setting a story to `todo` now also clears its `failure_reason`.
+
 - **A missing test tool is reported by name:** when the program that runs a story's acceptance tests is not installed where the agent runs, the agent stops before its first model call, and the failure reason and the `tests_failed` notice name the program. The story is not escalated to another model.
 
 - **Acceptance tests that already pass no longer end an agent run by themselves:** when they pass before the agent has changed anything, the harness waits for the agent's own `done` instead of finishing after the first command.

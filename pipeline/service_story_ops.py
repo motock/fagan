@@ -179,6 +179,8 @@ def _set_story_status_impl(self, plan_name: str, story_key: str, status: str) ->
         story["status"] = status
         if status != "parked":
             story.pop("parked_reason", None)
+        if status == "todo":
+            story.pop("failure_reason", None)
         _store.save_manifest(plan_name, manifest)
 
     if previous_status in _RULED_STATUSES and status != previous_status:

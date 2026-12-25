@@ -50,6 +50,7 @@ from .rebrief import append_cleanup_guidance  # noqa: F401
 from .story_fields import merge_into_fresh_manifest
 from .story_status_failures import check_infra_failure, check_step_cap
 from .story_status_liveness import (
+    check_agent_lost,
     check_empty_launch_log,
     check_process_liveness,
     check_worktree_lost,
@@ -119,10 +120,16 @@ def _set_failed_grade_reason(story: dict[str, Any], check_sha: str | None) -> No
 
 
 def _check_agent_and_worktree(plan_name, story_key, story, manifest, pid, story_keys, story_at_entry):
-    """Agent liveness, then the lost-worktree hand-off for a gone agent.
+    """Agent liveness, then the hand-off of a gone agent to resume.
 
-    The lost-worktree result is saved on a fresh copy of the plan, the same way
-    the other post-liveness results are, so only its own fields are written.
+    A gone agent whose worktree is missing keeps its worktree_lost reason. A gone
+    agent of another instance, with its worktree present, is handed to resume
+    as agent_lost instead of graded. An agent that finished in the last moments
+    before its instance stopped, with no grade yet started, is also resumed:
+    its next run finds the work done and ends.
+
+    A hand-off result is saved on a fresh copy of the plan, the same way the
+    other post-liveness results are, so only its own fields are written.
     """
     result = check_process_liveness(plan_name, story_key, story, manifest, pid)
     if result is not None:
@@ -130,6 +137,10 @@ def _check_agent_and_worktree(plan_name, story_key, story, manifest, pid, story_
     result = check_worktree_lost(plan_name, story_key, story, manifest, pid, story.get("worktree"))
     if result is not None:
         _grade_forget_bookkeeping(story)
+        _save_story_on_fresh_copy(plan_name, story_key, story, manifest, story_keys, story_at_entry)
+        return result
+    result = check_agent_lost(plan_name, story_key, story, pid)
+    if result is not None:
         _save_story_on_fresh_copy(plan_name, story_key, story, manifest, story_keys, story_at_entry)
     return result
 

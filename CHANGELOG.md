@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **A missing test tool is reported by name:** when the program that runs a story's acceptance tests is not installed where the agent runs, the agent stops before its first model call, and the failure reason and the `tests_failed` notice name the program. The story is not escalated to another model.
+
 - **Acceptance tests that already pass no longer end an agent run by themselves:** when they pass before the agent has changed anything, the harness waits for the agent's own `done` instead of finishing after the first command.
 
 - **Acceptance tests in a nested project run with that project's own test command:** a story whose fixtures live in, for example, a Vitest package beside a Cargo workspace is graded by that package's runner instead of the root's, and a `vitest run` test script is limited to the fixtures. A `test_cmd` declared in `.fagan.json` still wins. See REFERENCE.md, "Test, lint and build commands".

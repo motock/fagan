@@ -9,6 +9,7 @@ command wrap writes when its job runner did not complete a test run
 """
 
 import os
+import re
 
 from .tenant_exec import incomplete_run_reason
 
@@ -21,6 +22,9 @@ AUTH_FAILURE_MARKERS = (
 )
 AUTH_FAILURE_SENTENCE = " The agent could not authenticate to its model provider."
 LOG_TAIL_BYTES = 4000
+MISSING_TEST_TOOL_LOG_PREFIX = "[env] acceptance test tool not installed: "
+MISSING_TEST_TOOL_REASON_PREFIX = "environment problem: test tool "
+_MISSING_TEST_TOOL_LINE = re.compile(re.escape(MISSING_TEST_TOOL_LOG_PREFIX) + r"([A-Za-z0-9_./+-]{1,64})")
 LINT_FAILED_REASON = "lint failed after passing tests"
 UNUSED_CODE_NAMES_SHOWN = 3
 UNUSED_CODE_REASON_MAX = 300
@@ -33,6 +37,17 @@ def tests_failed_reason(returncode: int, stderr: str = "") -> str:
     if returncode == TEST_NOT_FOUND_RETURNCODE:
         return "test command not found on the pipeline host (exit 127)"
     return f"tests failed (exit {returncode})"
+
+
+def missing_test_tool_reason(last_log_line: str) -> str | None:
+    """The reason for an agent that stopped because its test tool is absent, else None."""
+    match = _MISSING_TEST_TOOL_LINE.fullmatch(last_log_line.strip())
+    if match is None:
+        return None
+    return (
+        f"{MISSING_TEST_TOOL_REASON_PREFIX}'{match.group(1)}' is not installed "
+        "where the agent runs"
+    )
 
 
 def unused_code_reason(dead: list[str]) -> str:

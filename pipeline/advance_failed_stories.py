@@ -110,6 +110,9 @@ def _handle_failed_story(
     Returns the manifest the tick continues with: an escalation or fallback
     re-reads it, and later stories in the poll must see that copy.
     """
+    # Another model cannot install a missing program: report it, never escalate.
+    tool_missing = check_result.get("reason") == "env_tool_missing"
+    cause = f" ({check_result['failure_reason']})" if tool_missing else ""
     fallback_model = manifest.get("local_model_fallback")
     # A-posteriori escalation: under auto dispatch, if the
     # local agent failed and has NOT been escalated before,
@@ -117,7 +120,8 @@ def _handle_failed_story(
     # failure (on Claude), or any failure under an explicit
     # non-auto backend, is terminal.
     if (
-        _advance()._auto_escalation_enabled()
+        not tool_missing
+        and _advance()._auto_escalation_enabled()
         and story.get("backend") in _advance()._LOCAL_BACKEND_NAMES
         and not story.get("escalated")
         and _advance()._escalation_target(
@@ -140,7 +144,8 @@ def _handle_failed_story(
         )
         summary["notify"].append(key)
     elif (
-        fallback_model
+        not tool_missing
+        and fallback_model
         and story.get("backend") in _advance()._LOCAL_BACKEND_NAMES
         and story.get("model") != fallback_model
         and not story.get("tried_fallback_model")
@@ -172,7 +177,7 @@ def _handle_failed_story(
     else:
         _advance()._notify_user(
             plan_name,
-            f"{key} tests failed",
+            f"{key}{cause} tests failed",
             event="tests_failed",
             story_key=key,
             **(

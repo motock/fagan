@@ -58,7 +58,7 @@ STORY = "S1"
 #: calls this story moves off the default partition, and the number of sites
 #: of each method the story moves.
 STORY_PATH_MODULES = {
-    "story_status.py": {"get_manifest": 1, "put_manifest": 13},
+    "story_status.py": {"get_manifest": 1, "put_manifest": 14},
     "checkpoint.py": {"append_journal": 1, "put_manifest": 1},
     "no_progress.py": {"put_manifest": 3},
     "triage.py": {"get_manifest": 2},

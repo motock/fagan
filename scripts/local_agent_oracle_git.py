@@ -33,6 +33,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from pipeline.missing_test_tool import naming_missing_tool
 from pipeline.test_scope_run import agent_scoped_test_argv
 from scripts.local_agent_git import _NEVER_COMMITTED
 
@@ -97,7 +98,8 @@ def _full_suite_result_impl(origin) -> tuple[bool, str, str | None]:
                 return subprocess.run(argv, cwd=test_dir, capture_output=True, text=True)  # noqa: PLW1510
         return subprocess.run(argv, cwd=test_dir, capture_output=True, text=True)  # noqa: PLW1510
 
-    r = _run_once()
+    with naming_missing_tool(argv):
+        r = _run_once()
     if r.returncode != 0:
         # A red suite is re-run ONCE before it rejects done: a green retry
         # proves the failure was not this story's change (a stale recorded

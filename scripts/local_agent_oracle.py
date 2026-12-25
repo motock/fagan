@@ -40,7 +40,8 @@ run by itself: the model's own `done` decides it.
 
 Exit codes:
   0 = oracle green, auto-committed, done
-  1 = LLM call failed, or a startup-missing acceptance fixture (no commit)
+  1 = LLM call failed, a startup-missing acceptance fixture, or a test tool that
+      is not installed (no commit)
   2 = step cap reached, WIP-committed
   3 = repetition OR read-heavy guard fired, WIP-committed
 """
@@ -165,6 +166,11 @@ sys.modules.pop("scripts.local_agent_oracle_chat", None)
 # too or the wrapper's lazy import would serve stale env-derived constants.
 sys.modules.pop("scripts.local_agent_oracle_recovery", None)
 from pipeline.acceptance_command import nested_acceptance_command
+from pipeline.missing_test_tool import (
+    ends_run_on_missing_tool,
+    naming_missing_tool,
+    require_tool,
+)
 from scripts.local_agent_oracle_config import (  # noqa: F401 (re-exported: the moved chat/transport impls read these via origin, and tests monkeypatch them on this module)
     _THINK_LEVELS,
     ACCEPTANCE_PATHS,
@@ -280,11 +286,12 @@ def oracle_result() -> tuple[bool, str]:
     # Heavy-build lock: cargo/npm/gradle etc. share the same serialization
     # contract with check_story_status and the agent's own bash tool.
     needs_heavy = bool(argv) and p._is_heavy(argv)
-    if needs_heavy:
-        with p._heavy_lock():
+    with naming_missing_tool(argv):
+        if needs_heavy:
+            with p._heavy_lock():
+                r = subprocess.run(argv, check=False, cwd=test_dir, capture_output=True, text=True)
+        else:
             r = subprocess.run(argv, check=False, cwd=test_dir, capture_output=True, text=True)
-    else:
-        r = subprocess.run(argv, check=False, cwd=test_dir, capture_output=True, text=True)
     return r.returncode == 0, (r.stdout + r.stderr)[-800:]
 
 
@@ -305,6 +312,12 @@ def _acceptance_argv():
         scoped = p._scope_test_cmd_to_acceptance(test_cmd, paths, test_dir)
         argv = scoped if scoped is not None else test_cmd
     return test_dir, argv
+
+
+def require_acceptance_tool() -> None:
+    """Raise MissingTestTool when the acceptance command's program is absent."""
+    test_dir, argv = _acceptance_argv()
+    require_tool(argv, test_dir)
 
 
 def _full_suite_result() -> tuple[bool, str, str | None]:
@@ -551,6 +564,7 @@ def recover_from_oversized_5xx(messages, chat_fn, *, step=None):
     return recover_from_oversized_5xx_impl(globals(), messages, chat_fn, step=step)
 
 
+@ends_run_on_missing_tool
 def _main_impl() -> int:
     """The agent step loop; phases live in scripts/local_agent_oracle_loop.py."""
     from scripts.local_agent_oracle_loop import (

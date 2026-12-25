@@ -20,7 +20,7 @@ from . import (
     worktree_files,
 )
 from .config import STEP_CAP_FALLBACK_THRESHOLD
-from .detached_grade import _grade_started
+from .detached_grade import _GRADE_PID_FIELD
 from .manifest_revision import StaleManifestError
 from .story_fields import merge_into_fresh_manifest
 from .story_status_authz import record_watchdog_stop
@@ -329,7 +329,7 @@ def check_agent_lost(
     agent that finished in the last moments before the stop, with no grade yet
     started, is also resumed; its next run finds the work done and ends.
     """
-    if story.get("status") != "in_progress" or _grade_started(story):
+    if story.get("status") != "in_progress" or _GRADE_PID_FIELD in story:
         return None
     if process_liveness.may_signal(story.get("pid_instance")):
         return None

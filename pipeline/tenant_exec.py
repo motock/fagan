@@ -70,6 +70,20 @@ def incomplete_run_reason(returncode: int | None, stderr: str | None) -> str | N
     return match.group(1) if match else None
 
 
+def runner_line_reason(line: str) -> str | None:
+    """Return the reason in a ``job runner: <reason>`` log line, else None.
+
+    None without a configured wrap, and for ``queued``, which is a progress
+    notice rather than a failure to complete.
+    """
+    if not is_configured():
+        return None
+    match = _INCOMPLETE_LINE.fullmatch(line.strip())
+    if match is None or match.group(1) == "queued":
+        return None
+    return match.group(1)
+
+
 def wrap(argv: list[str], *, cwd: str, kind: str) -> list[str]:
     """Return the argv to run for ``argv``, rewritten by the plugin when configured.
 

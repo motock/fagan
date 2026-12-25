@@ -30,6 +30,7 @@ from typing import Any
 
 from scripts.local_agent_loop import (
     BREAK,
+    GUARD_CONTINUES,
     LoopState,
     Outcome,
     _decode_args,
@@ -134,11 +135,21 @@ def step_guards_impl(origin: dict, st: LoopState, step: int) -> int | None:
         print(f"[step {step}] wall-clock timeout ({timeout}s) reached; parking", flush=True)
         _park_if_dirty(origin, "WIP (wall-clock timeout)")
         return 2
+    if st.rejected_step is not None:
+        if _work_state(origin) != st.rejected_state:
+            st.rejected_step = st.rejected_state = None
+        elif step - st.rejected_step >= origin["DONE_REJECT_MAX_STEPS"]:
+            print(f"[step {step}] acceptance tests still fail and no file changed in "
+                  f"{origin['DONE_REJECT_MAX_STEPS']} steps after done was rejected; "
+                  "stopping", flush=True)
+            _park_if_dirty(origin, "WIP (nothing changed after rejected done)")
+            return 3
     if step - st.last_progress_step >= origin["NET_PROGRESS_MAX_STEPS"]:
         print(f"[step {step}] no successful edit in {step - st.last_progress_step} steps "
               f"(last progress at step {st.last_progress_step}); parking", flush=True)
         _park_if_dirty(origin, "WIP (no net progress)")
         if not origin["PARK_ENABLED"]:
+            print(GUARD_CONTINUES, flush=True)
             st.messages.append({"role": "user", "content": (
                 f"You have made no successful file edit in the last "
                 f"{step - st.last_progress_step} steps. Stop investigating "
@@ -273,6 +284,8 @@ def _done_gate(origin: dict, st: LoopState, step: int, args: dict) -> Outcome:
         print(f"[step {step}] DONE (oracle green): {args.get('summary', '')}", flush=True)
         return 0
     print(f"[step {step}] done rejected — acceptance tests still failing", flush=True)
+    st.rejected_step = step
+    st.rejected_state = _work_state(origin)
     oracle_list = ", ".join(origin["ACCEPTANCE_PATHS"]) or "(none)"
     st.messages.append({"role": "user", "content": (
         "The acceptance tests are not passing yet:\n" + tail +
@@ -296,6 +309,7 @@ def _repetition_trip(origin: dict, st: LoopState) -> Outcome:
     print("   [parking: repeated action after nudge]", flush=True)
     _park_if_dirty(origin, "WIP (parked on repetition)")
     if not origin["PARK_ENABLED"]:
+        print(GUARD_CONTINUES, flush=True)
         return BREAK
     return 3
 
@@ -364,6 +378,7 @@ def _read_heavy_nudge(origin: dict, st: LoopState, window: int) -> None:
 def _read_heavy_park(origin: dict, st: LoopState) -> Outcome:
     _park_if_dirty(origin, "WIP (read-heavy parking)")
     if not origin["PARK_ENABLED"]:
+        print(GUARD_CONTINUES, flush=True)
         st.recent_tools.clear()
         return BREAK
     return 3

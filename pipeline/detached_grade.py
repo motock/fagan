@@ -422,6 +422,15 @@ class _GradeInputs:
     story_at_entry: dict | None = None
 
 
+def _grade_started(story: dict) -> bool:
+    """True once a detached grade was started for this dispatch.
+
+    The grading bookkeeping lives in this region only, so a caller outside it
+    asks here rather than naming the field itself.
+    """
+    return "grading_pid" in story
+
+
 def _grade_persist(inp: _GradeInputs) -> None:
     inp.write_manifest(
         inp.plan_name,

@@ -312,6 +312,43 @@ def check_worktree_lost(
     return {"status": "interrupted", "pid": pid, "reason": "worktree_lost"}
 
 
+def check_agent_lost(
+    plan_name: str, story_key: str, story: dict[str, Any], pid: int
+) -> dict[str, Any] | None:
+    """Hand a story whose agent died with another instance to resume; None otherwise.
+
+    Called once the agent is judged gone. The agent was running on an instance
+    that has since stopped, so its work is unfinished and the story is not
+    graded. Only an in-progress story with no detached grade started qualifies,
+    and only when the recorded pid belongs to another instance. A record of this
+    instance, or with no instance, is left to the grade as before.
+
+    The story keeps its place: dispatch_attempts, streaks, pid, pid_instance and
+    the worktree are untouched, and uncommitted files stay for the resume. An
+    agent that finished in the last moments before the stop, with no grade yet
+    started, is also resumed; its next run finds the work done and ends.
+    """
+    if story.get("status") != "in_progress" or "grading_pid" in story:
+        return None
+    if process_liveness.may_signal(story.get("pid_instance")):
+        return None
+    story["status"] = "interrupted"
+    persistence._notify_user(
+        plan_name,
+        f"{story_key} lost its agent when the pipeline instance running it stopped; "
+        "the story will resume from its working copy.",
+        story_key=story_key,
+        severity="warning",
+        event="story_agent_lost",
+        dedup_key=f"story_agent_lost:{story_key}",
+    )
+    logger.warning(
+        "story agent lost with its instance; story handed to resume",
+        extra={"plan": plan_name, "story_key": story_key},
+    )
+    return {"status": "interrupted", "pid": pid, "reason": "agent_lost"}
+
+
 def _worktree_present(worktree: Any) -> bool:
     """True only for a real directory; a symlink to one does not count."""
     if not isinstance(worktree, str) or not worktree:

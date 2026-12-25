@@ -178,6 +178,7 @@ from scripts.local_agent_oracle_config import (  # noqa: F401 (re-exported: the 
     CHAT_MAX_ATTEMPTS,
     CHAT_RETRY_BACKOFF,
     CONNECT_TIMEOUT_SECONDS,
+    DONE_REJECT_MAX_STEPS,
     ENDPOINT,
     FULL_SUITE_DONE_BAR,
     GREEN_COMMIT_SUBJECT,

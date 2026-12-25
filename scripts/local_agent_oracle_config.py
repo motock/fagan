@@ -112,6 +112,8 @@ READ_HEAVY_DISTINCT_WINDOWS = int(os.environ.get("LOCAL_AGENT_READ_HEAVY_DISTINC
 # Default (30) stays above the read-heavy guard's own distinct-exploration
 # cap (6 + 3*6 = 24) so it doesn't preempt that guard's already-tuned park.
 NET_PROGRESS_MAX_STEPS = int(os.environ.get("LOCAL_AGENT_NET_PROGRESS_MAX_STEPS", "30"))
+# Steps after a rejected done with an unchanged branch state before the run stops.
+DONE_REJECT_MAX_STEPS = int(os.environ.get("LOCAL_AGENT_DONE_REJECT_MAX_STEPS", "10"))
 # Proactive-trim threshold. Ported from local_agent.py - keep both copies in
 # sync.
 PROACTIVE_TRIM_THRESHOLD = float(os.environ.get("LOCAL_AGENT_PROACTIVE_TRIM_THRESHOLD", "0.85"))

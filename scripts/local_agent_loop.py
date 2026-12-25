@@ -34,6 +34,8 @@ from typing import Any, Literal
 
 Outcome = int | Literal["break"] | None
 BREAK: Literal["break"] = "break"
+# Printed when a guard trips but parking is off, so the run goes on.
+GUARD_CONTINUES = "   [run continues: this model is steered, not stopped]"
 
 
 @dataclass
@@ -80,6 +82,10 @@ class LoopState:
     # about the task.
     start_state: tuple[str, ...] | None = None
     green_at_start: bool | None = None
+    # Oracle variant: the step and branch state at the last done rejected for
+    # failing acceptance tests; cleared once the state changes.
+    rejected_step: int | None = None
+    rejected_state: tuple[str, ...] | None = None
 
 
 def startup_impl(origin: dict) -> LoopState:
@@ -161,6 +167,7 @@ def step_guards_impl(origin: dict, st: LoopState, step: int) -> int | None:
               f"(last progress at step {st.last_progress_step}); parking", flush=True)
         _park_if_dirty(origin, "no net progress")
         if not origin["PARK_ENABLED"]:
+            print(GUARD_CONTINUES, flush=True)
             st.messages.append({"role": "user", "content": (
                 f"You have made no successful file edit in the last "
                 f"{step - st.last_progress_step} steps. Stop investigating "
@@ -401,6 +408,7 @@ def _repetition_trip(origin: dict, st: LoopState, tcs: list, tc_idx: int) -> Out
         return BREAK
     _park_if_dirty(origin, "parked on repetition")
     if not origin["PARK_ENABLED"]:
+        print(GUARD_CONTINUES, flush=True)
         # Suppressed: let the nudge steer and continue to the next step
         # instead of terminating. The step cap bounds the run.
         origin["_answer_orphaned_calls"](tcs, tc_idx + 1, st.messages)
@@ -582,6 +590,7 @@ def _read_heavy_guard(origin: dict, st: LoopState, tcs: list, tc_idx: int, fn: s
         print("   [parking: read-heavy after nudge]", flush=True)
         _park_if_dirty(origin, "read-heavy parking")
         if not origin["PARK_ENABLED"]:
+            print(GUARD_CONTINUES, flush=True)
             # Same class of bug as the per-target guard (Mode 33): a silent
             # break here means the model gets no renewed feedback on any
             # window after the first nudge.
@@ -605,6 +614,7 @@ def _read_heavy_guard(origin: dict, st: LoopState, tcs: list, tc_idx: int, fn: s
               flush=True)
         _park_if_dirty(origin, "read-heavy parking")
         if not origin["PARK_ENABLED"]:
+            print(GUARD_CONTINUES, flush=True)
             st.messages.append({"role": "user", "content": (
                 "You've read many distinct files without "
                 "making an edit. STOP READING and make an "

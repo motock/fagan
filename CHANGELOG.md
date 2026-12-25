@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **A local agent that changes nothing after a rejected done is stopped:** when 10 steps pass after `done` was rejected for failing acceptance tests and the branch (HEAD, `git status`, `git diff`) is unchanged, the run ends with exit code 3, also for models that run with parking off. `LOCAL_AGENT_DONE_REJECT_MAX_STEPS` sets the limit. A guard that only steers a model with parking off now logs `[run continues: this model is steered, not stopped]`.
+
 - **A run the job runner did not bring back is failed with that reason:** when a configured command wrap ends an agent run with `job runner: <reason>`, the story is failed before grading with a reason that names it, instead of being graded on an untouched worktree as "agent likely parked without writing code". Setting a story to `todo` now also clears its `failure_reason`.
 
 - **A missing test tool is reported by name:** when the program that runs a story's acceptance tests is not installed where the agent runs, the agent stops before its first model call, and the failure reason and the `tests_failed` notice name the program. The story is not escalated to another model.

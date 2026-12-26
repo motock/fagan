@@ -76,6 +76,8 @@ in practice.
 
 ### Added
 
+- **`grade_clean_tree` = `shadow` records what the clean copy would have decided:** the detached pre-merge job decides as with `off`, then runs the same checks in the clean copy and stores `clean_tree_check` (`state`, `error`, `checks`, `agrees`, `seconds`, `sha`) on the story. A clean copy that fails is recorded as `error` and never changes the decision.
+
 - **The pre-merge tests, build and lint run in a clean copy of the commit when `grade_clean_tree` is `on`:** the copy is a new checkout of the worktree's HEAD next to it (`<worktree name>~recheck`) that holds the commit, the plan's acceptance fixtures and what setup installs (`grade_setup`, else the default provisioning). Ignored files and uncommitted edits of the worktree are not in it. The copy is removed after the run, also when it fails or is stopped. A setup that fails, or a setting that cannot be read, ends the check as an error, never as a pass. With `off` or `shadow` nothing changes.
 
 - The standalone TLS front door imports operator Caddy option files into its pipeline upstream blocks from `STANDALONE_UPSTREAM_OPTIONS_DIR` (`/etc/caddy/upstream-options`): `mcp-*.caddy` into the MCP upstream and `dashboard-*.caddy` into both dashboard upstreams, so one operator can add a second upstream with `to`, a selection policy and a health check. Unset, or an empty directory (the default), changes nothing; a file that does not parse stops the proxy from starting. See docs/DEPLOY_STANDALONE.md, "Upstream options (optional)".

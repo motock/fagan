@@ -460,6 +460,9 @@ def _clean_copy_check(
         story_copy = copy.deepcopy(story)
         with clean_tree(story_copy, worktree, settings) as tree:
             _run_checks(story_copy, story_key, tree, settings, with_lint, shadow)
+    except GradeTreeError as exc:
+        shadow["state"] = "error"
+        shadow["error"] = exc.code
     except Exception as exc:  # noqa: BLE001 - a failed clean copy is recorded, never raised
         shadow["state"] = "error"
         shadow["error"] = f"clean copy raised {type(exc).__name__}"

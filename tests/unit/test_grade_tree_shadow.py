@@ -52,7 +52,7 @@ def job(tmp_path, monkeypatch):
     )
     state = {"copy_events": [], "disk_at_copy": None}
 
-    def _run(*, mode, worktree_state="pass", copy_state="pass", setup_error=False):
+    def _run(*, mode, worktree_state="pass", copy_state="pass", setup_error=False, copy_raises=None):
         monkeypatch.setattr(mr, "clean_tree_mode", lambda settings: mode)
 
         @contextmanager
@@ -66,6 +66,8 @@ def job(tmp_path, monkeypatch):
             )
             if setup_error:
                 raise GradeTreeError("clean copy setup failed")
+            if copy_raises is not None:
+                raise copy_raises
             yield COPY
 
         def _checks(story, key, tree, settings, with_lint, result):
@@ -123,6 +125,16 @@ def test_setup_failure_is_recorded_as_error_and_the_decision_stands(job):
     assert result["state"] == "pass"
     assert result["clean_tree_check"]["state"] == "error"
     assert result["clean_tree_check"]["agrees"] is False
+    assert result["clean_tree_check"]["error"] == "clean copy setup failed"
+
+
+def test_other_exception_records_its_class_name_only(job):
+    _rc, result = job(mode="shadow", copy_raises=ValueError("token=s3cret"))
+
+    assert result["state"] == "pass"
+    assert result["clean_tree_check"]["state"] == "error"
+    assert result["clean_tree_check"]["error"] == "clean copy raised ValueError"
+    assert "s3cret" not in json.dumps(result)
 
 
 @pytest.mark.parametrize("mode", ["off", "on"])

@@ -22,6 +22,7 @@ from app import role_registry
 
 from . import bound_records, persistence, server_bindings, tenant_exec, worktree_files
 from . import ticketing as _ticketing
+from .acceptance_command import nested_acceptance_command
 from .actor import current_namespace
 from .branch_names import recorded_kwargs
 
@@ -477,7 +478,9 @@ def _reverify_acceptance(
             "error": "acceptance fixture modified since dispatch: " + ", ".join(tampered),
         }
 
-    test_dir, test_cmd = detect_test_command(Path(worktree))
+    test_dir, test_cmd = nested_acceptance_command(
+        Path(worktree), _acceptance_rel_paths(story)
+    ) or detect_test_command(Path(worktree))
     scoped = None
     if acceptance:
         acceptance_paths = [

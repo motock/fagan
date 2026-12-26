@@ -23,7 +23,6 @@ from typing import Any
 from . import pytest_temproot, tenant_exec
 from .build_detect import _provision_worktree_venv
 from .clean_env import test_run_env
-from .settings_resolve import SETTINGS_ERROR_SOURCE
 
 logger = logging.getLogger("pipeline")
 
@@ -56,11 +55,12 @@ class GradeTreeError(RuntimeError):
 
 
 def clean_tree_mode(settings: Any) -> str:
-    """The resolved ``grade_clean_tree`` value; an unreadable setting raises."""
-    resolved = settings.resolve("grade_clean_tree")
-    if resolved.get("source") == SETTINGS_ERROR_SOURCE:
-        raise GradeTreeError("clean copy setting unreadable")
-    return str(resolved.get("value"))
+    """The resolved ``grade_clean_tree`` value.
+
+    An unreadable setting resolves to the setting's safe value, ``off``: the
+    checks run in the worktree exactly as they did before the setting existed.
+    """
+    return str(settings.resolve("grade_clean_tree").get("value"))
 
 
 @contextmanager

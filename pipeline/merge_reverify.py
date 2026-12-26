@@ -48,6 +48,7 @@ from pipeline.actor import (
     current_namespace,
     new_correlation_id,
 )
+from pipeline.grade_tree import GradeTreeError, checked_tree
 from pipeline.job_dirs import job_dir_under, make_job_dir
 from pipeline.namespace_guard import audit_refusal, read_plan_namespace
 from pipeline.parsers import _validate_key
@@ -385,6 +386,52 @@ def build_check(build: dict[str, Any]) -> str:
     return "pass" if build.get("state") == "pass" else "skipped"
 
 
+def _run_checks(
+    story: dict,
+    story_key: str,
+    tree: str,
+    settings: Any,
+    with_lint: bool,
+    result: dict[str, Any],
+) -> None:
+    """Run the acceptance, build and (optionally) lint steps in *tree*, filling *result*."""
+    from pipeline import ci as _ci
+    from pipeline import server
+
+    acc = _ci._reverify_acceptance(story, tree, story_key, settings=settings)
+    # Read AFTER the call: _reverify_acceptance refreshes this field on its
+    # in-memory copy of the story, and the caller copies that fresh value
+    # back into the manifest under the plan lock.
+    result["last_test_check"] = story.get("last_test_check")
+    if acc.get("state") == "fail":
+        result["state"] = "fail"
+        result["error"] = "acceptance reverify fail: " + acc.get("error", "")
+        result["checks"]["tests"] = "fail"
+    else:
+        result["checks"]["tests"] = tests_check(acc)
+        build = _ci._reverify_build(tree, settings=settings)
+        if build.get("state") == "fail":
+            result["state"] = "fail"
+            result["error"] = "build reverify fail: " + build.get("error", "")
+            result["checks"]["build"] = "fail"
+        else:
+            result["checks"]["build"] = build_check(build)
+    if with_lint and result["state"] == "pass":
+        lint = server._run_lint_gate(Path(tree), dict(os.environ))
+        if lint is None:
+            result["checks"]["lint"] = "not configured"
+        elif lint.get("returncode") != 0:
+            result["state"] = "fail"
+            result["error"] = "lint reverify fail"
+            result["checks"]["lint"] = "fail"
+        else:
+            result["checks"]["lint"] = "pass"
+
+
+def _exit_on_sigterm(signum: int, frame: Any) -> None:
+    raise SystemExit(128 + signum)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one detached re-verify and write its result; 0 on a verdict, else 1.
 
@@ -420,10 +467,11 @@ def main(argv: list[str] | None = None) -> int:
         "checks": {"tests": "skipped", "build": "skipped", "lint": "skipped"},
     }
     story: dict | None = None
+    # A job stopped by its timeout still removes its clean copy.
+    previous_handler = signal.signal(signal.SIGTERM, _exit_on_sigterm)
     try:
         # Imported inside the function: pipeline.server pulls in this package's
         # heavy modules, and this module must stay importable on its own.
-        from pipeline import ci as _ci
         from pipeline import server
         from pipeline.ci import context_from_manifest
 
@@ -451,36 +499,13 @@ def main(argv: list[str] | None = None) -> int:
                     ).stdout.strip()
 
                     settings = context_from_manifest(manifest)
-                    acc = _ci._reverify_acceptance(
-                        story, worktree, story_key, settings=settings
-                    )
-                    # Read AFTER the call: _reverify_acceptance refreshes this field on its
-                    # in-memory copy of the story, and the caller copies that fresh value
-                    # back into the manifest under the plan lock.
-                    result["last_test_check"] = story.get("last_test_check")
-                    if acc.get("state") == "fail":
-                        result["state"] = "fail"
-                        result["error"] = "acceptance reverify fail: " + acc.get("error", "")
-                        result["checks"]["tests"] = "fail"
-                    else:
-                        result["checks"]["tests"] = tests_check(acc)
-                        build = _ci._reverify_build(worktree, settings=settings)
-                        if build.get("state") == "fail":
-                            result["state"] = "fail"
-                            result["error"] = "build reverify fail: " + build.get("error", "")
-                            result["checks"]["build"] = "fail"
-                        else:
-                            result["checks"]["build"] = build_check(build)
-                    if with_lint and result["state"] == "pass":
-                        lint = server._run_lint_gate(Path(worktree), dict(os.environ))
-                        if lint is None:
-                            result["checks"]["lint"] = "not configured"
-                        elif lint.get("returncode") != 0:
-                            result["state"] = "fail"
-                            result["error"] = "lint reverify fail"
-                            result["checks"]["lint"] = "fail"
-                        else:
-                            result["checks"]["lint"] = "pass"
+                    with checked_tree(story, worktree, settings) as tree:
+                        _run_checks(story, story_key, tree, settings, with_lint, result)
+    except GradeTreeError as exc:
+        result["state"] = "error"
+        result["error"] = exc.code
+        if story is not None:
+            result["last_test_check"] = story.get("last_test_check")
     except Exception as exc:  # noqa: BLE001 - the job must always write a result; the class name is recorded in it
         # The class name alone: exception text can carry tokens, payloads and
         # paths, and this result is logged and surfaced to operators.
@@ -488,6 +513,8 @@ def main(argv: list[str] | None = None) -> int:
         result["error"] = f"merge re-verify raised {type(exc).__name__}"
         if story is not None:
             result["last_test_check"] = story.get("last_test_check")
+    finally:
+        signal.signal(signal.SIGTERM, previous_handler)
 
     _write_result(result_path, result)
     return 0 if result["state"] in {"pass", "fail"} else 1

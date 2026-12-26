@@ -30,6 +30,7 @@ from .ci import (
     settings_for_plan,
 )
 from .concurrency import _released_plan_lock  # noqa: F401 - the readiness phase reads it here
+from .grade_tree import GradeTreeError, checked_tree
 from .host_state import build_host_state
 from .merge_local_checks import (  # re-exported for pipeline.advance_merge callers
     MERGE_REVERIFY_TIMEOUT_DEFAULT,  # noqa: F401
@@ -201,16 +202,20 @@ def _merge_reverify_gate(
         # tests_passed and review).
         gate_error = ""
         settings = settings_for_plan(plan_name)
-        acc = _reverify_acceptance(story, worktree, key, settings=settings)
-        if acc["state"] == "fail":
-            gate_error = f"acceptance reverify fail: {acc['error']}"
-        if not gate_error:
-            # Independent of tests: a green suite doesn't mean the
-            # project actually builds (PR #48 merged with `npm run
-            # build` broken - retro §3.1).
-            build = _reverify_build(worktree, settings=settings)
-            if build["state"] == "fail":
-                gate_error = f"build reverify fail: {build['error']}"
+        try:
+            with checked_tree(story, worktree, settings) as tree:
+                acc = _reverify_acceptance(story, tree, key, settings=settings)
+                if acc["state"] == "fail":
+                    gate_error = f"acceptance reverify fail: {acc['error']}"
+                if not gate_error:
+                    # Independent of tests: a green suite doesn't mean the
+                    # project actually builds (PR #48 merged with `npm run
+                    # build` broken - retro §3.1).
+                    build = _reverify_build(tree, settings=settings)
+                    if build["state"] == "fail":
+                        gate_error = f"build reverify fail: {build['error']}"
+        except GradeTreeError as exc:
+            gate_error = f"merge re-verify harness error: {exc.code}"
         return gate_error, False
 
     job = story.get("merge_reverify")

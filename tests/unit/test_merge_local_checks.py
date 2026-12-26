@@ -606,6 +606,9 @@ class _ManifestStore:
     def get_manifest(self, namespace, plan_name):
         return json.loads(self._path.read_text())
 
+    def get_settings(self, namespace, scope, scope_id, repo):
+        return None
+
 
 def _main_fixture(tmp_path, monkeypatch, *, lint, build_state="pass"):
     manifest = tmp_path / "P.manifest.json"

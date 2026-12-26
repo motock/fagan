@@ -33,6 +33,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app import model_relay
 from app.credentials import CredentialMissing, CredentialRef, resolve_for_injection
 from app.openai_responses import responses_body, responses_envelope
 from pipeline.actor import current_namespace
@@ -98,7 +99,8 @@ class OpenAIBaseUrlError(ValueError):
 def _override_host(value: str) -> str:
     """The host of an allowed override value, or :class:`OpenAIBaseUrlError`.
 
-    Allowed: ``https://<host>[:port]``, or ``http://`` for a loopback host.
+    Allowed: ``https://<host>[:port]``, or ``http://`` for a loopback host or
+    for the operator's relay origin (:mod:`app.model_relay`).
     No path, query, fragment, userinfo or whitespace.
     """
     refusal = (
@@ -116,7 +118,11 @@ def _override_host(value: str) -> str:
     host = parts.hostname
     if parts.scheme not in ("https", "http") or not host or parts.path:
         raise OpenAIBaseUrlError(refusal)
-    if parts.scheme == "http" and host not in _LOOPBACK_HOSTS:
+    if (
+        parts.scheme == "http"
+        and host not in _LOOPBACK_HOSTS
+        and model_relay.relay_path(value) != ""
+    ):
         raise OpenAIBaseUrlError(refusal)
     return host
 

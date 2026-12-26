@@ -34,7 +34,9 @@ from __future__ import annotations
 
 import os
 
-from app import role_registry
+import httpx
+
+from app import model_relay, role_registry
 from app.credentials import CredentialMissing, CredentialRef, resolve_for_injection
 from app.inference_providers import (
     openai_chat_body,
@@ -81,6 +83,9 @@ def _base_url(name: str) -> str:
         return declared[name]["base_url"]
     if os.environ.get(PROVIDER_ENV, "").strip() == name:
         base_url = os.environ.get(BASE_URL_ENV, "")
+        relay_path = model_relay.relay_path(base_url)
+        if relay_path is not None and role_registry._OPENAI_COMPATIBLE_PATH.fullmatch(relay_path):
+            return base_url
         # Same syntax rule as the registry. Its refusal names the key, never the value.
         role_registry._check_base_url("PIPELINE_OPENAI_COMPATIBLE", base_url)
         return base_url
@@ -101,6 +106,15 @@ def _key(name: str) -> str:
             "refusing to call the provider unauthenticated"
         )
     return api_key
+
+
+def _client(base_url: str, timeout: float) -> httpx.Client:
+    """A client for ``base_url``: the operator's relay directly, any other host pinned."""
+    if model_relay.relay_path(base_url) is not None:
+        return httpx.Client(
+            timeout=httpx.Timeout(timeout), follow_redirects=False, trust_env=False
+        )
+    return pinned_client(base_url, _public_address(base_url), timeout)
 
 
 def _public_address(base_url: str) -> str:
@@ -150,7 +164,6 @@ class OpenAICompatibleProvider:
         """
         base_url = _base_url(self.name)
         api_key = _key(self.name)
-        address = _public_address(base_url)
 
         body = openai_chat_body(
             messages, model=model, num_ctx=num_ctx, temperature=temperature,
@@ -163,7 +176,7 @@ class OpenAICompatibleProvider:
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
-        with pinned_client(base_url, address, wire_timeout) as client:
+        with _client(base_url, wire_timeout) as client:
             resp = _post_with_rate_limit_retries(
                 base_url + CHAT_PATH, body, headers, wire_timeout, model,
                 post=client.post,
@@ -188,7 +201,8 @@ class OpenAICompatibleProvider:
         try:
             base_url = _base_url(self.name)
             _key(self.name)
-            _public_address(base_url)
+            if model_relay.relay_path(base_url) is None:
+                _public_address(base_url)
         except (CredentialMissing, ValueError, OutboundRefused) as e:
             return False, f"{self.name} endpoint not usable: {e}"
         return True, ""

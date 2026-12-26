@@ -84,6 +84,10 @@ then comes from the environment variable `OPENAI_COMPATIBLE_API_KEY`, and only
 while `PIPELINE_OPENAI_COMPATIBLE_PROVIDER` names that provider. Other names do
 not read the environment. A non-default namespace never reads the environment.
 
+An operator who runs a model relay names its origin in
+`PIPELINE_MODEL_RELAY_ORIGIN`. A base URL on that exact origin may use plain
+`http` and a private address; every other base URL keeps the rules above.
+
 Setting `PIPELINE_OPENAI_COMPATIBLE_BASE_URL` sends that provider's key to that
 host, so it is an operator decision for the whole deployment.
 

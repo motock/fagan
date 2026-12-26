@@ -49,6 +49,13 @@ def _lower_autonomy_is_tighter(a: str, b: str) -> str:
     return a if _AUTONOMY_LEVELS.index(a) <= _AUTONOMY_LEVELS.index(b) else b
 
 
+_CLEAN_TREE_MODES = ("on", "shadow", "off")  # tightest first
+
+
+def _clean_tree_tighter(a: str, b: str) -> str:
+    return a if _CLEAN_TREE_MODES.index(a) <= _CLEAN_TREE_MODES.index(b) else b
+
+
 def _off_is_tighter(a: bool, b: bool) -> bool:
     return a and b
 
@@ -502,6 +509,24 @@ CORE_REGISTRY: dict[str, SettingKey] = {
             allowed_layers=_ALL_LAYERS,
             legacy_env="PIPELINE_GRADE_XDIST_WORKERS",
             tighter=_lower_is_tighter,
+        ),
+        SettingKey(
+            name="grade_clean_tree",
+            type="enum",
+            kind="ceiling",
+            safe_value="off",
+            allowed_layers=_ALL_LAYERS,
+            legacy_env="",
+            tighter=_clean_tree_tighter,
+            choices=_CLEAN_TREE_MODES,
+        ),
+        SettingKey(
+            name="grade_setup",
+            type="str",
+            kind="pref",
+            safe_value="",
+            allowed_layers=_ALL_LAYERS,
+            legacy_env="",
         ),
         # Before role_routing: both have an empty legacy name, and the env guard
         # maps each legacy name to the last registry key that declares it.

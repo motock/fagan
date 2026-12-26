@@ -5180,6 +5180,8 @@ These keys are tenant settings (ADR 0015). Each is stored in the settings Store 
 | `rework_on_ci_fail` | pref, boolean | `off` | `set_setting` |
 | `reverify_full_suite` | pref, boolean | `off` | `set_setting` |
 | `grade_xdist_workers` | ceiling, integer (the lower value is tighter) | `1` | `set_setting` |
+| `grade_clean_tree` | ceiling, `on` \| `shadow` \| `off` (`on` is tightest, then `shadow`) | `off` | `set_setting` |
+| `grade_setup` | pref, string (one shell command) | empty | `set_setting` |
 | `autonomy` | ceiling, `dry-run` \| `gated` \| `full` (dry-run is tightest) | `gated` | `set_setting` |
 | `auto_merge` | ceiling, boolean (off is tighter) | `on` | `set_setting` |
 | `triage_mode` | ceiling, `shadow` \| `execute` (shadow is tighter) | `shadow` | `set_setting` |
@@ -5194,6 +5196,8 @@ These keys are tenant settings (ADR 0015). Each is stored in the settings Store 
 | `role_routing` | pref, per-role provider/model pins | `{}` | `set_setting` (not the `deployment` layer) |
 
 `merge_build_gate` runs the repository's detected build command on the pipeline host before a merge. When that command's program is not installed on the host (for example `cargo` for a Rust repository), the build is recorded as skipped and left to remote CI while `merge_ci_gate` is on. With `merge_ci_gate` off, the merge gate fails instead, because nothing else would verify the build.
+
+`grade_clean_tree` chooses where the pre-merge tests, build and lint run. `off` uses the story's worktree. `on` uses a new checkout of the exact commit, with the plan's acceptance fixtures and freshly installed dependencies. `shadow` decides as `off`, runs the clean copy as well and records whether the two agree. `grade_setup` is one shell command run in the root of that checkout to prepare it. It is a stored setting and not a repository file, so a branch cannot change it. When it is empty, Fagan provisions a Python virtual environment as for a new worktree, and runs `npm ci` when the root has a package-lock.json. A failed setup is reported as a setup failure, never as a failed test or a pass. A store that cannot be read stops the merge check.
 
 `tenant_test_policy_locked` is a deployment-only lock. When the deployment layer sets it to `true`, the deployment layer's `test_scope` is final for every team, plan, story and env request (a request for `full` against a `scoped` deployment resolves to `scoped` and is listed as a lock rejection), and the deployment's `reverify_full_suite` value replaces the org, team and team-repo values. Any other value leaves these keys as described above.
 

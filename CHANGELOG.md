@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **The pre-merge re-verify runs nested acceptance tests with their project's own command:** a story whose fixtures live in one nested project (a Vitest package beside a Cargo workspace, for example) is re-run before a merge with that project's runner, as the check after an agent run already did, instead of the root's unscoped command. A `test_cmd` declared in `.fagan.json`, and fixtures spread over several projects, still use the root command.
+
 - **A local agent that changes nothing after a rejected done is stopped:** when 10 steps pass after `done` was rejected for failing acceptance tests and the branch (HEAD, `git status`, `git diff`) is unchanged, the run ends with exit code 3, also for models that run with parking off. `LOCAL_AGENT_DONE_REJECT_MAX_STEPS` sets the limit. A guard that only steers a model with parking off now logs `[run continues: this model is steered, not stopped]`.
 
 - **A run the job runner did not bring back is failed with that reason:** when a configured command wrap ends an agent run with `job runner: <reason>`, the story is failed before grading with a reason that names it, instead of being graded on an untouched worktree as "agent likely parked without writing code". Setting a story to `todo` now also clears its `failure_reason`.

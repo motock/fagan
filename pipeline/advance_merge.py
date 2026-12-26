@@ -248,6 +248,17 @@ def _merge_reverify_gate(
     story.pop("merge_reverify", None)
     if isinstance(res.get("last_test_check"), dict):
         story["last_test_check"] = res["last_test_check"]
+    if isinstance(res.get("clean_tree_check"), dict):
+        story["clean_tree_check"] = res["clean_tree_check"]
+        logging.getLogger("pipeline").info(
+            "clean copy compared",
+            extra={
+                "story_key": key,
+                "state": res["clean_tree_check"].get("state"),
+                "agrees": res["clean_tree_check"].get("agrees"),
+                "seconds": res["clean_tree_check"].get("seconds"),
+            },
+        )
     # The state is read before the SHA. An error - or any state this module
     # does not recognise - is never a pass: fail closed, and report the job's
     # own error. A job that died before it graded a commit reports sha None;

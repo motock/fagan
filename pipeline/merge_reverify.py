@@ -26,6 +26,7 @@ the caller can copy it back under the plan lock.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -34,6 +35,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -48,7 +50,12 @@ from pipeline.actor import (
     current_namespace,
     new_correlation_id,
 )
-from pipeline.grade_tree import GradeTreeError, checked_tree
+from pipeline.grade_tree import (
+    GradeTreeError,
+    checked_tree,
+    clean_tree,
+    clean_tree_mode,
+)
 from pipeline.job_dirs import job_dir_under, make_job_dir
 from pipeline.namespace_guard import audit_refusal, read_plan_namespace
 from pipeline.parsers import _validate_key
@@ -428,6 +435,47 @@ def _run_checks(
             result["checks"]["lint"] = "pass"
 
 
+def _clean_copy_check(
+    story: dict,
+    story_key: str,
+    worktree: str,
+    settings: Any,
+    with_lint: bool,
+    decided: dict[str, Any],
+) -> dict[str, Any]:
+    """Run the checks in a clean copy and compare them with the deciding result.
+
+    Every exception is recorded as ``state: "error"``; this never changes
+    *decided*.
+    """
+    started = time.monotonic()
+    shadow: dict[str, Any] = {
+        "state": "pass",
+        "error": "",
+        "sha": decided.get("sha"),
+        "last_test_check": None,
+        "checks": {"tests": "skipped", "build": "skipped", "lint": "skipped"},
+    }
+    try:
+        story_copy = copy.deepcopy(story)
+        with clean_tree(story_copy, worktree, settings) as tree:
+            _run_checks(story_copy, story_key, tree, settings, with_lint, shadow)
+    except GradeTreeError as exc:
+        shadow["state"] = "error"
+        shadow["error"] = exc.code
+    except Exception as exc:  # noqa: BLE001 - a failed clean copy is recorded, never raised
+        shadow["state"] = "error"
+        shadow["error"] = f"clean copy raised {type(exc).__name__}"
+    return {
+        "state": shadow["state"],
+        "error": shadow["error"],
+        "checks": shadow["checks"],
+        "agrees": shadow["state"] == decided["state"],
+        "seconds": round(time.monotonic() - started, 3),
+        "sha": decided.get("sha"),
+    }
+
+
 def _exit_on_sigterm(signum: int, frame: Any) -> None:
     raise SystemExit(128 + signum)
 
@@ -501,6 +549,13 @@ def main(argv: list[str] | None = None) -> int:
                     settings = context_from_manifest(manifest)
                     with checked_tree(story, worktree, settings) as tree:
                         _run_checks(story, story_key, tree, settings, with_lint, result)
+                    if Path(worktree).is_dir() and clean_tree_mode(settings) == "shadow":
+                        # The deciding result is on disk before the slower
+                        # clean copy starts, so a stopped job still has it.
+                        _write_result(result_path, result)
+                        result["clean_tree_check"] = _clean_copy_check(
+                            story, story_key, worktree, settings, with_lint, result
+                        )
     except GradeTreeError as exc:
         result["state"] = "error"
         result["error"] = exc.code

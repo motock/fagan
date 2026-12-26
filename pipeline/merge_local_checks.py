@@ -247,6 +247,8 @@ def _poll(
         return {"action": "wait"}
     story.pop("merge_local_checks_job", None)
     story["local_checks"] = _from_job(res, head)
+    if isinstance(res.get("clean_tree_check"), dict):
+        story["clean_tree_check"] = res["clean_tree_check"]
     return _verdict(story, head)
 
 

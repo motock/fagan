@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **Settings for a clean copy of the pre-merge checks:** `grade_clean_tree` (`on`, `shadow` or `off`, default `off`, `on` is tightest) and `grade_setup` (a shell command that prepares the copy, default empty) can be stored and read at every layer. Nothing reads them yet.
+
 - **The pre-merge re-verify runs nested acceptance tests with their project's own command:** a story whose fixtures live in one nested project (a Vitest package beside a Cargo workspace, for example) is re-run before a merge with that project's runner, as the check after an agent run already did, instead of the root's unscoped command. A `test_cmd` declared in `.fagan.json`, and fixtures spread over several projects, still use the root command.
 
 - **A local agent that changes nothing after a rejected done is stopped:** when 10 steps pass after `done` was rejected for failing acceptance tests and the branch (HEAD, `git status`, `git diff`) is unchanged, the run ends with exit code 3, also for models that run with parking off. `LOCAL_AGENT_DONE_REJECT_MAX_STEPS` sets the limit. A guard that only steers a model with parking off now logs `[run continues: this model is steered, not stopped]`.

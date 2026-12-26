@@ -77,6 +77,9 @@ class _Records:
     def get_manifest(self, namespace: str, plan_name: str) -> dict | None:
         return self._manifests.get((namespace, plan_name))
 
+    def get_settings(self, namespace, scope, scope_id, repo):
+        return None
+
 
 class _Store:
     def __init__(self) -> None:

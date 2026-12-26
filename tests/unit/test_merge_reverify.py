@@ -100,6 +100,9 @@ class _Store:
             return None
         return json.loads(self._path.read_text())
 
+    def get_settings(self, namespace, scope, scope_id, repo):
+        return None
+
 
 def _write_manifest(tmp_path: Path, story: dict | None = None, key: str = "S-1") -> Path:
     manifest = {

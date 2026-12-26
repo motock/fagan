@@ -20,6 +20,7 @@ head, the test and build commands, the lint gate); no network is used.
 import json
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pipeline.ci as _pipeline_ci
 
@@ -184,8 +185,11 @@ def test_detached_job_still_fails_on_a_red_acceptance(tmp_path, monkeypatch):
     assert result["checks"]["tests"] == "fail"
 
 
+_CLEAN_COPY_OFF = SimpleNamespace(resolve=lambda key: {"value": "off", "source": "safe_default"})
+
+
 def _run_inline(tmp_path, monkeypatch, *, acceptance, build):
-    monkeypatch.setattr(merge_local_checks, "settings_for_plan", lambda plan: None)
+    monkeypatch.setattr(merge_local_checks, "settings_for_plan", lambda plan: _CLEAN_COPY_OFF)
     monkeypatch.setattr(
         _pipeline_ci,
         "_reverify_acceptance",

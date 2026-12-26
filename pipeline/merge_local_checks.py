@@ -22,6 +22,7 @@ from typing import Any
 
 from . import merge_approval, merge_reverify
 from .ci import settings_for_plan
+from .grade_tree import GradeTreeError, checked_tree
 from .host_state import build_host_state
 from .merge_adjudication_evidence import HOST_TESTS_SKIPPED_WORDING
 from .module_ref import _ModuleRef
@@ -266,30 +267,38 @@ def _from_job(res: dict[str, Any], head: str) -> dict[str, Any]:
 
 def _inline(plan_name: str, key: str, story: dict[str, Any], head: str) -> dict[str, Any]:
     """Run the same checks the detached job runs, synchronously (detached off)."""
-    worktree = story["worktree"]
     try:
         settings = settings_for_plan(plan_name)
-        checks = {"tests": "skipped", "build": "skipped", "lint": "skipped"}
-        acc = _reverify_acceptance(story, worktree, key, settings=settings)
-        if acc.get("state") == "fail":
-            checks["tests"] = "fail"
-            return _record(head, "fail", checks, "acceptance reverify fail")
-        checks["tests"] = merge_reverify.tests_check(acc)
-
-        build = _reverify_build(worktree, settings=settings)
-        if build.get("state") == "fail":
-            checks["build"] = "fail"
-            return _record(head, "fail", checks, "build reverify fail")
-        checks["build"] = merge_reverify.build_check(build)
-
-        lint = _run_lint_gate(Path(worktree), dict(os.environ))
-        if lint is None:
-            checks["lint"] = "not configured"
-            return _record(head, "pass", checks, "")
-        if lint.get("returncode") != 0:
-            checks["lint"] = "fail"
-            return _record(head, "fail", checks, "lint reverify fail")
-        checks["lint"] = "pass"
-        return _record(head, "pass", checks, "")
+        with checked_tree(story, story["worktree"], settings) as tree:
+            return _inline_checks(key, story, tree, settings, head)
+    except GradeTreeError as exc:
+        return _record(head, "error", {}, exc.code)
     except Exception as exc:  # noqa: BLE001 - a check that cannot run is never a pass; class name is in the error record
         return _record(head, "error", {}, f"local checks raised {type(exc).__name__}")
+
+
+def _inline_checks(
+    key: str, story: dict[str, Any], tree: str, settings: Any, head: str
+) -> dict[str, Any]:
+    checks = {"tests": "skipped", "build": "skipped", "lint": "skipped"}
+    acc = _reverify_acceptance(story, tree, key, settings=settings)
+    if acc.get("state") == "fail":
+        checks["tests"] = "fail"
+        return _record(head, "fail", checks, "acceptance reverify fail")
+    checks["tests"] = merge_reverify.tests_check(acc)
+
+    build = _reverify_build(tree, settings=settings)
+    if build.get("state") == "fail":
+        checks["build"] = "fail"
+        return _record(head, "fail", checks, "build reverify fail")
+    checks["build"] = merge_reverify.build_check(build)
+
+    lint = _run_lint_gate(Path(tree), dict(os.environ))
+    if lint is None:
+        checks["lint"] = "not configured"
+        return _record(head, "pass", checks, "")
+    if lint.get("returncode") != 0:
+        checks["lint"] = "fail"
+        return _record(head, "fail", checks, "lint reverify fail")
+    checks["lint"] = "pass"
+    return _record(head, "pass", checks, "")

@@ -70,7 +70,7 @@ def checked_tree(story: dict[str, Any], worktree: str, settings: Any) -> Iterato
     The worktree itself when the mode is not ``on`` or the worktree is missing,
     else a prepared clean copy that is removed on exit.
     """
-    if clean_tree_mode(settings) != "on" or not worktree or not Path(worktree).is_dir():
+    if not worktree or not Path(worktree).is_dir() or clean_tree_mode(settings) != "on":
         yield worktree
         return
     with clean_tree(story, worktree, settings) as tree:

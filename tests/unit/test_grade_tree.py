@@ -139,6 +139,13 @@ def test_missing_worktree_is_yielded_as_is_even_when_on(tmp_path):
         assert tree == missing
 
 
+def test_missing_worktree_with_an_unreadable_setting_is_yielded_as_is(tmp_path):
+    missing = str(tmp_path / "gone")
+    bad = _Settings(source=SETTINGS_ERROR_SOURCE)
+    with checked_tree(_story(), missing, bad) as tree:
+        assert tree == missing
+
+
 # ---------------------------------------------------------------------------
 # the copy
 # ---------------------------------------------------------------------------

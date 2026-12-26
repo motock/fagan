@@ -9,11 +9,9 @@ in practice.
 
 ## [Unreleased]
 
-### Added
+### Changed
 
 - **Settings for a clean copy of the pre-merge checks:** `grade_clean_tree` (`on`, `shadow` or `off`, default `off`, `on` is tightest) and `grade_setup` (a shell command that prepares the copy, default empty) can be stored and read at every layer. Nothing reads them yet.
-
-### Changed
 
 - **The pre-merge re-verify runs nested acceptance tests with their project's own command:** a story whose fixtures live in one nested project (a Vitest package beside a Cargo workspace, for example) is re-run before a merge with that project's runner, as the check after an agent run already did, instead of the root's unscoped command. A `test_cmd` declared in `.fagan.json`, and fixtures spread over several projects, still use the root command.
 

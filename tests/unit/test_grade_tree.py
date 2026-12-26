@@ -111,16 +111,18 @@ def test_mode_is_the_resolved_value(mode):
     assert clean_tree_mode(_Settings(mode=mode)) == mode
 
 
-def test_unreadable_setting_resolves_to_its_safe_value_off():
-    assert clean_tree_mode(_Settings(mode="off", source=SETTINGS_ERROR_SOURCE)) == "off"
+def test_unreadable_setting_raises_instead_of_reading_as_off():
+    with pytest.raises(GradeTreeError):
+        clean_tree_mode(_Settings(mode="off", source=SETTINGS_ERROR_SOURCE))
 
 
-def test_unreadable_setting_yields_the_worktree_itself(tmp_path):
+def test_unreadable_setting_does_not_fall_back_to_the_worktree(tmp_path):
     wt = _make_worktree(tmp_path)
-    bad = _Settings(mode="off", source=SETTINGS_ERROR_SOURCE)
-    with checked_tree(_story(), str(wt), bad) as tree:
-        assert tree == str(wt)
-    assert not _copy_of(wt).exists()
+    entered = False
+    bad = _Settings(source=SETTINGS_ERROR_SOURCE)
+    with pytest.raises(GradeTreeError), checked_tree(_story(), str(wt), bad):
+        entered = True
+    assert not entered
 
 
 @pytest.mark.parametrize("mode", ["off", "shadow"])

@@ -22,6 +22,7 @@ from pipeline import persistence as ppers
 from pipeline import pr as _pr_owner
 from pipeline import self_modification as sm
 from pipeline import server as p
+from tests.unit._fake_clock import install_fake_clock
 
 
 @pytest.fixture(autouse=True)
@@ -36,16 +37,7 @@ def _repo_without_ci_workflows(monkeypatch):
 @pytest.fixture
 def clock(monkeypatch):
     """Fake time: ``sleep`` runs ``on_sleep`` (one scheduler pass) and advances the clock."""
-    state = {"now": 1000.0, "on_sleep": None}
-
-    def _sleep(seconds):
-        state["now"] += seconds
-        if state["on_sleep"] is not None:
-            state["on_sleep"]()
-
-    monkeypatch.setattr("time.monotonic", lambda: state["now"])
-    monkeypatch.setattr("time.sleep", _sleep)
-    return state
+    return install_fake_clock(monkeypatch)
 
 
 def _land(plan_name):

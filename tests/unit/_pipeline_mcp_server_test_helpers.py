@@ -28,6 +28,7 @@ from pipeline import persona as pper
 from pipeline import server as p
 from pipeline import ticketing as pt
 from pipeline import usage as pusage
+from tests.unit._fake_clock import install_fake_clock
 
 # ---------- CORE: fixtures + manifest helpers (needed everywhere) ----------
 
@@ -206,16 +207,7 @@ def run_scheduler_merge_pass(plan_name):
 @pytest.fixture
 def fake_clock(monkeypatch):
     """Fake time for ``approve_merge(wait=True)``: each sleep runs ``on_sleep`` and advances the clock."""
-    state = {"now": 1000.0, "on_sleep": None}
-
-    def _sleep(seconds):
-        state["now"] += seconds
-        if state["on_sleep"] is not None:
-            state["on_sleep"]()
-
-    monkeypatch.setattr("time.monotonic", lambda: state["now"])
-    monkeypatch.setattr("time.sleep", _sleep)
-    return state
+    return install_fake_clock(monkeypatch)
 
 
 # ---------- CROSS-GROUP: used from more than one split file ----------

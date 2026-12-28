@@ -37,6 +37,7 @@ from pipeline import pr as pr_mod
 from pipeline import rebase as rebase_mod
 from pipeline import server as server_mod
 from pipeline.actor import ANONYMOUS, actor_id, bind_principal
+from tests.unit._fake_clock import install_fake_clock
 from tests.unit._pipeline_mcp_server_test_helpers import (  # noqa: F401
     _write_manifest,
     plan_dir,
@@ -408,20 +409,7 @@ def test_a_tick_for_the_same_plan_runs_normally_before_the_landing(plan_dir, bou
 @pytest.fixture
 def clock(monkeypatch):
     """Fake time: ``sleep`` advances the clock; a hook runs at each sleep."""
-    state = {"now": 1000.0, "sleeps": 0, "on_sleep": None}
-
-    def _monotonic():
-        return state["now"]
-
-    def _sleep(seconds):
-        state["sleeps"] += 1
-        state["now"] += seconds
-        if state["on_sleep"] is not None:
-            state["on_sleep"]()
-
-    monkeypatch.setattr("time.monotonic", _monotonic)
-    monkeypatch.setattr("time.sleep", _sleep)
-    return state
+    return install_fake_clock(monkeypatch)
 
 
 def test_wait_returns_the_success_shape_once_the_scheduler_lands_it(plan_dir, boundaries, clock):

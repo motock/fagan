@@ -307,6 +307,8 @@ def route_by_rework_cap(
 
     if story.get("escalated"):
         rework_cap = _home.REWORK_MAX_ATTEMPTS_ESCALATED
+    elif story.get("ci_rework"):
+        rework_cap = _home.REWORK_MAX_ATTEMPTS
     elif story.get("acceptance"):
         rework_cap = _home.REWORK_MAX_ATTEMPTS_ORACLE
     else:
@@ -334,7 +336,7 @@ def route_by_rework_cap(
             _home._notify_user(
                 plan_name,
                 f"{story_key} parked: reviewer still requesting changes "
-                f"after {attempts} cycles - needs human review.",
+                f"after {attempts} of {rework_cap} cycles - needs human review.",
                 event="story_parked",
                 story_key=story_key,
                 **rework_kwargs,

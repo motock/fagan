@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **A story gets the full rework budget once CI has failed on it:** the lower acceptance-story limit (`PIPELINE_REWORK_MAX_ATTEMPTS_ORACLE`) now applies only until CI or a rebase conflict has failed on the story; after that it gets `PIPELINE_REWORK_MAX_ATTEMPTS` (an escalated story keeps its own limit). The park notification reads "after N of M cycles".
+
 - **An agent run that hits its time limit is resumed, and cloud models get 45 minutes:** a run stopped by its wall-clock limit ends with `[ended without done — time limit reached]`, goes to `interrupted` and resumes from its WIP commit without being graded or reviewed. The third time limit in a row parks the story. A cloud-served dispatch now runs for 2700 seconds (`PIPELINE_CLOUD_DISPATCH_TIMEOUT_SECONDS`); on-device runs keep 900.
 
 - **A model relay can sit between jobs and the OpenAI providers:** `PIPELINE_MODEL_RELAY_ORIGIN` names one `http://<host>:<port>` origin that the `openai` and OpenAI-compatible provider clients accept over plain `http`. Unset, nothing changes.

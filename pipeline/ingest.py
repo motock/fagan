@@ -55,7 +55,12 @@ from .ingest_manifest import (
     plan_level_fields,
     validate_story_descriptions,  # noqa: F401
 )
-from .ingest_plan_fields import _TEAM_RE, _team_error, _test_scope_error  # noqa: F401
+from .ingest_plan_fields import (  # noqa: F401
+    _TEAM_RE,
+    _team_error,
+    _test_scope_error,
+    _verify_commands_error,
+)
 from .module_ref import _ModuleRef
 from .org_context_hook import merge_org_sources, plugin_org_sources
 from .ownership import resolve_ownership

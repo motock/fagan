@@ -160,8 +160,9 @@ def canonical_digest(manifest: dict[str, Any]) -> str:
     and a story without a ``description`` hashes it as ``None`` — distinct from
     a description of ``""``. The ``approval`` block and runtime story state are
     excluded so that recording or changing a decision never changes the
-    digest. ``test_scope`` (plan and story level) is hashed only when its key
-    is present, so a manifest without it keeps its existing digest. The
+    digest. ``test_scope`` (plan and story level) and the story-level
+    ``verify_commands`` are hashed only when their key is present, so a manifest
+    without them keeps its existing digest. The
     manifest is not mutated.
     """
     payload: dict[str, Any] = {
@@ -173,6 +174,7 @@ def canonical_digest(manifest: dict[str, Any]) -> str:
     payload["stories"] = {
         key: _story_digest_view(story)
         | ({"test_scope": story["test_scope"]} if "test_scope" in story else {})
+        | ({"verify_commands": story["verify_commands"]} if "verify_commands" in story else {})
         for key, story in stories.items()
         if isinstance(story, dict)
     }

@@ -18,6 +18,7 @@ from .config import (
     STEP_CAP_MARKERS,
     TIME_LIMIT_MARKER,
     TIME_LIMIT_PARK_THRESHOLD,
+    VERIFY_FAILED_MARKER,
 )
 from .failure_reasons import agent_run_incomplete_reason, missing_test_tool_reason
 from .git_ops import _commit_wip
@@ -39,7 +40,8 @@ def check_infra_failure(
     # or counted against rework_attempts - see INFRA_FAILURE_LOG_SUBSTRING's
     # docstring for the live incident this fixes.
     if INFRA_FAILURE_LOG_SUBSTRING not in last_log_line:
-        return _check_unfinished_agent_run(plan_name, story, manifest, pid, last_log_line)
+        return _check_unfinished_agent_run(
+            plan_name, story, manifest, pid, last_log_line, story_key=story_key)
     _checkpoint_interrupted(
         plan_name,
         story_key,
@@ -147,22 +149,40 @@ def _check_unfinished_agent_run(
     manifest: dict[str, Any],
     pid: int,
     last_log_line: str,
+    story_key: str = "",
 ) -> dict[str, Any] | None:
     """Fail a story whose agent stopped because its test tool is not installed,
-    or whose run the job runner did not bring back.
+    or whose run the job runner did not bring back; park one whose
+    verify_commands still failed at the agent's third rejected done.
 
     Runs before grading: a host that skips tests would otherwise pass it.
     """
+    parked = last_log_line.startswith(VERIFY_FAILED_MARKER)
     result_reason = "env_tool_missing"
-    reason = missing_test_tool_reason(last_log_line)
-    if reason is None:
-        result_reason = "agent_run_incomplete"
-        reason = agent_run_incomplete_reason(last_log_line)
-    if reason is None:
-        return None
-    story["status"] = "failed"
-    story["failure_reason"] = reason
+    found: str | None
+    if parked:
+        command = last_log_line[len(VERIFY_FAILED_MARKER):].strip()
+        found = f"verify command failed: {command}"
+    else:
+        found = missing_test_tool_reason(last_log_line)
+        if found is None:
+            result_reason = "agent_run_incomplete"
+            found = agent_run_incomplete_reason(last_log_line)
+        if found is None:
+            return None
+    reason: str = found
+    story["status"] = "parked" if parked else "failed"
+    story["parked_reason" if parked else "failure_reason"] = reason
     bound_records.put_manifest(server_bindings.server()._store, plan_name, manifest)
+    if parked:
+        persistence._notify_user(
+            plan_name,
+            f"{story_key or 'story'} parked: {reason}",
+            story_key=story_key or None,
+            event="story_parked",
+            **({"correlation_id": story["correlation_id"]} if story.get("correlation_id") else {}),
+        )
+        return {"status": "parked", "pid": pid, "reason": reason}
     return {"status": "failed", "pid": pid, "reason": result_reason, "failure_reason": reason}
 
 

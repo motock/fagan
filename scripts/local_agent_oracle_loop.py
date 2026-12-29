@@ -281,6 +281,9 @@ def _done_gate(origin: dict, st: LoopState, step: int, args: dict) -> Outcome:
         outcome = _done_suite_gate(origin, st, step)
         if outcome is not None:
             return outcome
+        outcome = origin["reject_done_for_verify"](origin, st, step, origin["auto_commit"])
+        if outcome is not None:
+            return outcome
         if origin["worktree_dirty"]():
             origin["auto_commit"](origin["GREEN_COMMIT_SUBJECT"])
         print(f"[step {step}] DONE (oracle green): {args.get('summary', '')}", flush=True)

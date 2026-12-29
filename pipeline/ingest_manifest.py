@@ -123,6 +123,8 @@ def build_story_record(
         record["blocked_by"] = list(story["blocked_by"])
     if story.get("test_scope") is not None:
         record["test_scope"] = story["test_scope"]
+    if story.get("verify_commands") is not None:
+        record["verify_commands"] = story["verify_commands"]
     return record
 
 
@@ -231,7 +233,7 @@ def merge_stories(
         for field in authored_fields:
             if field == "risk" and old_story.get("status") != "todo":
                 continue
-            if field in ("files", "blocked_by", "test_scope"):
+            if field in ("files", "blocked_by", "test_scope", "verify_commands"):
                 # `files` and `blocked_by` are the authored fields
                 # allowed to be absent from a re-ingested story:
                 # present -> copied; absent -> the key is removed.

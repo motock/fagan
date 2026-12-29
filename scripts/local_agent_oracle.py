@@ -121,6 +121,11 @@ from scripts.local_agent_oracle_repair import (  # noqa: F401 (re-exported: run_
     _try_repair_indentation,
     _var_drop_is_confirmed_loss,
 )
+from scripts.local_agent_verify import (  # noqa: F401 (re-exported: the moved loop phases read them via origin)
+    reject_done_for_verify,
+    run_verify_commands,
+    verify_commands,
+)
 
 # _answer_orphaned_calls, _DIGEST_MAX_CHARS, _dropped_span_digest,
 # _evict_tool_outputs, _EVICT_HEAD_CHARS, _EVICT_KEEP_RECENT,
@@ -337,6 +342,10 @@ _full_suite_result = _full_suite_result  # noqa: PLW0127
 # on each step and flood the model's context.
 _FEEDBACK_NUDGED = False
 
+# One-shot, like _FEEDBACK_NUDGED: the verify-commands notice below is appended
+# once per run, not after every mutating tool call.
+_VERIFY_NUDGED = False
+
 
 # Full-suite rejections recorded by finish_if_green. The `done` handler keeps
 # its own local counter for the path the model drives; this one bounds the
@@ -379,7 +388,7 @@ def finish_if_green(step: int, messages: list | None = None) -> bool:
     not terminate on oracle-green at all - the model's own `done` decides it,
     still suite- and dirty-tree-gated.
     """
-    global _SUITE_REJECTIONS, _FEEDBACK_NUDGED
+    global _SUITE_REJECTIONS, _FEEDBACK_NUDGED, _VERIFY_NUDGED
     ok, _ = oracle_result()
     if not ok:
         return False
@@ -407,6 +416,18 @@ def finish_if_green(step: int, messages: list | None = None) -> bool:
         print(f"[step {step}] ORACLE GREEN — reviewer-feedback rework: the "
               f"harness will not decide done on oracle-green alone; the "
               f"review findings are the bar.", flush=True)
+        return False
+    if verify_commands():
+        # The story's verify_commands are the bar `done` must clear; this check
+        # runs after every edit, so it never runs them itself.
+        if messages is not None and not _VERIFY_NUDGED:
+            _VERIFY_NUDGED = True
+            messages.append({"role": "user", "content": (
+                "The acceptance oracle passes, but this story also requires the "
+                "listed verify commands to pass. Run them, fix what fails, and "
+                "call done when they do.")})
+        print(f"[step {step}] ORACLE GREEN — verify commands pending; the model's "
+              f"own done decides.", flush=True)
         return False
     if REWORK_FULL_SUITE or FULL_SUITE_DONE_BAR:
         full_ok, full_tail, gate = _full_suite_result()

@@ -114,6 +114,11 @@ from pipeline.worker_scope import worker_namespace
 from scripts.local_agent_chat import (  # noqa: F401 (re-exported: tests read la._CHARS_PER_TOKEN_ESTIMATE)
     _CHARS_PER_TOKEN_ESTIMATE,
 )
+from scripts.local_agent_verify import (  # noqa: F401 (re-exported: the moved loop phases read them via origin)
+    reject_done_for_verify,
+    run_verify_commands,
+    verify_commands,
+)
 
 # Several tests exec this file fresh via importlib (spec_from_file_location +
 # exec_module) after mutating os.environ, to verify env-var-derived constants

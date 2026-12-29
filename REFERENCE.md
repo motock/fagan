@@ -2078,6 +2078,20 @@ value, and omitting it on re-ingest keeps the prior value.
 A story-level `test_scope` (`full` or `scoped`) is a request that ranks below the
 plan-level value. Re-ingest refreshes it and removes it when absent.
 
+A story may also list `verify_commands`: 1 to 10 shell commands, each non-empty,
+at most 500 characters, with no line break. `test_scope` does not remove them.
+The prompt of every backend tells the agent to run them from the repository root
+before it finishes. Fagan's own agent loops (local-family backends) also enforce
+them: a run ends as done only after every command exits 0, and a failing command
+rejects `done` with its last 3000 characters of output. All commands of one
+attempt share a 600-second budget; running out is a failure. The third rejection
+commits the work and ends the run with `[ended without done — verify command
+failed] <command>`, and `check_story_status` parks the story with
+`parked_reason` `verify command failed: <command>`; it is not graded or reviewed.
+For a Claude-backed story the commands are an instruction only. The commands run
+in the agent's own process with the rights of its bash tool, never in the
+scheduler; they are part of the plan digest, so changing them makes an approval stale.
+
 Resolution, highest first: team_repo override, team override, org default, and
 deployment default. These are the `test_scope` settings in the settings Store
 for the plan's namespace, team and repo (set them with `set_setting`; org and

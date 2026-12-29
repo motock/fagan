@@ -619,6 +619,11 @@ def _driver_kwargs(
     if dispatch_backend in _home._LOCAL_BACKEND_NAMES and story.get("review_feedback"):
         dispatch_kwargs["review_feedback_rework"] = True
 
+    # The commands that must pass before done are enforced by the local agent
+    # loops only; Claude is told them in the prompt and its signature stays clean.
+    if dispatch_backend in _home._LOCAL_BACKEND_NAMES and story.get("verify_commands"):
+        dispatch_kwargs["verify_commands"] = list(story["verify_commands"])
+
     dispatch_kwargs.update(
         _home.local_scope_kwargs(story, dispatch_backend, worktree_path)
     )

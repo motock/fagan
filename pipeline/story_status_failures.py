@@ -158,17 +158,19 @@ def _check_unfinished_agent_run(
     Runs before grading: a host that skips tests would otherwise pass it.
     """
     parked = last_log_line.startswith(VERIFY_FAILED_MARKER)
+    result_reason = "env_tool_missing"
+    found: str | None
     if parked:
         command = last_log_line[len(VERIFY_FAILED_MARKER):].strip()
-        reason = f"verify command failed: {command}"
+        found = f"verify command failed: {command}"
     else:
-        result_reason = "env_tool_missing"
-        reason = missing_test_tool_reason(last_log_line)
-        if reason is None:
+        found = missing_test_tool_reason(last_log_line)
+        if found is None:
             result_reason = "agent_run_incomplete"
-            reason = agent_run_incomplete_reason(last_log_line)
-        if reason is None:
+            found = agent_run_incomplete_reason(last_log_line)
+        if found is None:
             return None
+    reason: str = found
     story["status"] = "parked" if parked else "failed"
     story["parked_reason" if parked else "failure_reason"] = reason
     bound_records.put_manifest(server_bindings.server()._store, plan_name, manifest)

@@ -484,7 +484,8 @@ unchanged: the `model/ollama_api_key` secret file becomes `OLLAMA_API_KEY`
 
 Because the endpoint itself is classified, a plain name on
 `https://ollama.com` is cloud-served without adding `:cloud`: it gets
-`PIPELINE_CLOUD_NUM_CTX` and `PIPELINE_CLOUD_MAX_STEPS`, skips the host
+`PIPELINE_CLOUD_NUM_CTX`, `PIPELINE_CLOUD_MAX_STEPS` and
+`PIPELINE_CLOUD_DISPATCH_TIMEOUT_SECONDS`, skips the host
 free-memory floor, and is sized as a capable dispatch target. `:cloud` still
 works on a localhost endpoint, where a local `ollama serve` proxies it. The
 test is a classification, not a DNS lookup: loopback names and private or

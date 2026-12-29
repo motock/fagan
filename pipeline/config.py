@@ -175,6 +175,13 @@ STEP_CAP_MARKERS = (
     "[ended without oracle green — step cap reached]",
 )
 
+# Last line of agent.log when an agent run stopped at its wall-clock limit.
+# Deliberately NOT in STEP_CAP_MARKERS: that path rewrites the brief and may
+# switch the model, and running out of time is evidence for neither. The run
+# resumes from its WIP commit; this many in a row parks the story.
+TIME_LIMIT_MARKER = "[ended without done — time limit reached]"
+TIME_LIMIT_PARK_THRESHOLD = 3
+
 # Substring (not exact-match, unlike STEP_CAP_MARKERS - the message carries a
 # variable exception string) marking a dispatch that died on an INFRASTRUCTURE
 # failure (an Ollama/LLM transport error, after chat()'s own retries and the
@@ -383,6 +390,8 @@ __all__ = [
     "STALE_TICK_NOTIFY_AFTER",
     "STEP_CAP_FALLBACK_THRESHOLD",
     "STEP_CAP_MARKERS",
+    "TIME_LIMIT_MARKER",
+    "TIME_LIMIT_PARK_THRESHOLD",
     "USAGE_BLIND_LOG_INTERVAL",
     "USAGE_BLIND_PAUSE_AFTER_SECONDS",
     "USAGE_STALE_AFTER_SECONDS",

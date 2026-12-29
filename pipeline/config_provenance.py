@@ -240,6 +240,7 @@ ENV_VAR_CATALOG: tuple[EnvVarSpec, ...] = (
     # OllamaDriver.dispatch). On-device dispatch is unaffected.
     EnvVarSpec("PIPELINE_CLOUD_NUM_CTX", "131072"),
     EnvVarSpec("PIPELINE_CLOUD_MAX_STEPS", "120"),
+    EnvVarSpec("PIPELINE_CLOUD_DISPATCH_TIMEOUT_SECONDS", "2700"),
     EnvVarSpec("PIPELINE_AUTO_ESCALATE", None),
     # Escalation retarget: backend/model a stuck story escalates TO (default
     # Claude, no model override). See _escalation_target in escalation.py.

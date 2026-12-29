@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **An agent run that hits its time limit is resumed, and cloud models get 45 minutes:** a run stopped by its wall-clock limit ends with `[ended without done — time limit reached]`, goes to `interrupted` and resumes from its WIP commit without being graded or reviewed. The third time limit in a row parks the story. A cloud-served dispatch now runs for 2700 seconds (`PIPELINE_CLOUD_DISPATCH_TIMEOUT_SECONDS`); on-device runs keep 900.
+
 - **A model relay can sit between jobs and the OpenAI providers:** `PIPELINE_MODEL_RELAY_ORIGIN` names one `http://<host>:<port>` origin that the `openai` and OpenAI-compatible provider clients accept over plain `http`. Unset, nothing changes.
 
 - **Settings for a clean copy of the pre-merge checks:** `grade_clean_tree` (`on`, `shadow` or `off`, default `off`, `on` is tightest) and `grade_setup` (a shell command that prepares the copy, default empty) can be stored and read at every layer. Nothing reads them yet.

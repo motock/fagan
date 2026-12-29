@@ -3955,7 +3955,7 @@ likewise per slot. Currently populated:
 | `gpt-oss-20b-high:latest` |  | 81920 | **Per slot, not per host.** Ollama runs `-np OLLAMA_NUM_PARALLEL` slots of this size each, so the runner's total context is `num_ctx` × `OLLAMA_NUM_PARALLEL` — size against that product, never this value alone. On the Apple M4 / 24GB host this was settled on, the GPU fits ~18186 MiB, the weights are ~12360 MiB and the compute buffer ~1260 MiB, leaving ~4566 MiB for KV at ~24 KiB per token, so the 100%-GPU ceiling is ~163840 tokens TOTAL: 81920 per slot at `OLLAMA_NUM_PARALLEL=2`, which is what the shipped plist pairs it with (`PIPELINE_MAX_CONCURRENT_AGENTS` must match `OLLAMA_NUM_PARALLEL`; see `pipeline/dispatch.py`'s serving-parallelism guard). Measured 2026-09-18: 163840 total loads at 100% GPU, 13GB resident, no swap growth; over that ceiling Ollama falls back to CPU_REPACK and the runner goes mostly to CPU (262144 total → 78% GPU; 524288 total → 68% CPU with a 129s load). 131072 is gpt-oss's own trained/Ollama-enforced ceiling (values up to 1048576 had no further effect), so it is reachable only at `OLLAMA_NUM_PARALLEL=1`. |
 | `PIPELINE_LOCAL_TIMEOUT_SECONDS` | `600` | Legacy/unused — no longer read by the code; superseded by `PIPELINE_ROLE_CALL_TIMEOUT_SECONDS` below. |
 | `PIPELINE_ROLE_CALL_TIMEOUT_SECONDS` | `600` | Total wall-clock budget in seconds for local role-call attempts (single-shot `complete()` and review-loop turns) **including retries and backoff** — the per‑attempt HTTP timeout and each backoff sleep are capped at the remaining budget, so the whole call is bounded no matter how many attempts fit. Default `600`; blank, unparseable, non‑positive, or non‑finite values fall back to `600`. |
-| `PIPELINE_LOCAL_DISPATCH_TIMEOUT_SECONDS` | `900` | Legacy. Was the per-request timeout for the dispatch/review chat loop; since streaming landed this only seeds the harness boot log (`steps=… timeout=…s`). The live timeout is `LOCAL_AGENT_READ_SILENCE_SECONDS` below — kept set by `backend.py` for back-compat. |
+| `PIPELINE_LOCAL_DISPATCH_TIMEOUT_SECONDS` | `900` | Wall-clock limit, in seconds, of an on-device agent run. A run that reaches it is stopped, its work is committed, and the story is resumed (see "On repeated step-cap interrupts" in the review gate notes). Cloud-served dispatches use `PIPELINE_CLOUD_DISPATCH_TIMEOUT_SECONDS` instead. |
 | `LOCAL_AGENT_READ_SILENCE_SECONDS` | `180` | Per-chunk read timeout for the streamed `chat()`. Fires only on a genuine stall (no bytes for N s), not on a legitimately long generation that emits a chunk every ~1–2 s. Passed through from the shell/MCP env by `backend.py` (`**os.environ`). |
 | `LOCAL_AGENT_CHAT_MAX_ATTEMPTS` | `3` | Retry attempts for a transient `chat()` failure (`httpx.TransportError` or 5xx). 4xx raises immediately. Passed through from the shell/MCP env. |
 | `LOCAL_AGENT_CHAT_RETRY_BACKOFF` | `5` | Linear backoff seconds between chat retries (× attempt). Passed through from the shell/MCP env. |
@@ -4088,6 +4088,14 @@ enables a layered routing strategy:
      (`local`, `ollama`, `lmstudio` or `mlx`). Escalation never fires for a
      story that already runs on the escalation target: it would only wipe the
      worktree and restart the story on the same model.
+   - **On a time limit:** a run stopped by its wall-clock limit prints
+     `[ended without done — time limit reached]` as its last line. The story
+     lands on `interrupted` and resumes from its WIP commit; it is never
+     graded or reviewed, and `rework_attempts`, `review_feedback` and
+     `ci_rework` are unchanged. The brief and the model are left alone. The
+     third time limit in a row parks the story with `parked_reason` "agent
+     hit its time limit 3 times in a row" (`time_limit_streak` is then
+     cleared, as it is by any completed grade).
    - **On repeated watchdog kills:** the stale-activity/wall-clock watchdog
      terminates a hung attempt, checkpoints, rebriefs and resumes it as
      `interrupted` — the same "never reaches the test-failure path" shape as
@@ -5069,6 +5077,7 @@ install, and `requirements.txt` gains nothing.
 | `PIPELINE_LOCAL_THINK` | unset (per-model tuning) | `true` or `false`, or one of `low`, `medium`, `high`, `max`, sets the reasoning depth for local calls. Any other value is ignored and the per-model tuning table applies. |
 | `PIPELINE_CLOUD_NUM_CTX` | `131072` | Context window, in tokens, for cloud-served Ollama models (tags ending `:cloud`). On-device models keep their tuned value. |
 | `PIPELINE_CLOUD_MAX_STEPS` | `120` | Step cap for dispatches to cloud-served Ollama models. On-device runs keep their own cap. |
+| `PIPELINE_CLOUD_DISPATCH_TIMEOUT_SECONDS` | `2700` | Wall-clock limit, in seconds, of an agent run dispatched to a cloud-served Ollama model. Keep it below `PIPELINE_DISPATCH_WATCHDOG_SECONDS` (`3600`), or the watchdog stops the run first. On-device runs keep `PIPELINE_LOCAL_DISPATCH_TIMEOUT_SECONDS`. |
 
 ### Dashboard chat, sign-in and tenant paths
 

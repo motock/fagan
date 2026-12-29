@@ -48,6 +48,7 @@ def _clear_failure_streaks(story: dict) -> None:
         "watchdog_streak",
         "step_cap_streak",
         "step_cap_streak_model",
+        "time_limit_streak",
         "infra_failure_streak",
         "infra_failure_streak_model",
     ):

@@ -161,6 +161,8 @@ def step_guards_impl(origin: dict, st: LoopState, step: int) -> int | None:
     if origin["time"].monotonic() - st.start_time > timeout:
         print(f"[step {step}] wall-clock timeout ({timeout}s) reached; parking", flush=True)
         _park_if_dirty(origin, "wall-clock timeout")
+        # Last line: the commit step above can print, so the marker follows it.
+        print("[ended without done — time limit reached]", flush=True)
         return 2
     if step - st.last_progress_step >= origin["NET_PROGRESS_MAX_STEPS"]:
         print(f"[step {step}] no successful edit in {step - st.last_progress_step} steps "

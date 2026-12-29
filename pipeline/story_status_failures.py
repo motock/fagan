@@ -16,6 +16,8 @@ from .config import (
     INFRA_FAILURE_LOG_SUBSTRING,
     STEP_CAP_FALLBACK_THRESHOLD,
     STEP_CAP_MARKERS,
+    TIME_LIMIT_MARKER,
+    TIME_LIMIT_PARK_THRESHOLD,
 )
 from .failure_reasons import agent_run_incomplete_reason, missing_test_tool_reason
 from .git_ops import _commit_wip
@@ -185,39 +187,81 @@ def check_step_cap(
     # on master. `interrupted` is dispatch-eligible, so the next
     # advance_pipeline tick resumes the agent in its existing worktree from
     # its WIP commit, seeded by the journal entry we write below.
-    if last_log_line not in STEP_CAP_MARKERS:
+    time_limit = last_log_line == TIME_LIMIT_MARKER
+    if not time_limit and last_log_line not in STEP_CAP_MARKERS:
         return None
+    if time_limit:
+        result = _resume_after_time_limit(plan_name, story_key, story, pid, worktree)
+    else:
+        _checkpoint_interrupted(
+            plan_name,
+            story_key,
+            story,
+            worktree,
+            step="step_cap_reached",
+            summary="Agent hit the step cap; checkpointed for resume.",
+        )
+
+        # CLAUDE.md Step 9: diagnose where this implementer struggled and fold
+        # the root cause into agent_instructions so the resume isn't a blind
+        # retry. Runs before any model-switch/escalation below so the diagnosis
+        # uses the model that just ran (the struggling one) and the worktree's
+        # agent.log is still present for evidence. Fail-open: a None/errored
+        # diagnosis leaves agent_instructions untouched (no-op).
+        server_bindings.server()._rebrief_step_cap_struggle(
+            story, str(worktree), plan_role_config=manifest.get("role_config"),
+            plan_name=plan_name,
+            story_key=story_key)
+        # Worktree hygiene: append the cleanup-guidance section so the resumed
+        # agent tidies the worktree before continuing. Unconditional and
+        # idempotent (append_cleanup_guidance is a no-op when its header is
+        # already present), so it composes safely with the diagnosis above.
+        story["agent_instructions"] = append_cleanup_guidance(
+            story.get("agent_instructions", ""))
+
+        escalated = _step_cap_model_fallback(plan_name, story_key, story, manifest, pid)
+        if escalated is not None:
+            return escalated
+        result = {"status": "interrupted", "pid": pid, "reason": "step_cap_reached"}
+    bound_records.put_manifest(server_bindings.server()._store, plan_name, manifest)
+    return result
+
+
+def _resume_after_time_limit(
+    plan_name: str,
+    story_key: str,
+    story: dict[str, Any],
+    pid: int,
+    worktree: Path,
+) -> dict[str, Any]:
+    """Resume a run that hit its wall-clock limit, or park the story once the
+    limit has been hit TIME_LIMIT_PARK_THRESHOLD times in a row. The run is
+    never graded or reviewed, so the rework counters stay as they were, and
+    the brief and model are untouched. The caller persists the manifest."""
     _checkpoint_interrupted(
         plan_name,
         story_key,
         story,
         worktree,
-        step="step_cap_reached",
-        summary="Agent hit the step cap; checkpointed for resume.",
+        step="time_limit_reached",
+        summary="Agent hit its wall-clock limit; checkpointed for resume.",
     )
-
-    # CLAUDE.md Step 9: diagnose where this implementer struggled and fold
-    # the root cause into agent_instructions so the resume isn't a blind
-    # retry. Runs before any model-switch/escalation below so the diagnosis
-    # uses the model that just ran (the struggling one) and the worktree's
-    # agent.log is still present for evidence. Fail-open: a None/errored
-    # diagnosis leaves agent_instructions untouched (no-op).
-    server_bindings.server()._rebrief_step_cap_struggle(
-        story, str(worktree), plan_role_config=manifest.get("role_config"),
-        plan_name=plan_name,
-        story_key=story_key)
-    # Worktree hygiene: append the cleanup-guidance section so the resumed
-    # agent tidies the worktree before continuing. Unconditional and
-    # idempotent (append_cleanup_guidance is a no-op when its header is
-    # already present), so it composes safely with the diagnosis above.
-    story["agent_instructions"] = append_cleanup_guidance(
-        story.get("agent_instructions", ""))
-
-    escalated = _step_cap_model_fallback(plan_name, story_key, story, manifest, pid)
-    if escalated is not None:
-        return escalated
-    bound_records.put_manifest(server_bindings.server()._store, plan_name, manifest)
-    return {"status": "interrupted", "pid": pid, "reason": "step_cap_reached"}
+    story["time_limit_streak"] = story.get("time_limit_streak", 0) + 1
+    result = {"status": "interrupted", "pid": pid, "reason": "time_limit_reached"}
+    if story["time_limit_streak"] >= TIME_LIMIT_PARK_THRESHOLD:
+        reason = f"agent hit its time limit {TIME_LIMIT_PARK_THRESHOLD} times in a row"
+        story["status"] = "parked"
+        story["parked_reason"] = reason
+        story.pop("time_limit_streak", None)
+        persistence._notify_user(
+            plan_name,
+            f"{story_key} parked: {reason}",
+            story_key=story_key,
+            event="story_parked",
+            **({"correlation_id": story["correlation_id"]} if story.get("correlation_id") else {}),
+        )
+        result = {"status": "parked", "pid": pid, "reason": reason}
+    return result
 
 
 def _step_cap_model_fallback(

@@ -398,6 +398,22 @@ class OllamaDriver:
         except OSError:
             pass
 
+    def _apply_cloud_relaxation(self, env: dict, resolved_model: str, max_steps: int) -> int:
+        """Raise the step cap and wall-clock limit, and turn the park guards
+        off, for a cloud-served model; return the step cap to use. On-device
+        dispatch is returned unchanged."""
+        if not is_cloud_served(
+            self.provider.name, resolved_model, endpoint=self.endpoint
+        ):
+            return max_steps
+        if "LOCAL_AGENT_PARK_ENABLED" not in os.environ:
+            env["LOCAL_AGENT_PARK_ENABLED"] = "0"
+        # Must stay below PIPELINE_DISPATCH_WATCHDOG_SECONDS (3600), or the
+        # watchdog kills the run before its own time limit can resume it.
+        env["LOCAL_AGENT_TIMEOUT"] = os.environ.get(
+            "PIPELINE_CLOUD_DISPATCH_TIMEOUT_SECONDS", "2700")
+        return int(os.environ.get("PIPELINE_CLOUD_MAX_STEPS", "120"))
+
     def dispatch(
         self, prompt: str, *, system: str | None = None, model: str,
         allowed_tools: str | None = None, cwd: Path, log_path: Path, append: bool,
@@ -486,14 +502,7 @@ class OllamaDriver:
         # (gemma4, gpt-oss, devstral, qwen-mlx) is untouched - it keeps the
         # 60-step cap and the park guards it needs. An explicit
         # LOCAL_AGENT_PARK_ENABLED in the environment is honored, not clobbered.
-        if is_cloud_served(
-            self.provider.name, resolved_model, endpoint=self.endpoint
-        ):
-            max_steps = int(
-                os.environ.get("PIPELINE_CLOUD_MAX_STEPS", "120")
-            )
-            if "LOCAL_AGENT_PARK_ENABLED" not in os.environ:
-                env["LOCAL_AGENT_PARK_ENABLED"] = "0"
+        max_steps = self._apply_cloud_relaxation(env, resolved_model, max_steps)
         env["PIPELINE_TRANSPORT_MAX_STEPS"] = str(max_steps)
 
         # think is resolved the same way as num_ctx/temperature (env override

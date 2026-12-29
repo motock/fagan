@@ -93,6 +93,7 @@ class Backend(Protocol):
         rework_full_suite: bool = False,
         review_feedback_rework: bool = False,
         test_scope_spec: dict | None = None,
+        verify_commands: list[str] | None = None,
     ) -> AgentHandle:
         """Spawn a non-blocking agentic run, streaming output to log_path."""
         ...

@@ -31,6 +31,7 @@ import subprocess
 from pathlib import Path
 
 from pipeline.test_scope_run import agent_scoped_test_argv
+from scripts.local_agent_verify import run_verify_commands, verify_commands
 
 
 def git_impl(origin, *args):
@@ -238,7 +239,10 @@ def _step_cap_auto_done_impl(origin) -> bool:
         prod = _changed_production_paths(paths)
         if not prod:
             return False
-        return bool(origin["_full_suite_result"]()[0])
+        if not origin["_full_suite_result"]()[0]:
+            return False
+        commands = verify_commands()
+        return not commands or run_verify_commands(origin["CWD"], commands) is None
     except Exception:  # noqa: BLE001 - any failure checking the suite result reports not-green, the safe answer for the caller
         return False
 

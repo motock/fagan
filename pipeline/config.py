@@ -182,6 +182,11 @@ STEP_CAP_MARKERS = (
 TIME_LIMIT_MARKER = "[ended without done — time limit reached]"
 TIME_LIMIT_PARK_THRESHOLD = 3
 
+# The local agent's last line when a story's verify_commands still failed at
+# the third rejected done (a space and the failing command follow). Parked
+# without grading or review: running the same commands again is not progress.
+VERIFY_FAILED_MARKER = "[ended without done — verify command failed]"
+
 # Substring (not exact-match, unlike STEP_CAP_MARKERS - the message carries a
 # variable exception string) marking a dispatch that died on an INFRASTRUCTURE
 # failure (an Ollama/LLM transport error, after chat()'s own retries and the

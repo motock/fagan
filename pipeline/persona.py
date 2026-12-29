@@ -163,6 +163,18 @@ def _test_scope_instruction(story: dict[str, Any]) -> str:
     )
 
 
+def _verify_commands_instruction(story: dict[str, Any]) -> str:
+    commands = story.get("verify_commands")
+    if not commands:
+        return ""
+    listed = "\n".join(f"- `{command}`" for command in commands)
+    return (
+        "Before you finish, run each of these commands from the repository "
+        "root; every one must exit 0. test_scope does not remove them.\n"
+        f"{listed}\n\n"
+    )
+
+
 def _build_dispatch_command(
     story: dict[str, Any], story_key: str,
     plan_name: str | None = None,
@@ -218,7 +230,7 @@ def _build_dispatch_command(
         "them to finish in this same turn) and do not end your turn until your "
         "work is committed.\n\n"
     )
-    test_scope_instruction = _test_scope_instruction(story)
+    test_scope_instruction = _test_scope_instruction(story) + _verify_commands_instruction(story)
     file_size_instruction = file_size_advisory_note(story, "implementer")
     rework_instruction = ""
     if review_feedback:

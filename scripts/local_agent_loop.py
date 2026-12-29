@@ -60,6 +60,8 @@ class LoopState:
     # burning the rest of the step/wall-clock budget re-prompting a model that
     # cannot make progress.
     suite_rejections: int = 0
+    # Rejected dones because a verify command failed (see local_agent_verify).
+    verify_rejections: int = 0
     consecutive_no_tool: int = 0
     # Failing-str_replace loop guard: consecutive FAILED str_replace per path;
     # sr_fail_since_nudge counts further failures AFTER the nudge so a model
@@ -288,6 +290,14 @@ def _decode_args(args: Any) -> Any:
     return args
 
 
+def _verify_before_done(origin: dict, st: LoopState, step: int, tcs: list, tc_idx: int) -> Outcome:
+    """The story's verify_commands gate on every path that ends a run as done."""
+    outcome = origin["reject_done_for_verify"](origin, st, step, origin["auto_wip_commit"])
+    if outcome == BREAK:
+        origin["_answer_orphaned_calls"](tcs, tc_idx + 1, st.messages)
+    return outcome
+
+
 def _done_dirty(origin: dict, st: LoopState, step: int, tcs: list, tc_idx: int, args: dict) -> Outcome:
     st.done_rejections += 1
     if st.done_rejections >= 2:
@@ -312,6 +322,9 @@ def _done_dirty(origin: dict, st: LoopState, step: int, tcs: list, tc_idx: int, 
                 origin["_reject_done_for_suite"](st.messages, step, suite_tail, gate)
                 origin["_answer_orphaned_calls"](tcs, tc_idx + 1, st.messages)
                 return BREAK
+        outcome = _verify_before_done(origin, st, step, tcs, tc_idx)
+        if outcome is not None:
+            return outcome
         origin["auto_wip_commit"]("commit enforcement")
         print(f"[step {step}] DONE with auto-WIP-commit (agent left tree dirty): "
               f"{args.get('summary', '')}", flush=True)
@@ -344,6 +357,9 @@ def _done_clean(origin: dict, st: LoopState, step: int, tcs: list, tc_idx: int, 
             origin["_reject_done_for_suite"](st.messages, step, suite_tail, gate)
             origin["_answer_orphaned_calls"](tcs, tc_idx + 1, st.messages)
             return BREAK
+    outcome = _verify_before_done(origin, st, step, tcs, tc_idx)
+    if outcome is not None:
+        return outcome
     emit_step_line = origin["emit_step_line"]
     emit_step_line(
         step,

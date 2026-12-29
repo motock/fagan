@@ -59,8 +59,11 @@ def _story_refusal(
                 f"{sorted(_home._VALID_STORY_BACKENDS)}"
             ),
         }
-    files_error = _home._files_field_error(story) or _home._test_scope_error(
-        story, f"story {story.get('summary')!r}"
+    label = f"story {story.get('summary')!r}"
+    files_error = (
+        _home._files_field_error(story)
+        or _home._test_scope_error(story, label)
+        or _home._verify_commands_error(story, label)
     )
     if files_error is not None:
         return {"ok": False, "error": files_error}

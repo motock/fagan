@@ -11,6 +11,8 @@ in practice.
 
 ### Changed
 
+- **The reviewer judges the net diff, not the branch's history:** the review prompt and the code-reviewer persona say that only the net diff lands, since every merge is a squash merge. A file or line that an earlier commit added and a later one removed is no longer a finding, commit count and messages are at most a Suggestion, and the reviewer never asks for a rewrite, amend, squash, rebase or force-push (a hosted run may only add commits). A prior finding that only a history rewrite could resolve is resolved once the net diff is clean. A real secret in any commit stays Blocking even if removed later: the file is named, never the value, and the secret is rotated.
+
 - **A story can name commands that must pass before the agent is done:** the optional story field `verify_commands` (1 to 10 shell commands) is validated at `ingest_plan`, refreshed on re-ingest and covered by the plan-approval digest. Every backend's prompt tells the agent to run them; Fagan's own local agent loops end a run as done only after all of them exit 0 (600 seconds shared), and the third failure parks the story with `verify command failed: <command>`.
 
 - **A story gets the full rework budget once CI has failed on it:** the lower acceptance-story limit (`PIPELINE_REWORK_MAX_ATTEMPTS_ORACLE`) now applies only until CI or a rebase conflict has failed on the story; after that it gets `PIPELINE_REWORK_MAX_ATTEMPTS` (an escalated story keeps its own limit). The park notification reads "after N of M cycles".

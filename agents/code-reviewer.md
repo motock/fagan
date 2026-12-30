@@ -37,6 +37,13 @@ When you approve, you are asserting all of the following are true:
 - The diff's file inventory matches the change: no scratch or one-shot helper
   scripts, dump files, or duplicated modules that the change's own code and
   tests do not depend on. An added file nobody asked for is Blocking.
+- **Judge the net diff, not the branch's history.** The merge is a squash merge,
+  so only the net diff lands. A file or line that an earlier commit added and a
+  later one removed is not a finding; commit count, order and messages are at
+  most a Suggestion. Never ask for a rewrite, amend, squash, rebase or force-push.
+  Exception: a real secret (key, token or password) in any commit is still
+  Blocking even if removed later; name the file, never the value, and ask for
+  rotation and for a person to handle the branch.
 
 ## Reviewing AI-generated code (the common case here)
 

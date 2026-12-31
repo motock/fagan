@@ -174,7 +174,7 @@ def test_full_mode_dispatch_passes_no_test_scope_spec(
     assert "test_scope_spec" not in kwargs
     assert set(kwargs) == {
         "prompt", "system", "model", "allowed_tools", "cwd", "log_path", "append",
-        "acceptance", "story_summary",
+        "acceptance", "story_summary", "scope_files",
     }
 
 

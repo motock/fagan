@@ -7,17 +7,15 @@ failure counted as cap+1, so the gate gives up after one try. Setting ``pr_open`
 therefore removes the counter in the same write. Every other status, and a call
 with no status, leaves it alone unless the caller named it.
 
-Shares the fixtures and manifest helpers of ``test_unpark.py``; see that module
-for why every ``PLAN_DIR`` binding is patched to ``tmp_path``.
+The ``plan_dir`` fixture comes from ``tests/unit/conftest.py``, which patches
+every ``PLAN_DIR`` binding to ``tmp_path``.
 """
 
 from __future__ import annotations
 
 import pytest
 
-import pipeline.server as p
 from app.identity import Principal
-from pipeline import persistence as ppers
 from pipeline import plan_approval
 from pipeline import server_tools_lifecycle as lifecycle
 from pipeline import unpark as unpark_mod
@@ -29,16 +27,6 @@ _PLAN = "forge"
 _STORY = "FORGE-S1B"
 _OWNER = "https://idp#alice"
 _ALICE = Principal(subject=_OWNER, auth_method="oidc")
-
-
-@pytest.fixture
-def plan_dir(tmp_path, monkeypatch):
-    """Point every ``PLAN_DIR`` binding at ``tmp_path``."""
-    d = tmp_path / "plans"
-    d.mkdir()
-    monkeypatch.setattr(p, "PLAN_DIR", d)
-    monkeypatch.setattr(ppers, "PLAN_DIR", d)
-    return d
 
 
 def _write_manifest(story: dict) -> None:

@@ -235,6 +235,8 @@ in practice.
 
 ### Fixed
 
+- **A refused unblock or interrupt says when to retry for another instance's agent:** while another instance's lease is not yet judged gone, `unblock_story` and `interrupt_story` refuse with `reason: owned_by_another_instance` and now add `retry_after_seconds`, the watch's grace (`GRACE_FACTOR` times the heartbeat TTL, 90 by default). The same call succeeds after that many seconds. Refusals for an agent on this instance, or for a story with no recorded instance, are unchanged, and no liveness rule changes.
+
 - **A scope-gate finding is withdrawn once its path is in the story's files:** an APPROVE is no longer downgraded for an out-of-scope path that the scope gate flagged once the plan author has put that path in the story's `files`. A finding from a real reviewer is still checked as before.
 
 - **The merge gate and the reviewer's self-fix keep the pipeline settings under a command wrap:** the merge gate's test and build re-runs and the reviewer self-fix test run now take their environment from `clean_env.test_run_env`, which keeps the `PIPELINE_*` settings when a wrap is configured. They used to strip them inline, so a hosted job client failed with `toolchain_setting_unreadable` and an approved story with green CI failed its merge gate. Without a wrap the settings are still removed.

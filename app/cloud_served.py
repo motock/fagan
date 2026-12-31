@@ -49,6 +49,10 @@ _LOCAL_HOSTNAMES = frozenset({"localhost", "host.docker.internal"})
 # silently classify both by one value.
 _ENDPOINT_ENV_VARS = ("PIPELINE_LOCAL_ENDPOINT_OLLAMA", "PIPELINE_LOCAL_ENDPOINT")
 
+# These providers only ever run on the vendor's hardware, so every model on
+# them is cloud-served whatever endpoint or registry class is configured.
+_HOSTED_PROVIDERS = frozenset({"openai"})
+
 
 def endpoint_from_env() -> str:
     """Return the configured Ollama endpoint, or "" when none is set."""
@@ -124,8 +128,9 @@ def is_cloud_served(
        provider -- local ``ollama serve`` proxies those to ollama.com, so the
        suffix survives a loopback endpoint, and it is the one rule that
        predates this module;
-    2. any provider other than ``ollama`` is not classified beyond that
-       (``claude`` and ``litellm`` are handled by the strength classifier);
+    2. a hosted provider (``openai``) is cloud-served; any other provider
+       that is not ``ollama`` is not classified beyond that (``claude`` and
+       ``litellm`` are handled by the strength classifier);
     3. an explicit registry ``entry_class`` of ``capable``/``on-device``
        decides, in both directions (mirrors ``pipeline.strength_class``);
     4. otherwise a remote endpoint makes a plain-named tag cloud-served.
@@ -137,6 +142,8 @@ def is_cloud_served(
     if model_tag.endswith(CLOUD_TAG_SUFFIX):
         return True
     provider_name = str(provider or "").strip().lower()
+    if provider_name in _HOSTED_PROVIDERS:
+        return True
     if provider_name != "ollama":
         return False
     if entry_class is not None:

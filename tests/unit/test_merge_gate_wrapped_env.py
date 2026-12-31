@@ -8,6 +8,7 @@ the ``PIPELINE_*`` settings from that environment, so the runs must keep them.
 Without a wrap they are removed, as ``clean_env.test_run_env`` decides.
 """
 
+import json
 import os
 import subprocess
 
@@ -85,7 +86,9 @@ def _run_build_env(monkeypatch, recorded_runs, tmp_path):
 
 
 def _run_autofix_env(monkeypatch, recorded_runs, tmp_path):
-    monkeypatch.setattr(p, "detect_test_command", lambda wt: (tmp_path, list(ORIGINAL_TEST_CMD)))
+    # A repo-declared test_cmd is what detect_test_command returns, so the
+    # real detector runs without a seam patch.
+    (tmp_path / ".fagan.json").write_text(json.dumps({"test_cmd": ORIGINAL_TEST_CMD}))
     verdict, _feedback = p._verify_reviewer_auto_fix(
         str(tmp_path), {"risk": "low"}, "VERDICT: APPROVE_WITH_FIX", "before",
     )

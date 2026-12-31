@@ -1,13 +1,6 @@
 """OpenAI dispatches run the local agent loop, so a scoped story carries test_scope_spec."""
 
-import pytest
-
 from pipeline import test_scope_run as tsr
-
-
-@pytest.fixture(autouse=True)
-def _no_default_branch(monkeypatch):
-    monkeypatch.setattr("pipeline.server._default_branch", lambda: "master")
 
 
 def _scoped_story():

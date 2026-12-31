@@ -292,6 +292,12 @@ def unpark_story(
         if files_added:
             story["files"] = [*declared, *files_added]
         reset_triage_for_fix(story, cleared, has_note=False, files_added=files_added)
+        # A story unblocked to pr_open re-enters the merge gate, which counts
+        # from the stored attempts; a stale cap would fail its next try at once.
+        # A caller that named merge_attempts already cleared it above.
+        if status == "pr_open" and "merge_attempts" in story:
+            del story["merge_attempts"]
+            cleared.append("merge_attempts")
         if status is not None:
             story["status"] = status
         store.save_manifest(plan_name, manifest)

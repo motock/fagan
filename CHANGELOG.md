@@ -235,6 +235,7 @@ in practice.
 
 ### Fixed
 
+- **A hosted OpenAI model gets the cloud-served limits:** the `openai` provider is treated as cloud-served whatever the endpoint, so its runs get the 120-step cap, the 2700-second limit and the park guards off, as a `:cloud` model does. Before, a hosted run got the on-device 40 steps and 900 seconds, and a park guard could end it. `claude`, `litellm` and operator-named providers are unchanged.
 - **The off-task guard sees the story's declared files:** a local agent run no longer parks at step 4 for editing a file the story declares (`files`) or an acceptance fixture when the brief names it only in plain text. The local agent loops now allow those paths alongside the ones quoted in the brief; an `openai` or `ollama` dispatch passes them as `LOCAL_AGENT_SCOPE_FILES`, and a story with neither still has nothing flagged.
 
 - **An OpenAI dispatch gets the local agent loop's hand-offs:** an `openai` story now receives its acceptance paths, rework flags and verify commands, as the local backends do. Before, it ran the plain loop with no oracle and could be graded on a WIP commit. `openai` is not added to the escalation set (`_LOCAL_BACKEND_NAMES`); the hand-offs use the new `_LOCAL_AGENT_LOOP_BACKEND_NAMES`.

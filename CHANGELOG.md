@@ -235,6 +235,8 @@ in practice.
 
 ### Fixed
 
+- **The off-task guard sees the story's declared files:** a local agent run no longer parks at step 4 for editing a file the story declares (`files`) or an acceptance fixture when the brief names it only in plain text. The local agent loops now allow those paths alongside the ones quoted in the brief; an `openai` or `ollama` dispatch passes them as `LOCAL_AGENT_SCOPE_FILES`, and a story with neither still has nothing flagged.
+
 - **An OpenAI dispatch gets the local agent loop's hand-offs:** an `openai` story now receives its acceptance paths, rework flags and verify commands, as the local backends do. Before, it ran the plain loop with no oracle and could be graded on a WIP commit. `openai` is not added to the escalation set (`_LOCAL_BACKEND_NAMES`); the hand-offs use the new `_LOCAL_AGENT_LOOP_BACKEND_NAMES`.
 
 - **A build tool missing from the pipeline host no longer fails the merge gate with a harness error:** when the detected build command's program is not installed (for example `cargo`), `pipeline/ci.py` records the build as skipped and leaves it to remote CI while `merge_ci_gate` is on, and fails the gate with a message naming the tool while `merge_ci_gate` is off. Before, the merge re-verify raised `FileNotFoundError`, retried three times and failed the story.

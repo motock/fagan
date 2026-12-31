@@ -624,6 +624,12 @@ def _driver_kwargs(
     if dispatch_backend in _home._LOCAL_AGENT_LOOP_BACKEND_NAMES and story.get("verify_commands"):
         dispatch_kwargs["verify_commands"] = list(story["verify_commands"])
 
+    # The off-task guard only sees paths quoted in the brief; give it the
+    # story's declared files and acceptance paths as well.
+    scope_files = [*(story.get("files") or []), *(acceptance_paths or [])]
+    if dispatch_backend in _home._LOCAL_AGENT_LOOP_BACKEND_NAMES and scope_files:
+        dispatch_kwargs["scope_files"] = scope_files
+
     dispatch_kwargs.update(
         _home.local_scope_kwargs(story, dispatch_backend, worktree_path)
     )

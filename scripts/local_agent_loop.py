@@ -112,7 +112,8 @@ def startup_impl(origin: dict) -> LoopState:
     )
     system = os.environ.get("LOCAL_AGENT_SYSTEM", "").strip()
     task = os.environ.get("LOCAL_AGENT_TASK", "")
-    expected_paths = origin["_expected_task_paths"](task)
+    scope_files = os.environ.get("LOCAL_AGENT_SCOPE_FILES")
+    expected_paths = origin["_expected_task_paths"](task) | origin["_scope_file_paths"](scope_files)
     # Resume path: if LOCAL_AGENT_RESUME_TRANSCRIPT_PATH points at a valid
     # transcript, load it instead of building the fresh system/task pair (the
     # loaded transcript already contains the original system+task prompt).

@@ -12,6 +12,7 @@ wrapper in local_agent.py passes its own module's ``globals()`` dict, and
 agent-module-owned free variables are read as ``origin["NAME"]`` at call
 time so monkeypatched re-binds land on the instance the test patched.
 """
+import json
 import os
 import re
 
@@ -75,6 +76,24 @@ def _expected_task_paths(task: str) -> set[str]:
         if p:
             paths.add(p.lstrip("./"))
     return paths
+
+
+def _scope_file_paths(raw: str | None) -> set[str]:
+    """Parse LOCAL_AGENT_SCOPE_FILES (a JSON list of the story's declared files
+    and acceptance paths) into the paths the off-task guard should allow. The
+    guard only sees paths quoted in the brief, so the loop unions these in.
+    Anything unusable (unset, empty, not JSON, not a list, or a list holding a
+    non-string) yields an empty set: the guard then keeps its brief-only scope
+    and never raises from inside the step loop."""
+    if not raw:
+        return set()
+    try:
+        entries = json.loads(raw)
+    except ValueError:
+        return set()
+    if not isinstance(entries, list) or not all(isinstance(e, str) for e in entries):
+        return set()
+    return {e.removeprefix("./") for e in entries if e}
 
 
 def _is_off_task_path(path: str, expected: set[str]) -> bool:
@@ -232,6 +251,7 @@ __all__ = [
     "_is_off_task_path",
     "_no_tool_nudge",
     "_off_task_step",
+    "_scope_file_paths",
 ]
 
 

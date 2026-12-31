@@ -425,6 +425,7 @@ class OllamaDriver:
         review_feedback_rework: bool = False,
         test_scope_spec: dict | None = None,
         verify_commands: list[str] | None = None,
+        scope_files: list[str] | None = None,
     ) -> AgentHandle:
         if allowed_tools and not ({"Edit", "Write"} & set(allowed_tools.split(","))):
             raise NotImplementedError(
@@ -537,6 +538,8 @@ class OllamaDriver:
             env["LOCAL_AGENT_TEST_SCOPE"] = json.dumps(test_scope_spec, sort_keys=True)
         if verify_commands:
             env["LOCAL_AGENT_VERIFY_COMMANDS"] = json.dumps(verify_commands)
+        if scope_files:
+            env["LOCAL_AGENT_SCOPE_FILES"] = json.dumps(scope_files)
         # Always persist the transcript so a later rework redispatch can
         # resume the prior message history instead of rebuilding a cold-start
         # prompt. The path is deterministic and lives inside the worktree (cwd)

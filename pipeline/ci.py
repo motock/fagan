@@ -38,6 +38,7 @@ from .build_detect import (
     detect_test_command,
     missing_build_tool_answer,
 )
+from .clean_env import test_run_env
 from .concurrency import _heavy_lock, _is_heavy
 from .config import DEFAULT_MODEL, MERGE_MAX_ATTEMPTS
 from .config_provenance import (
@@ -502,13 +503,7 @@ def _reverify_acceptance(
                 test_cmd = [*test_cmd,
                             *(str(Path(worktree) / p) for p in own_test_paths)]
 
-    test_env = with_temproot({
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith("PIPELINE_")
-        and not k.startswith("LOCAL_AGENT_")
-        and k != "REPO_ROOT"
-    }, Path(worktree))
+    test_env = with_temproot(test_run_env(os.environ), Path(worktree))
     # Resolve the worktree's HEAD *before* the test run: the diagnostic
     # snapshot below records the commit that was actually graded, and keeping
     # this probe ahead of the test command leaves the gate's own test command
@@ -575,13 +570,7 @@ def _reverify_build(worktree: str, *, settings: SettingsContext) -> dict[str, st
         return {"state": "none", "error": ""}
     build_dir, build_cmd = detected
 
-    build_env = {
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith("PIPELINE_")
-        and not k.startswith("LOCAL_AGENT_")
-        and k != "REPO_ROOT"
-    }
+    build_env = test_run_env(os.environ)
     try:
         if _is_heavy(build_cmd):
             with _heavy_lock():

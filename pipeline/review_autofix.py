@@ -1,5 +1,6 @@
 from typing import Any
 
+from .clean_env import test_run_env
 from .review_refs import _ServerRef
 from .test_scope_run import grade_test_cmd, is_no_tests_cmd, is_scoped
 
@@ -104,13 +105,7 @@ def _verify_reviewer_auto_fix(
     test_dir, test_cmd = detect_test_command(Path(worktree))
     scoped = is_scoped(story)
     test_cmd = grade_test_cmd(story, story.get("key", ""), Path(worktree), test_dir, test_cmd, test_cmd)
-    test_env = {
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith("PIPELINE_")
-        and not k.startswith("LOCAL_AGENT_")
-        and k != "REPO_ROOT"
-    }
+    test_env = test_run_env(os.environ)
     test_result = subprocess.run(
         tenant_exec.wrap(test_cmd, cwd=str(test_dir), kind="test"),
         check=False,

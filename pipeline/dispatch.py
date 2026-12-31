@@ -62,6 +62,7 @@ logger = logging.getLogger("pipeline")
 # tests patch these names on pipeline.server). This mirrors the ``_ServerRef``
 # pattern already used by pipeline/service.py and pipeline/ingest.py.
 _LOCAL_BACKEND_NAMES = _ServerRef("_LOCAL_BACKEND_NAMES")
+_LOCAL_AGENT_LOOP_BACKEND_NAMES = _ServerRef("_LOCAL_AGENT_LOOP_BACKEND_NAMES")
 _NEVER_TOUCH_TESTS_STEERING = _ServerRef("_NEVER_TOUCH_TESTS_STEERING")
 MAX_CONCURRENT_AGENTS = _ServerRef("MAX_CONCURRENT_AGENTS")
 WORKTREE_ROOT = _ServerRef("WORKTREE_ROOT")

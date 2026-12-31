@@ -120,6 +120,7 @@ from .concurrency import (  # noqa: F401
 # Scalar env-var-driven knobs (rework budgets, dispatch/merge caps, step-cap
 # markers, risk orderings, local-backend name sets) live in pipeline_config.
 from .config import (  # noqa: F401
+    _LOCAL_AGENT_LOOP_BACKEND_NAMES,
     _LOCAL_BACKEND_NAMES,
     _LOCAL_SKIP_PERSONAS,
     DAILY_REQUEST_THRESHOLD,

@@ -235,6 +235,8 @@ in practice.
 
 ### Fixed
 
+- **An OpenAI dispatch gets the local agent loop's hand-offs:** an `openai` story now receives its acceptance paths, rework flags and verify commands, as the local backends do. Before, it ran the plain loop with no oracle and could be graded on a WIP commit. `openai` is not added to the escalation set (`_LOCAL_BACKEND_NAMES`); the hand-offs use the new `_LOCAL_AGENT_LOOP_BACKEND_NAMES`.
+
 - **A build tool missing from the pipeline host no longer fails the merge gate with a harness error:** when the detected build command's program is not installed (for example `cargo`), `pipeline/ci.py` records the build as skipped and leaves it to remote CI while `merge_ci_gate` is on, and fails the gate with a message naming the tool while `merge_ci_gate` is off. Before, the merge re-verify raised `FileNotFoundError`, retried three times and failed the story.
 
 - **A story's `files` entry that names a directory is refused:** an entry ending in `/` is refused at `ingest_plan` and by `add_files`, naming the story and the entry and saying to list each file. Before, it was accepted and never matched a changed file, so the scope gate reported the files the brief asked for as outside scope. The scope gate's line for a path under a directory entry now says the entry is a directory entry. See REFERENCE.md, "Story file scope (`files`)".

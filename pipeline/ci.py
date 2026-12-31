@@ -69,6 +69,7 @@ from .repo_clone import parse_repo_url
 
 if TYPE_CHECKING:
     from .forge_github import GitHubForge
+from .settings_resolve import SAFE_DEFAULT_SOURCE
 from .settings_store import effective_setting, read_layers
 from .settings_team import settings_team
 from .test_scope import (
@@ -127,7 +128,12 @@ class SettingsContext:
             layers = read_layers(self.namespace, team=self.team, repo=self.repo)
             if deployment_lock_held(layers):
                 return locked_deployment_value(layers, key)
-        return self.resolve(key)["value"]
+        resolved = self.resolve(key)
+        # An unset build gate follows the CI gate: the project's CI builds
+        # the branch when the CI gate is on, so the local build is opt-in.
+        if key == "merge_build_gate" and resolved.get("source") == SAFE_DEFAULT_SOURCE and self.value("merge_ci_gate"):
+            return False
+        return resolved["value"]
 
 
 def _repo_identity(manifest: dict[str, Any]) -> str:
@@ -182,7 +188,7 @@ def gate_record(settings: SettingsContext) -> dict[str, dict[str, Any]]:
     for key in MERGE_GATE_KEYS:
         resolved = settings.resolve(key)
         record[key] = {
-            "value": resolved["value"],
+            "value": settings.value(key),
             "source": resolved["source"],
             "team": resolved["team"],
             "repo": resolved["repo"],

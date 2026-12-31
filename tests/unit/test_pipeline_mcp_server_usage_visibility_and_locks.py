@@ -44,7 +44,8 @@ def _repo_without_ci_workflows(monkeypatch):
 # browser target) because nobody ran it before merge (2026-07-07
 # web-client-epic retro §3.1).
 
-def test_reverify_build_fails_when_build_command_exits_nonzero(monkeypatch, tmp_path):
+def test_reverify_build_fails_when_build_command_exits_nonzero(monkeypatch, tmp_path, seed_merge_gate):
+    seed_merge_gate(merge_build_gate=True)
     monkeypatch.setattr(pci, "detect_build_command", lambda wt, **kw: (wt, ["npm", "run", "build"]))
     monkeypatch.setattr(
         p.subprocess, "run",
@@ -58,7 +59,8 @@ def test_reverify_build_fails_when_build_command_exits_nonzero(monkeypatch, tmp_
     assert "crypto" in result["error"]
 
 
-def test_reverify_build_passes_when_build_command_exits_zero(monkeypatch, tmp_path):
+def test_reverify_build_passes_when_build_command_exits_zero(monkeypatch, tmp_path, seed_merge_gate):
+    seed_merge_gate(merge_build_gate=True)
     monkeypatch.setattr(pci, "detect_build_command", lambda wt, **kw: (wt, ["npm", "run", "build"]))
     monkeypatch.setattr(
         p.subprocess, "run",
@@ -70,7 +72,8 @@ def test_reverify_build_passes_when_build_command_exits_zero(monkeypatch, tmp_pa
     assert result == {"state": "pass", "error": ""}
 
 
-def test_reverify_build_skips_when_no_build_command_detected(monkeypatch, tmp_path):
+def test_reverify_build_skips_when_no_build_command_detected(monkeypatch, tmp_path, seed_merge_gate):
+    seed_merge_gate(merge_build_gate=True)
     # A repo without a build step (most real-project stories) must merge
     # freely - "none" is a skip, not a block.
     def _boom_run(*a, **k):
@@ -83,7 +86,8 @@ def test_reverify_build_skips_when_no_build_command_detected(monkeypatch, tmp_pa
     assert result == {"state": "none", "error": ""}
 
 
-def test_reverify_build_returns_none_for_missing_worktree(monkeypatch):
+def test_reverify_build_returns_none_for_missing_worktree(monkeypatch, seed_merge_gate):
+    seed_merge_gate(merge_build_gate=True)
     def _boom_run(*a, **k):
         raise AssertionError("must not attempt a build against a missing worktree")
     monkeypatch.setattr(p.subprocess, "run", _boom_run)

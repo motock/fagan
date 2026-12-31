@@ -70,6 +70,12 @@ def downgrade_unaddressed_approve(
             )
             changed_files = set(diff_res.stdout.splitlines())
             findings = story["last_review_findings"]
+            # A scope-gate finding is withdrawn once the plan author puts its
+            # path in the story's files: the path is no longer out of scope.
+            # A real reviewer's finding is never withdrawn.
+            if _home.SCOPE_GATE_HEADER in (story.get("review_feedback") or ""):
+                in_scope = set(story.get("files") or [])
+                findings = [f for f in findings if f not in in_scope]
             untouched = _home._unaddressed_findings(findings, changed_files, worktree)
             for f in findings:
                 if not _home._is_test_file_path(f) and f not in changed_files and f not in untouched:

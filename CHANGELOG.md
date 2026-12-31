@@ -235,6 +235,8 @@ in practice.
 
 ### Fixed
 
+- **A scope-gate finding is withdrawn once its path is in the story's files:** an APPROVE is no longer downgraded for an out-of-scope path that the scope gate flagged once the plan author has put that path in the story's `files`. A finding from a real reviewer is still checked as before.
+
 - **The merge gate and the reviewer's self-fix keep the pipeline settings under a command wrap:** the merge gate's test and build re-runs and the reviewer self-fix test run now take their environment from `clean_env.test_run_env`, which keeps the `PIPELINE_*` settings when a wrap is configured. They used to strip them inline, so a hosted job client failed with `toolchain_setting_unreadable` and an approved story with green CI failed its merge gate. Without a wrap the settings are still removed.
 
 - **A hosted OpenAI model gets the cloud-served limits:** the `openai` provider is treated as cloud-served whatever the endpoint, so its runs get the 120-step cap, the 2700-second limit and the park guards off, as a `:cloud` model does. Before, a hosted run got the on-device 40 steps and 900 seconds, and a park guard could end it. `claude`, `litellm` and operator-named providers are unchanged.

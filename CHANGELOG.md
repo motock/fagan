@@ -235,6 +235,8 @@ in practice.
 
 ### Fixed
 
+- **An OpenAI dispatch of a scoped story runs the scoped test spec:** `openai` runs the local agent loop, but the scope check only recognised the local backends, so its agent ran the full suite instead of the story's narrowed run. A scoped story dispatched to `openai` now carries `test_scope_spec`, as the local backends already did. Unscoped stories and the other providers are unchanged.
+
 - **A refused unblock or interrupt says when to retry for another instance's agent:** while another instance's lease is not yet judged gone, `unblock_story` and `interrupt_story` refuse with `reason: owned_by_another_instance` and now add `retry_after_seconds`, the watch's grace (`GRACE_FACTOR` times the heartbeat TTL, 90 by default). The same call succeeds after that many seconds. Refusals for an agent on this instance, or for a story with no recorded instance, are unchanged, and no liveness rule changes.
 
 - **A scope-gate finding is withdrawn once its path is in the story's files:** an APPROVE is no longer downgraded for an out-of-scope path that the scope gate flagged once the plan author has put that path in the story's `files`. A finding from a real reviewer is still checked as before.

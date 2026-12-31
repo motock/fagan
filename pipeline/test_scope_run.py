@@ -14,7 +14,7 @@ from .build_detect import (
     _scope_test_cmd_to_acceptance,
     failed_node_ids,
 )
-from .config import _LOCAL_BACKEND_NAMES
+from .config import _LOCAL_AGENT_LOOP_BACKEND_NAMES
 from .test_scope_related import related_test_paths
 
 NO_TESTS_CMD = [sys.executable, "-c", "print('test_scope=scoped: no tests in scope on the pipeline host; the full suite runs in remote CI')"]
@@ -214,7 +214,7 @@ def grade_test_cmd(story: dict, story_key: str, worktree, test_dir, base_test_cm
 
 
 def local_scope_kwargs(story: dict, dispatch_backend: str, worktree) -> dict:
-    if dispatch_backend not in _LOCAL_BACKEND_NAMES or not is_scoped(story):
+    if dispatch_backend not in _LOCAL_AGENT_LOOP_BACKEND_NAMES or not is_scoped(story):
         return {}
     from .server import _default_branch
 

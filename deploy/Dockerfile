@@ -36,7 +36,7 @@
 # Stage 1: build the virtualenv. Only requirements files are needed here, so
 # a dependency bump does not invalidate the application layers below.
 # --------------------------------------------------------------------------
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS builder
 
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -54,7 +54,7 @@ RUN python -m venv /opt/venv \
 # --------------------------------------------------------------------------
 # Stage 2: runtime. No pip cache, no compiler toolchain, no root user.
 # --------------------------------------------------------------------------
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS runtime
 
 # Pinned tooling versions live inside the install step at the bottom of this
 # stage (GH_VERSION / NODE_VERSION / CLAUDE_CODE_VERSION). They are shell

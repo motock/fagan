@@ -32,8 +32,6 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from scripts.local_agent_guards import _scope_file_paths
-
 Outcome = int | Literal["break"] | None
 BREAK: Literal["break"] = "break"
 # Printed when a guard trips but parking is off, so the run goes on.
@@ -114,9 +112,8 @@ def startup_impl(origin: dict) -> LoopState:
     )
     system = os.environ.get("LOCAL_AGENT_SYSTEM", "").strip()
     task = os.environ.get("LOCAL_AGENT_TASK", "")
-    expected_paths = origin["_expected_task_paths"](task) | _scope_file_paths(
-        os.environ.get("LOCAL_AGENT_SCOPE_FILES")
-    )
+    scope_files = os.environ.get("LOCAL_AGENT_SCOPE_FILES")
+    expected_paths = origin["_expected_task_paths"](task) | origin["_scope_file_paths"](scope_files)
     # Resume path: if LOCAL_AGENT_RESUME_TRANSCRIPT_PATH points at a valid
     # transcript, load it instead of building the fresh system/task pair (the
     # loaded transcript already contains the original system+task prompt).

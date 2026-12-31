@@ -178,6 +178,7 @@ from scripts.local_agent_guards import (  # noqa: F401 (re-exported: the step lo
     _no_tool_nudge,
     _off_task_step,
     _reject_done_for_suite_impl,
+    _scope_file_paths,
 )
 from scripts.local_agent_repair import (  # noqa: F401 (re-exported: run_tool references these as bare names)
     _SYNTAX_REJECT_COUNTS,

@@ -1,8 +1,9 @@
 """The off-task guard must see the story's declared files and acceptance paths,
 not only the paths quoted in the brief (LOCAL_AGENT_SCOPE_FILES).
 
-Covers the guard helpers, the OllamaDriver env plumbing and the kwargs builder
-that hands the scope list to the driver for local-loop backends only.
+Covers the guard helpers, the loop's startup union (the real ``startup_impl``),
+the OllamaDriver env plumbing and the kwargs builder that hands the scope list
+to the driver for local-loop backends only.
 """
 import importlib.util
 import json
@@ -11,7 +12,9 @@ from pathlib import Path
 
 from app import backend as b
 from pipeline import dispatch_prompt_build as dpb
+from scripts import local_agent_loop
 from tests.unit._backend_helpers import _FakePopenResult
+from tests.unit._local_agent_test_helpers import la
 
 os.environ.setdefault("LOCAL_AGENT_MODEL", "test-model")
 _spec = importlib.util.spec_from_file_location(
@@ -22,32 +25,41 @@ guards = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(guards)
 
 _BRIEF = "In clients/web/package.json set vitest. Test in `clients/web/tests/a.test.ts`."
+_SCOPE = json.dumps(["clients/web/package.json"])
 
 
-def _guard_expected(task: str, scope_raw: str | None) -> set[str]:
-    # Mirrors scripts/local_agent_loop.py: brief-quoted paths union scope files.
-    return guards._expected_task_paths(task) | guards._scope_file_paths(scope_raw)
+def _loop_expected(monkeypatch, task: str, scope_raw: str | None) -> set[str]:
+    """The guard's allowed set as the real loop builds it at startup."""
+    monkeypatch.setenv("LOCAL_AGENT_TASK", task)
+    if scope_raw is None:
+        monkeypatch.delenv("LOCAL_AGENT_SCOPE_FILES", raising=False)
+    else:
+        monkeypatch.setenv("LOCAL_AGENT_SCOPE_FILES", scope_raw)
+    monkeypatch.delenv("LOCAL_AGENT_RESUME_TRANSCRIPT_PATH", raising=False)
+    monkeypatch.delenv("LOCAL_AGENT_TRANSCRIPT_PATH", raising=False)
+    monkeypatch.setattr(la, "exclude_runtime_artifacts", lambda: None)
+    return local_agent_loop.startup_impl(vars(la)).expected_paths
 
 
-# ---------- off-task guard decision ----------
+# ---------- off-task guard decision (through the real loop startup) ----------
 
-def test_declared_file_named_only_in_plain_text_is_not_off_task():
-    expected = _guard_expected(_BRIEF, json.dumps(["clients/web/package.json"]))
+def test_declared_file_named_only_in_plain_text_is_not_off_task(monkeypatch):
+    expected = _loop_expected(monkeypatch, _BRIEF, _SCOPE)
     assert guards._is_off_task_path("clients/web/package.json", expected) is False
 
 
-def test_same_file_is_off_task_without_scope_files():
-    expected = _guard_expected(_BRIEF, None)
+def test_same_file_is_off_task_without_scope_files(monkeypatch):
+    expected = _loop_expected(monkeypatch, _BRIEF, None)
     assert guards._is_off_task_path("clients/web/package.json", expected) is True
 
 
-def test_path_in_neither_brief_nor_scope_files_is_off_task():
-    expected = _guard_expected(_BRIEF, json.dumps(["clients/web/package.json"]))
+def test_path_in_neither_brief_nor_scope_files_is_off_task(monkeypatch):
+    expected = _loop_expected(monkeypatch, _BRIEF, _SCOPE)
     assert guards._is_off_task_path("app/unrelated.py", expected) is True
 
 
-def test_nothing_is_off_task_when_no_paths_quoted_and_no_scope_files():
-    expected = _guard_expected("Fix the login flow.", None)
+def test_nothing_is_off_task_when_no_paths_quoted_and_no_scope_files(monkeypatch):
+    expected = _loop_expected(monkeypatch, "Fix the login flow.", None)
     assert guards._is_off_task_path("app/anything.py", expected) is False
 
 
@@ -79,6 +91,12 @@ def test_scope_file_paths_strips_leading_dot_slash():
 
 def test_scope_file_paths_is_exported():
     assert "_scope_file_paths" in guards.__all__
+
+
+def test_agent_module_exposes_scope_file_parser_for_loop_lookup():
+    # The loop reads the parser as origin["_scope_file_paths"], so the agent
+    # module must re-export it.
+    assert la._scope_file_paths(json.dumps(["./a.py"])) == {"a.py"}
 
 
 # ---------- OllamaDriver env plumbing ----------

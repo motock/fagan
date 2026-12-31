@@ -5194,7 +5194,7 @@ These keys are tenant settings (ADR 0015). Each is stored in the settings Store 
 | Key | Kind | Safe value (used when the Store cannot be read) | Set with |
 | --- | --- | --- | --- |
 | `merge_ci_gate` | ceiling, boolean | `on` | `set_setting` |
-| `merge_build_gate` | ceiling, boolean | `on`; when not stored at any layer the build runs only while `merge_ci_gate` is off, and storing it on restores the local build | `set_setting` |
+| `merge_build_gate` | ceiling, boolean | `on`; when not stored at any layer the build runs only while `merge_ci_gate` is off or the repository declares no CI, and storing it on restores the local build | `set_setting` |
 | `test_scope` | ceiling, `full` \| `scoped` | `full` | `set_setting` |
 | `tenant_test_policy_locked` | lock, boolean (deployment layer only) | `off` | `set_setting` at `deployment` |
 | `host_tests_skipped` | lock, boolean (deployment layer only) | `off` | `set_setting` at `deployment` |
@@ -5219,7 +5219,7 @@ These keys are tenant settings (ADR 0015). Each is stored in the settings Store 
 | `notification_routes` | pref, channel instances and routes | `{}` | `set_setting` (not the `deployment` layer) |
 | `role_routing` | pref, per-role provider/model pins | `{}` | `set_setting` (not the `deployment` layer) |
 
-`merge_build_gate` runs the repository's detected build command on the pipeline host before a merge. When that command's program is not installed on the host (for example `cargo` for a Rust repository), the build is recorded as skipped and left to remote CI while `merge_ci_gate` is on. With `merge_ci_gate` off, the merge gate fails instead, because nothing else would verify the build. When `merge_build_gate` is not stored at any layer, the build runs only while `merge_ci_gate` is off: with `merge_ci_gate` on, the project's CI builds the branch instead. Storing `merge_build_gate` on restores the local build.
+`merge_build_gate` runs the repository's detected build command on the pipeline host before a merge. When that command's program is not installed on the host (for example `cargo` for a Rust repository), the build is recorded as skipped and left to remote CI while `merge_ci_gate` is on. With `merge_ci_gate` off, the merge gate fails instead, because nothing else would verify the build. When `merge_build_gate` is not stored at any layer, the build runs only while `merge_ci_gate` is off or the repository declares no CI: with `merge_ci_gate` on and CI configured, the project's CI builds the branch instead. Storing `merge_build_gate` on restores the local build.
 
 `grade_clean_tree` chooses where the pre-merge tests, build and lint run. `off` uses the story's worktree. `on` uses a new checkout of the exact commit, with the plan's acceptance fixtures and freshly installed dependencies. `shadow` decides as `off`, runs the clean copy as well and records whether the two agree. Shadow makes the merge check longer by the setup and check time of the copy; only the detached job runs it. The result is stored on the story as `clean_tree_check`, and `PIPELINE_MERGE_REVERIFY_TIMEOUT_SECONDS` (1800 by default) must cover both runs. `grade_setup` is one shell command run in the root of that checkout to prepare it. It is a stored setting and not a repository file, so a branch cannot change it. When it is empty, Fagan provisions a Python virtual environment as for a new worktree, and runs `npm ci` when the root has a package-lock.json. A failed setup is reported as a setup failure, never as a failed test or a pass. A store that cannot be read stops the merge check.
 

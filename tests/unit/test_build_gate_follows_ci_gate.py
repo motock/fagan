@@ -27,13 +27,34 @@ def _record_build_command(monkeypatch):
     return ran
 
 
+def _repo_with_ci(monkeypatch):
+    """Declare that the repo has CI workflows, so the CI gate is what builds."""
+    monkeypatch.setattr(pci, "_repo_has_ci_configured", lambda: True)
+
+
+def _repo_without_ci(monkeypatch):
+    """Declare that the repo has no CI workflows, so nothing else builds it."""
+    monkeypatch.setattr(pci, "_repo_has_ci_configured", lambda: False)
+
+
 def test_reverify_build_skips_when_nothing_stored_and_ci_gate_on(monkeypatch, tmp_path):
+    _repo_with_ci(monkeypatch)
     ran = _record_build_command(monkeypatch)
 
     result = _pipeline_ci._reverify_build(str(tmp_path), settings=_context({}))
 
     assert ran == []
     assert result == {"state": "none", "error": "build gate disabled"}
+
+
+def test_reverify_build_runs_when_nothing_stored_and_repo_has_no_ci(monkeypatch, tmp_path):
+    _repo_without_ci(monkeypatch)
+    ran = _record_build_command(monkeypatch)
+
+    result = _pipeline_ci._reverify_build(str(tmp_path), settings=_context({}))
+
+    assert ran == [["npm", "run", "build"]]
+    assert result["state"] == "pass"
 
 
 def test_reverify_build_runs_when_nothing_stored_and_ci_gate_off(monkeypatch, tmp_path, seed_merge_gate):
@@ -80,7 +101,9 @@ def test_value_of_reverify_full_suite_is_unchanged_when_nothing_stored():
     assert settings.value("reverify_full_suite") is False
 
 
-def test_gate_record_shows_build_gate_off_when_nothing_stored_and_ci_gate_on():
+def test_gate_record_shows_build_gate_off_when_nothing_stored_and_ci_gate_on(monkeypatch):
+    _repo_with_ci(monkeypatch)
+
     record = _pipeline_ci.gate_record(_context({}))
 
     assert record["merge_build_gate"]["value"] is False

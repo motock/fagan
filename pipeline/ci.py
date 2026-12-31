@@ -129,9 +129,10 @@ class SettingsContext:
             if deployment_lock_held(layers):
                 return locked_deployment_value(layers, key)
         resolved = self.resolve(key)
-        # An unset build gate follows the CI gate: the project's CI builds
-        # the branch when the CI gate is on, so the local build is opt-in.
-        if key == "merge_build_gate" and resolved.get("source") == SAFE_DEFAULT_SOURCE and self.value("merge_ci_gate"):
+        # An unset build gate follows the CI gate, but only where the repo has
+        # CI to build the branch: with no CI the local build stays on. The CI
+        # gate itself reads "none" for such a repo, so it verifies nothing.
+        if key == "merge_build_gate" and resolved.get("source") == SAFE_DEFAULT_SOURCE and self.value("merge_ci_gate") and _repo_has_ci_configured():
             return False
         return resolved["value"]
 

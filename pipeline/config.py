@@ -261,6 +261,10 @@ _LOCAL_SKIP_PERSONAS = {"security-engineer"}
 # which is intentionally left alone (auto-mode doesn't route to a specific
 # provider, only local-vs-claude).
 _LOCAL_BACKEND_NAMES = frozenset({"local", "ollama", "lmstudio", "mlx"})
+# Backends whose dispatch runs the local agent loop (OllamaDriver) and so can
+# take its acceptance, rework and verify hand-offs. Wider than
+# _LOCAL_BACKEND_NAMES, which also means "weak executor: escalate and plan".
+_LOCAL_AGENT_LOOP_BACKEND_NAMES = _LOCAL_BACKEND_NAMES | frozenset({"openai"})
 
 # Rework budget. When the reviewer returns REQUEST_CHANGES the story is sent
 # back for rework (redispatched with the reviewer's feedback). To stop a story
@@ -406,6 +410,7 @@ __all__ = [
     "WEEKLY_REQUEST_THRESHOLD",
     "WEEK_PAUSE_THRESHOLD",
     "WEEK_RESUME_THRESHOLD",
+    "_LOCAL_AGENT_LOOP_BACKEND_NAMES",
     "_LOCAL_BACKEND_NAMES",
     "_LOCAL_SKIP_PERSONAS",
     "_RISK_ORDER",

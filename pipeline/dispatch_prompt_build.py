@@ -586,7 +586,7 @@ def _driver_kwargs(
     }
     # Only the local driver accepts/uses `acceptance`; pass it through when
     # we're actually invoking that driver so Claude's signature stays clean.
-    if dispatch_backend in _home._LOCAL_BACKEND_NAMES and acceptance_paths:
+    if dispatch_backend in _home._LOCAL_AGENT_LOOP_BACKEND_NAMES and acceptance_paths:
         dispatch_kwargs["acceptance"] = acceptance_paths
         dispatch_kwargs["story_summary"] = story.get("summary", "")
     # L1 (REVIEWER_ESCALATION_PLAN.md): any rework redispatch - a
@@ -604,7 +604,7 @@ def _driver_kwargs(
     # tests failing, and nothing rejected it because this gate was
     # only armed for ci_rework). Local-only: the env reaches the local
     # agent subprocess; Claude's dispatch signature stays clean.
-    if dispatch_backend in _home._LOCAL_BACKEND_NAMES and (
+    if dispatch_backend in _home._LOCAL_AGENT_LOOP_BACKEND_NAMES and (
         story.get("ci_rework") or story.get("review_feedback")
     ):
         dispatch_kwargs["rework_full_suite"] = True
@@ -616,12 +616,12 @@ def _driver_kwargs(
     # dispatch is exactly what the reviewer read - so oracle-green cannot
     # stand for "the findings are addressed". The oracle harness needs to
     # tell the two apart to know which done-bar applies.
-    if dispatch_backend in _home._LOCAL_BACKEND_NAMES and story.get("review_feedback"):
+    if dispatch_backend in _home._LOCAL_AGENT_LOOP_BACKEND_NAMES and story.get("review_feedback"):
         dispatch_kwargs["review_feedback_rework"] = True
 
     # The commands that must pass before done are enforced by the local agent
     # loops only; Claude is told them in the prompt and its signature stays clean.
-    if dispatch_backend in _home._LOCAL_BACKEND_NAMES and story.get("verify_commands"):
+    if dispatch_backend in _home._LOCAL_AGENT_LOOP_BACKEND_NAMES and story.get("verify_commands"):
         dispatch_kwargs["verify_commands"] = list(story["verify_commands"])
 
     dispatch_kwargs.update(

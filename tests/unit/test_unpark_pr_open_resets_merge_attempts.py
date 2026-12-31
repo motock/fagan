@@ -16,12 +16,19 @@ from __future__ import annotations
 import pytest
 
 import pipeline.server as p
+from app.identity import Principal
 from pipeline import persistence as ppers
+from pipeline import plan_approval
+from pipeline import server_tools_lifecycle as lifecycle
 from pipeline import unpark as unpark_mod
+from pipeline.actor import bind_principal
+from pipeline.authorization import ENFORCE_ENV
 from pipeline.store import FileStore
 
 _PLAN = "forge"
 _STORY = "FORGE-S1B"
+_OWNER = "https://idp#alice"
+_ALICE = Principal(subject=_OWNER, auth_method="oidc")
 
 
 @pytest.fixture
@@ -111,3 +118,56 @@ def test_no_status_clearing_merge_attempts_by_name_still_clears_it(plan_dir, mon
 
     assert "merge_attempts" not in _read_story()
     assert result["cleared"] == ["merge_attempts"]
+
+
+@pytest.fixture
+def tool_path(plan_dir, monkeypatch):
+    """The MCP ``unblock_story`` path: owner-authorized, no approval or enforcement gate."""
+    monkeypatch.delenv(ENFORCE_ENV, raising=False)
+    monkeypatch.delenv(plan_approval.APPROVAL_ENV, raising=False)
+    _capture_notices(monkeypatch)
+    monkeypatch.setattr(unpark_mod, "_record_resolution", lambda *a, **k: None)
+    return plan_dir
+
+
+def _write_tool_story(story: dict) -> None:
+    FileStore().save_manifest(
+        _PLAN, {"plan": _PLAN, "owner": _OWNER, "stories": {_STORY: story}}
+    )
+
+
+def _unblock_tool(**kwargs) -> dict:
+    args = {"plan_name": _PLAN, "story_key": _STORY, "clear_fields": []}
+    args.update(kwargs)
+    with bind_principal(_ALICE):
+        return lifecycle.unblock_story(**args)
+
+
+def test_tool_pr_open_removes_merge_attempts_and_names_it_in_cleared(tool_path):
+    _write_tool_story(_merge_failed_story())
+
+    result = _unblock_tool(status="pr_open")
+
+    assert result["ok"] is True
+    assert "merge_attempts" not in _read_story()
+    assert result["cleared"] == ["merge_attempts"]
+
+
+def test_tool_tests_passed_keeps_merge_attempts(tool_path):
+    _write_tool_story(_merge_failed_story())
+
+    result = _unblock_tool(status="tests_passed")
+
+    assert result["ok"] is True
+    assert _read_story()["merge_attempts"] == 3
+    assert "merge_attempts" not in result["cleared"]
+
+
+def test_tool_no_status_keeps_merge_attempts(tool_path):
+    _write_tool_story(_merge_failed_story())
+
+    result = _unblock_tool()
+
+    assert result["ok"] is True
+    assert _read_story()["merge_attempts"] == 3
+    assert result["cleared"] == []

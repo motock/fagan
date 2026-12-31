@@ -479,6 +479,11 @@ def unpark_story(
     reset_triage_for_fix(
         story, cleared, has_note=_has_note(note), files_added=files_added
     )
+    # A story unblocked to pr_open re-enters the merge gate, which counts from the
+    # stored attempts; a stale cap would fail its next try at once.
+    if status == "pr_open" and "merge_attempts" in story:
+        del story["merge_attempts"]
+        cleared.append("merge_attempts")
     if status is not None:
         story["status"] = status
     if _has_note(note):
@@ -536,7 +541,8 @@ def unblock_story(
         It is written together with the unblock notice, or not at all.
 
     A non-empty note or a newly added file also deletes triage_attempts and
-    triage_actions, so the triage loop-breaker starts again.
+    triage_actions, so the triage loop-breaker starts again. Setting ``status``
+    to ``pr_open`` also clears the merge attempt counter (``merge_attempts``).
 
     Changing the brief or files resets the plan's approval exactly as
     patch_story does; the result says so with ``approval_reset``. A refused

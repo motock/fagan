@@ -774,6 +774,9 @@ def interrupt_story(plan_name: str, story_key: str) -> dict[str, Any]:
     call resumes it instead of starting over. The worktree and branch are
     left in place.
 
+    A reply with `retry_after_seconds` means the agent was recorded by another
+    instance that is not yet judged gone; call again after that many seconds.
+
     Acquires `_plan_lock` for the same reason dispatch_story does - two MCP
     servers can race here too, with one calling interrupt while the other
     calls dispatch on the same story, producing a manifest write race that

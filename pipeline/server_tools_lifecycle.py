@@ -366,6 +366,31 @@ def _unblock_refusal(reason: str) -> dict[str, Any]:
     return {"ok": False, "error": reason}
 
 
+def _agent_running_refusal(plan_name: str, story_key: str) -> dict[str, Any]:
+    """The ``agent_running`` refusal, with a retry hint when another instance recorded the agent.
+
+    A pid recorded by another instance counts as running until that instance is
+    judged gone, which takes the watch's grace; the hint tells the caller how
+    long to wait before calling again. Any failure to read the story keeps the
+    plain refusal.
+    """
+    from . import instance_heartbeat, process_liveness
+    from .checkpoint import OWNED_BY_ANOTHER_INSTANCE
+
+    refusal: dict[str, Any] = {"ok": False, "error": "agent_running"}
+    try:
+        story = ((_store.get_manifest(plan_name) or {}).get("stories") or {}).get(story_key) or {}
+        if process_liveness.may_signal(story.get("pid_instance")):
+            return refusal
+    except Exception:  # noqa: BLE001 - the hint is optional; the refusal itself must still be returned
+        return refusal
+    return {
+        **refusal,
+        "reason": OWNED_BY_ANOTHER_INSTANCE,
+        "retry_after_seconds": instance_heartbeat.grace_seconds(),
+    }
+
+
 def _validate_unblock_arguments(
     clear_fields: list[str],
     status: str | None,
@@ -526,6 +551,8 @@ def unblock_story(
     ``tests_passed`` while the story's recorded agent still runs in its
     worktree is refused with ``agent_running`` and nothing is written: call
     interrupt_story first. A note or added files are accepted regardless.
+    A reply with ``retry_after_seconds`` means the agent was recorded by another
+    instance that is not yet judged gone; call again after that many seconds.
     """
     from .authorization import authorize
     from .parsers import _validate_key
@@ -634,7 +661,7 @@ def _unblock_under_lock(
         except KeyError:
             return _unblock_refusal("no such story")
         except AgentRunningError:
-            return {"ok": False, "error": "agent_running"}
+            return _agent_running_refusal(plan_name, story_key)
         except (ValueError, RuntimeError, OSError) as exc:
             return _unblock_refusal(f"unblock failed: {type(exc).__name__}")
         approval_reset = False

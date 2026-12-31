@@ -8,7 +8,7 @@ import logging
 import time
 from typing import Any, cast
 
-from pipeline import worktree_diff
+from pipeline import instance_heartbeat, worktree_diff
 from pipeline.actor import actor_id
 from pipeline.concurrency import _plan_lock, command_lock_wait_seconds
 from pipeline.plan_approval import approval_enabled, reset_if_changed
@@ -142,6 +142,7 @@ def _interrupt_story_impl(plan_name: str, story_key: str) -> dict[str, Any]:
                     "ok": False,
                     "error": "Agent is running on another instance; not interrupted",
                     "reason": OWNED_BY_ANOTHER_INSTANCE,
+                    "retry_after_seconds": instance_heartbeat.grace_seconds(),
                 }
     _record_interrupt_resolution(plan_name, story_key, was_parked)
     return {"ok": True, "status": "interrupted", "commit": sha}

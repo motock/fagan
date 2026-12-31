@@ -167,6 +167,11 @@ class InstanceWatch:
         self._absent_since: OrderedDict[str, float] = OrderedDict()
         self._judged_dead: OrderedDict[str, None] = OrderedDict()
 
+    @property
+    def grace_s(self) -> int:
+        """The grace this watch applies before judging an instance dead, in seconds."""
+        return self._grace_s
+
     def is_dead(self, instance: object) -> bool:
         """True only when ``instance`` is another instance whose lease has been absent for the grace."""
         try:
@@ -250,6 +255,20 @@ def heartbeat() -> InstanceHeartbeat | None:
 def watch() -> InstanceWatch:
     """This process's watch on the other instances."""
     return _built()[1]
+
+
+def grace_seconds() -> int:
+    """The grace the current watch applies, in seconds; never raises.
+
+    A caller that is refused because another instance may still run an agent
+    tells its own caller to wait this long. When the watch cannot be built the
+    answer is the grace of the default TTL.
+    """
+    try:
+        return watch().grace_s
+    except Exception as exc:  # noqa: BLE001 - a retry hint must never break the refusal it accompanies
+        _log_failure("grace", exc)
+        return GRACE_FACTOR * DEFAULT_TTL_S
 
 
 def start_for_process() -> threading.Event | None:
